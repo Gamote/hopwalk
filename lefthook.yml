@@ -1,0 +1,9 @@
+# Git hooks, installed automatically by the `prepare` script (lefthook install) on `pnpm install`.
+# Bypass once with `git commit --no-verify`.
+pre-commit:
+  parallel: true
+  jobs:
+    # Reuse the same gate the scripts run: Biome (lint + format + imports), read-only.
+    # Tests stay out of the commit path for speed; `pnpm check` runs the full gate.
+    - name: format-and-lint
+      run: pnpm format:check

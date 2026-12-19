@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+.stryker-tmp/
+*.tsbuildinfo
+.DS_Store
+.idea/
+# The owner's development rules and working documents: a private repository of their own, never published.
+brain/
+CLAUDE.local.md

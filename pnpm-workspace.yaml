@@ -1,0 +1,19 @@
+packages:
+  - "packages/*"
+
+# The versions of what more than one package uses, referenced from them as "catalog:".
+catalog:
+  "@types/node": ^26.6.12
+  typescript: ^7.0.2
+  vitest: ^5.1.2
+
+# A release must be a day old before pnpm installs it. Written here the rule is strict: at a
+# terminal pnpm asks before it takes a younger release, and without one the install fails.
+minimumReleaseAge: 1440
+
+# pnpm blocks dependency build scripts by default. Allow only what genuinely needs to compile or
+# fetch at install time, and record why every denial is safe.
+allowBuilds:
+  # lefthook installs git hooks via its postinstall; we run `lefthook install` from the prepare
+  # script instead, so the postinstall is redundant.
+  lefthook: false

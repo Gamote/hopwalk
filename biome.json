@@ -1,0 +1,88 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
+  "linter": {
+    "enabled": true,
+    "domains": { "test": "recommended" },
+    "rules": {
+      "preset": "recommended",
+      "complexity": { "useLiteralKeys": "off" },
+      "correctness": {
+        "noUndeclaredDependencies": {
+          "level": "error",
+          "options": {
+            "devDependencies": [
+              "**/*.test.ts",
+              "**/*.test-d.ts",
+              "**/test/**",
+              "**/scripts/**",
+              "**/vitest.config.ts"
+            ]
+          }
+        },
+        "noPrivateImports": "error"
+      },
+      "nursery": {
+        "noFloatingPromises": "error",
+        "noJsRestrictedProperties": {
+          "level": "error",
+          "options": {
+            "entries": [
+              {
+                "object": "vi",
+                "property": "mock",
+                "message": "mock-only-other-systems: a test fakes only what another system owns, through the vendor's doubles or a fake transport."
+              },
+              {
+                "object": "vi",
+                "property": "doMock",
+                "message": "mock-only-other-systems: a test fakes only what another system owns, through the vendor's doubles or a fake transport."
+              },
+              { "property": "skipIf", "message": "every-test-runs" },
+              { "property": "runIf", "message": "every-test-runs" },
+              { "property": "todo", "message": "every-test-runs" }
+            ]
+          }
+        }
+      },
+      "suspicious": {
+        "noImportCycles": "error",
+        "noFocusedTests": "error",
+        "noSkippedTests": "error",
+        "noDuplicateTestHooks": "error",
+        "noExportsInTest": "error",
+        "noIdenticalTestTitle": "error",
+        "noConditionalExpect": "error"
+      },
+      "style": {
+        "noNonNullAssertion": "error",
+        "useFilenamingConvention": {
+          "level": "error",
+          "options": { "filenameCases": ["kebab-case"] }
+        },
+        "noExcessiveLinesPerFile": { "level": "error", "options": { "maxLines": 500 } },
+        "useConsistentTypeDefinitions": "error"
+      }
+    }
+  },
+  "assist": {
+    "enabled": true,
+    "actions": { "source": { "organizeImports": "on" } }
+  },
+  "overrides": [
+    {
+      "includes": ["**/*.test.ts", "**/test/**"],
+      "linter": { "rules": { "style": { "noExcessiveLinesPerFile": "off" } } }
+    },
+    {
+      "includes": ["**/*.test-d.ts"],
+      "linter": { "rules": { "suspicious": { "noConditionalExpect": "off" } } }
+    }
+  ]
+}

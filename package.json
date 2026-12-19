@@ -1,0 +1,33 @@
+{
+  "name": "hopwalk-monorepo",
+  "private": true,
+  "type": "module",
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.29.0"
+    }
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck && tsc",
+    "lint": "biome lint .",
+    "lint:fix": "biome lint --write .",
+    "format": "biome check --write .",
+    "format:check": "biome check --error-on-warnings .",
+    "test": "vitest run",
+    "test:changed": "vitest run --since-last-run",
+    "test:coverage": "vitest run --coverage --changed",
+    "test:mutation": "pnpm --package=@stryker-mutator/core@10.2.0 --package=@stryker-mutator/vitest-runner@10.2.0 dlx stryker run --testRunner vitest --plugins @stryker-mutator/vitest-runner --reporters clear-text --mutate",
+    "check": "pnpm typecheck && pnpm format:check && node scripts/no-unrun-test-files.ts && pnpm test",
+    "prepare": "lefthook install"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "@types/node": "catalog:",
+    "@vitest/coverage-v8": "5.1.2",
+    "lefthook": "^2.3.3",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
