@@ -1,0 +1,97 @@
+import type { AnyProxy } from "./define-proxy.js";
+import { type Engine, findEngine } from "./engine.js";
+import type { Hopwalk, ResultOfTypes } from "./hopwalk.js";
+import { type HopwalkInput, unreadableInput } from "./input.js";
+import { WarningCode } from "./warnings.js";
+
+/**
+ * What a framework adapter builds on: `capture(request)` when a request arrives, then
+ * `resolve(request)`, the same as `Hopwalk.resolve` but given the framework's request: `input` turns
+ * that request into the input, and the result is kept per request, never per socket. When the settings
+ * declare a `requestType`, the request is also passed as `input.request`. `trustsEveryProxy`, when
+ * given, is asked on the first request whether the framework trusts every proxy, and a yes warns once.
+ * Neither method throws: an `input` that throws gives the unreadable input, and a request `resolve`
+ * sees before `capture` is captured late, with one warning.
+ */
+export function createAdapter<Proxies extends readonly AnyProxy[], Req, R extends object>(
+  hopwalk: Hopwalk<Proxies, Req> &
+    (unknown extends Req
+      ? unknown
+      : R extends Req
+        ? unknown
+        : {
+            readonly problem: "hopwalk: the settings declare a request type that the adapter's input does not take";
+          }),
+  options: {
+    /** Names the adapter in warnings: `hopwalk (<name> adapter): ...`. */
+    readonly name: string;
+    /** Builds the input when the request arrives. */
+    readonly input: (request: R) => HopwalkInput;
+    /** Whether the framework trusts every proxy, so that its own client address is whatever the client sends. */
+    readonly trustsEveryProxy?: ((request: R) => boolean) | undefined;
+  },
+): {
+  capture(request: R): void;
+  resolve(request: R): ResultOfTypes<Proxies>;
+} {
+  const engine: Engine | undefined = findEngine(hopwalk);
+  if (engine === undefined) throw new TypeError("hopwalk: createAdapter takes a Hopwalk instance");
+  const { name, input, trustsEveryProxy } = (options ?? {}) as Partial<typeof options>;
+  if (typeof name !== "string" || typeof input !== "function")
+    throw new TypeError("hopwalk: createAdapter takes { name, input }, a string and a function");
+  const resolveInput = (built: HopwalkInput) => engine.resolve(built) as ResultOfTypes<Proxies>;
+  const inputs = new WeakMap<R, HopwalkInput>();
+  const results = new WeakMap<R, ResultOfTypes<Proxies>>();
+  let seenRequest = false;
+
+  const build = (request: R): HopwalkInput => {
+    try {
+      const built = input(request);
+      return engine.settings.passesRequest ? ({ ...built, request } as HopwalkInput) : built;
+    } catch {
+      return unreadableInput();
+    }
+  };
+  const firstRequest = (request: R) => {
+    if (seenRequest) return;
+    seenRequest = true;
+    try {
+      if (trustsEveryProxy?.(request) === true) {
+        engine.warnings.warn(
+          WarningCode.FRAMEWORK_TRUSTS_EVERY_PROXY,
+          `hopwalk (${name} adapter): the framework trusts every proxy, or decides by a function the adapter cannot inspect, so its own client address may be whatever the client sends; never use it, use the adapter's resolve()`,
+        );
+      }
+    } catch {
+      // A framework without the setting cannot be asked.
+    }
+  };
+
+  return Object.freeze({
+    capture(request: R): void {
+      try {
+        firstRequest(request);
+        if (!inputs.has(request)) inputs.set(request, build(request));
+      } catch {
+        // The adapter must never fail a request; resolve() builds the input late if this did not.
+      }
+    },
+    resolve(request: R) {
+      if (typeof request !== "object" || request === null) return resolveInput(unreadableInput());
+      const known = results.get(request);
+      if (known !== undefined) return known;
+      let built = inputs.get(request);
+      if (built === undefined) {
+        firstRequest(request);
+        engine.warnings.warn(
+          WarningCode.ADAPTER_REGISTERED_LATE,
+          `hopwalk (${name} adapter): a request reached resolve() before the adapter captured it; register the adapter before the routes, on the app that serves them`,
+        );
+        built = build(request);
+      }
+      const result = resolveInput(built);
+      results.set(request, result);
+      return result;
+    },
+  });
+}

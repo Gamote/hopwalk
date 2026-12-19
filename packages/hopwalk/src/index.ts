@@ -1,3 +1,4 @@
+export { createAdapter } from "./adapter.js";
 export type { Anomaly, Concern } from "./anomalies.js";
 export { AnomalyClass, AnomalyCode } from "./anomalies.js";
 export { Assurance } from "./assurance.js";
