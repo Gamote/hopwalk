@@ -1,0 +1,323 @@
+import type { Anomaly, AnomalyClass, AnomalyData } from "./anomalies.js";
+import { Assurance, isAtLeast } from "./assurance.js";
+import type { SingleRead } from "./headers.js";
+import { ConnectionKind } from "./input.js";
+import { formatAddress, type IpBytes } from "./ip-parse.js";
+import type { ReadLog } from "./request-state.js";
+import type { StopReason } from "./stop-reason.js";
+import { type ProxyRecordData, ProxyStatus } from "./walk.js";
+import { WarningCode } from "./warnings.js";
+
+interface ResultExtra {
+  readonly codes: object;
+  readonly reasons: string;
+}
+
+/** An address with where it came from and how far it can be trusted. */
+export interface Located<Via extends string, A extends Assurance> {
+  readonly ip: string;
+  readonly version: 4 | 6;
+  /** The proxy that reported it, or `connection`. */
+  readonly via: Via;
+  readonly assurance: A;
+  /** An address that belongs to a component, not a person. */
+  readonly infrastructure: boolean;
+}
+/** What `clientWith` returns: an address with at least the assurance asked for, never infrastructure. */
+export interface AcceptedClient<Via extends string, A extends Assurance> extends Located<Via, A> {
+  readonly infrastructure: false;
+}
+
+/** The accepted client for `minimumAssurance: A`: `STRONG` where `STRONG` was asked for, either one otherwise. */
+export type Accepted<H extends string, A extends Assurance> = AcceptedClient<
+  H | "connection",
+  typeof Assurance.WEAK extends A ? Assurance : A
+>;
+
+/** One proxy's outcome in a result. */
+export interface ProxyRecord<N extends string, R extends string = StopReason> {
+  readonly name: N;
+  readonly status: ProxyStatus;
+  /** `STRONG` or `WEAK`, by how the proxy was trusted; undefined when it was not. */
+  readonly assurance: Assurance | undefined;
+  /** The proxy's report, when it gave one. */
+  readonly reported?: string;
+  /** Why the walk stopped here, when it did. */
+  readonly reason?: R;
+}
+
+/**
+ * The connection as the result reports it. `ip` is the TCP peer or the address a platform gave, parsed; a
+ * PROXY source never appears here.
+ */
+export type ResultConnection =
+  | { readonly kind: typeof ConnectionKind.TCP; readonly ip: string | undefined }
+  | { readonly kind: typeof ConnectionKind.UNIX_SOCKET; readonly ip: undefined }
+  | { readonly kind: typeof ConnectionKind.PROXY_PROTOCOL; readonly ip: string | undefined }
+  | {
+      readonly kind: typeof ConnectionKind.PLATFORM;
+      readonly ip: string | undefined;
+      readonly name: string;
+    }
+  | { readonly kind: typeof ConnectionKind.UNREADABLE; readonly ip: undefined };
+
+/** The fields for a log line, also what `toJSON()` returns. */
+export interface LogFields<
+  H extends string = string,
+  Code extends string = string,
+  R extends string = string,
+> {
+  readonly clientIp: string | undefined;
+  readonly clientVia: H | "connection" | undefined;
+  readonly clientAssurance: Assurance | undefined;
+  readonly fullyTrusted: boolean;
+  /** Whether the client's address belongs to a component, not a person. */
+  readonly infrastructure: boolean;
+  readonly stoppedAt: { readonly proxy: H | "connection"; readonly reason: R } | undefined;
+  readonly anomalies: readonly Code[];
+  readonly anomaliesDropped: number;
+}
+
+/** Every view, for a result type written without type arguments. */
+interface AnyViews {
+  readonly [name: string]: unknown;
+}
+interface AnyResultExtra {
+  readonly codes: Readonly<Record<string, AnomalyClass>>;
+  readonly reasons: string;
+}
+
+/** What `resolve` returns. Without type arguments, any result. */
+// biome-ignore lint/style/useConsistentTypeDefinitions: as an interface, the casts to ResultOfTypes in adapter.ts and hopwalk.ts fail to type-check (TS2352)
+export type ClientAddress<
+  Views extends object = AnyViews,
+  X extends ResultExtra = AnyResultExtra,
+  H extends keyof Views & string = keyof Views & string,
+> = {
+  /**
+   * The address hopwalk ended at, for a log. It can be a proxy's own address instead of the visitor's
+   * when `fullyTrusted` is false, so a decision, such as a rate limit or an allow-list, takes the client
+   * from `clientWith`, which checks that too.
+   */
+  readonly client: Located<H | "connection", Assurance> | undefined;
+  readonly connection: ResultConnection;
+  /**
+   * Whether the request came the way the settings describe: no required proxy was skipped, every
+   * trusted proxy reported an address and none objected, and the client is not infrastructure.
+   * `client.assurance` says how strong that trust is.
+   */
+  readonly fullyTrusted: boolean;
+  readonly stoppedAt:
+    | { readonly proxy: H | "connection"; readonly reason: StopReason | X["reasons"] }
+    | undefined;
+  readonly proxies: readonly ProxyRecord<H, StopReason | X["reasons"]>[];
+  readonly anomalies: readonly Anomaly<X["codes"], H>[];
+  /** Suspicious and info anomalies dropped by the cap of 16. */
+  readonly anomaliesDropped: number;
+  /** A proxy's record and its view; the view only when the proxy's read gave a report. */
+  at<N extends H>(
+    name: N,
+  ): ProxyRecord<N, StopReason | X["reasons"]> & { readonly view: Views[N] | undefined };
+  /**
+   * The client when it has at least the assurance asked for, the result is fully trusted (unless
+   * `requireFullyTrusted: false`), and it is not infrastructure; otherwise undefined.
+   */
+  clientWith<A extends Assurance>(accept: {
+    /** The lowest assurance to accept: `"WEAK"` also takes a `STRONG` client, `"STRONG"` never a `WEAK` one. */
+    readonly minimumAssurance: A;
+    readonly requireFullyTrusted?: boolean | undefined;
+  }): Accepted<H, A> | undefined;
+  logFields(): LogFields<H, keyof X["codes"] & string, StopReason | X["reasons"]>;
+  /** The same as `logFields()`, so that `JSON.stringify` and loggers that serialise objects write the same fields. */
+  toJSON(): LogFields<H, keyof X["codes"] & string, StopReason | X["reasons"]>;
+  /** How the result came about: parsed addresses, codes and lengths, never a raw header value. */
+  explain(): string;
+};
+
+/** An address with where it came from, as the core holds it. */
+interface LocatedData {
+  readonly ip: IpBytes;
+  readonly via: string;
+  readonly assurance: Assurance;
+  readonly infrastructure: boolean;
+}
+
+/** Everything a result reports, computed once by the core. */
+export interface ResultData {
+  readonly client: LocatedData | undefined;
+  readonly connection: ResultConnection;
+  /** The app's reason a platform's connection is `STRONG`. */
+  readonly treatAsStrong: string | undefined;
+  readonly fullyTrusted: boolean;
+  readonly stoppedAt: { readonly proxy: string; readonly reason: string } | undefined;
+  readonly listed: readonly string[];
+  readonly records: ReadonlyMap<string, ProxyRecordData>;
+  readonly views: ReadonlyMap<string, unknown>;
+  readonly anomalies: readonly AnomalyData[];
+  readonly anomaliesDropped: number;
+  readonly reads: readonly ReadLog[];
+}
+
+/** What a result needs from its instance: warnings, and what its settings can give. */
+export interface ResultHooks {
+  readonly warn: (code: WarningCode, message: string) => void;
+  /** Whether a fully trusted client can be `STRONG` with these settings. */
+  readonly strongReachable: boolean;
+}
+
+function located(data: LocatedData | undefined) {
+  if (data === undefined) return undefined;
+  const ip = formatAddress(data.ip);
+  return Object.freeze({
+    ip,
+    version: data.ip.version,
+    via: data.via,
+    assurance: data.assurance,
+    infrastructure: data.infrastructure,
+  });
+}
+
+function publicRecord(
+  name: string,
+  record: ProxyRecordData | undefined,
+): ProxyRecord<string, string> {
+  const status = record?.status ?? ProxyStatus.NOT_REACHED;
+  return Object.freeze({
+    name,
+    status,
+    assurance: record?.assurance,
+    ...(record?.reported === undefined ? {} : { reported: formatAddress(record.reported) }),
+    ...(record?.reason === undefined ? {} : { reason: record.reason }),
+  });
+}
+
+/** Builds the result object `resolve` returns. Its methods never throw. */
+export function makeClientAddress(data: ResultData, hooks: ResultHooks): ClientAddress {
+  const client = located(data.client);
+  const proxies = Object.freeze(
+    data.listed.map((name) => publicRecord(name, data.records.get(name))),
+  );
+  const anomalies = Object.freeze(
+    data.anomalies.map(({ concern, ...anomaly }) =>
+      Object.freeze({ ...anomaly, concern: Object.freeze({ ...concern }) }),
+    ),
+  );
+  const stoppedAt = data.stoppedAt === undefined ? undefined : Object.freeze({ ...data.stoppedAt });
+
+  const logFields = () =>
+    Object.freeze({
+      clientIp: client?.ip,
+      clientVia: client?.via,
+      clientAssurance: client?.assurance,
+      fullyTrusted: data.fullyTrusted,
+      infrastructure: client?.infrastructure ?? false,
+      stoppedAt,
+      anomalies: Object.freeze(anomalies.map((anomaly) => anomaly.code)),
+      anomaliesDropped: data.anomaliesDropped,
+    });
+
+  const result = {
+    client,
+    connection: Object.freeze(data.connection),
+    fullyTrusted: data.fullyTrusted,
+    stoppedAt,
+    proxies,
+    anomalies,
+    anomaliesDropped: data.anomaliesDropped,
+    at(name: string) {
+      const record = publicRecord(name, data.records.get(name));
+      return Object.freeze({ ...record, view: data.views.get(name) });
+    },
+    clientWith(accept: {
+      readonly minimumAssurance: Assurance;
+      readonly requireFullyTrusted?: boolean | undefined;
+    }) {
+      try {
+        const minimumAssurance = accept?.minimumAssurance;
+        const requireFullyTrusted = accept?.requireFullyTrusted !== false;
+        if (minimumAssurance !== Assurance.STRONG && minimumAssurance !== Assurance.WEAK) {
+          hooks.warn(
+            WarningCode.ASSURANCE_UNREACHABLE,
+            "hopwalk: clientWith takes { minimumAssurance: Assurance.STRONG } or { minimumAssurance: Assurance.WEAK } and was given neither, so it returns nothing",
+          );
+          return undefined;
+        }
+        const { connection } = data;
+        if (minimumAssurance === Assurance.STRONG) {
+          if (requireFullyTrusted && !hooks.strongReachable)
+            hooks.warn(
+              WarningCode.ASSURANCE_UNREACHABLE,
+              "hopwalk: no proxy of these settings can give a fully trusted client at STRONG, so clientWith returns nothing on every request; describeSettings() says what can",
+            );
+          if (connection.kind === ConnectionKind.PLATFORM && data.treatAsStrong === undefined)
+            hooks.warn(
+              WarningCode.ASSURANCE_UNREACHABLE,
+              `hopwalk: every client on ${connection.name} is WEAK, so clientWith({ minimumAssurance: "STRONG" }) returns nothing there; ask for "WEAK", or, where the input is built, give treatAsStrong the reason nobody else can call the app's code`,
+            );
+        }
+        if (client === undefined || client.infrastructure) return undefined;
+        if (requireFullyTrusted && !data.fullyTrusted) return undefined;
+        return isAtLeast(client.assurance, minimumAssurance) ? client : undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    logFields,
+    toJSON: logFields,
+    explain(): string {
+      try {
+        return explain(data, client, proxies);
+      } catch {
+        return "hopwalk: the result could not be explained";
+      }
+    },
+  };
+  return Object.freeze(result) as unknown as ClientAddress;
+}
+
+function describeLocated(entry: ReturnType<typeof located>): string {
+  if (entry === undefined) return "none";
+  return `${entry.ip} via ${entry.via}, ${entry.assurance}${entry.infrastructure ? ", infrastructure" : ""}`;
+}
+
+function explain(
+  data: ResultData,
+  client: ReturnType<typeof located>,
+  proxies: readonly ProxyRecord<string, string>[],
+): string {
+  const lines: string[] = [];
+  const connection = data.connection;
+  const start = [connection.kind, "name" in connection && connection.name, connection.ip];
+  lines.push(
+    `connection: ${start.filter(Boolean).join(" ")}${data.treatAsStrong === undefined ? "" : `, treated as strong: ${data.treatAsStrong}`}`,
+  );
+  for (const { name, status, assurance, reported, reason } of proxies) {
+    const parts = [
+      status,
+      assurance,
+      reported && `reported ${reported}`,
+      reason !== status && reason && `reason ${reason}`,
+    ];
+    lines.push(`proxy ${name}: ${parts.filter(Boolean).join(", ")}`);
+  }
+  lines.push(`client: ${describeLocated(client)}`);
+  lines.push(`fully trusted: ${data.fullyTrusted ? "yes" : "no"}`);
+  if (data.stoppedAt !== undefined)
+    lines.push(`stopped at: ${data.stoppedAt.proxy}, ${data.stoppedAt.reason}`);
+  for (const anomaly of data.anomalies) {
+    const concern = Object.entries(anomaly.concern).map(([kind, value]) => `${kind} ${value}`);
+    lines.push(`anomaly: ${anomaly.code}, ${anomaly.class} (${concern.join("")})`);
+  }
+  if (data.anomaliesDropped > 0) lines.push(`anomalies dropped: ${data.anomaliesDropped}`);
+  const reads = data.reads.map(({ header, read }) => `read ${header}: ${describeRead(read)}`);
+  return [...lines, ...new Set(reads)].join("\n");
+}
+
+function describeRead(read: SingleRead): string {
+  if (read.kind === "missing")
+    return read.entries === undefined
+      ? "missing"
+      : `${read.entries.found} of ${read.entries.needed} addresses`;
+  const address = read.kind === "address" ? `, ${formatAddress(read.ip)}` : "";
+  return `${read.kind}, ${read.length} characters${address}`;
+}

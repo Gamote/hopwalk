@@ -1,6 +1,15 @@
 export type { Anomaly, Concern } from "./anomalies.js";
 export { AnomalyClass, AnomalyCode } from "./anomalies.js";
 export { Assurance } from "./assurance.js";
+export type {
+  Accepted,
+  AcceptedClient,
+  ClientAddress,
+  Located,
+  LogFields,
+  ProxyRecord,
+  ResultConnection,
+} from "./client-address.js";
 export { ConfigErrorCode, HopwalkConfigError } from "./config-error.js";
 export type {
   AnyProxy,
@@ -51,3 +60,5 @@ export { credential, exclusiveConnection } from "./trust.js";
 export type { Rejected, TrustContext, Trusted, TrustFunction } from "./trust-context.js";
 export type { ViewContext } from "./view-context.js";
 export { ProxyStatus } from "./walk.js";
+export type { HopwalkWarning } from "./warnings.js";
+export { WarningCode } from "./warnings.js";
