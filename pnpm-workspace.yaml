@@ -4,6 +4,7 @@ packages:
 # The versions of what more than one package uses, referenced from them as "catalog:".
 catalog:
   "@types/node": ^26.6.12
+  fastify: ^5.12.10
   typescript: ^7.0.2
   vitest: ^5.1.2
 
