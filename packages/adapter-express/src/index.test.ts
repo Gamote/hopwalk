@@ -1,0 +1,354 @@
+import type { AddressInfo } from "node:net";
+import { type NodeRequestLike, nodeInput } from "@hopwalk/adapter-node";
+import express from "express";
+import {
+  ConnectionKind,
+  credential,
+  Hopwalk,
+  type HopwalkInput,
+  ipRanges,
+  proxy,
+  requestType,
+} from "hopwalk";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { rawRequests } from "../test/sockets.js";
+import { expressAdapter } from "./index.js";
+
+const loadBalancer = proxy({
+  name: "load-balancer",
+  trust: ipRanges(["10.10.0.0/16"], { exclusive: "the firewall lets only the load balancer in" }),
+  reads: { forwardedFor: 1 },
+  healthCheck: { userAgent: "Health-Check/1" },
+});
+const cdn = proxy({ name: "cdn", trust: ["172.64.0.0/13"], reads: { header: "x-cdn-client" } });
+const web = proxy({
+  name: "web",
+  trust: credential("token", (input) => input.headers.get("authorization") === "Bearer s"),
+  reads: { header: "x-web-visitor-ip" },
+  required: false,
+});
+const chain = (onWarning?: (warning: { code: string }) => void) =>
+  new Hopwalk({
+    proxies: [loadBalancer, cdn, web],
+    onWarning,
+  });
+/** Behind the load balancer every request's peer is a node; a test gives the node's address through `input`. */
+const fromLoadBalancer = (req: Parameters<typeof nodeInput>[0]): HopwalkInput => ({
+  ...nodeInput(req),
+  connection: { kind: ConnectionKind.TCP, address: "10.10.3.21" },
+});
+const cdnLines = ["X-Forwarded-For: 203.0.113.7, 172.68.4.9", "X-CDN-Client: 203.0.113.7"];
+
+async function listen(app: express.Express): Promise<{ port: number; close: () => Promise<void> }> {
+  return new Promise((resolve) => {
+    const server = app.listen(0, "127.0.0.1", () =>
+      resolve({
+        port: (server.address() as AddressInfo).port,
+        close: () => new Promise((done) => server.close(() => done())),
+      }),
+    );
+  });
+}
+
+describe("expressAdapter on a real server", () => {
+  const onWarning = vi.fn();
+  const app = express();
+  const adapter = expressAdapter(chain(onWarning), { input: fromLoadBalancer });
+  app.use(adapter);
+  app.get("/who", (req, res) => {
+    const who = adapter.resolve(req);
+    res.json({ ...who.logFields(), same: adapter.resolve(req) === who });
+  });
+  let server: Awaited<ReturnType<typeof listen>>;
+  beforeAll(async () => {
+    server = await listen(app);
+  });
+  afterAll(() => server.close());
+
+  it("resolves a request through the chain and gives the same result on every read", async () => {
+    const [body] = await rawRequests(server.port, [cdnLines]);
+    expect(JSON.parse(body)).toMatchObject({
+      clientIp: "203.0.113.7",
+      clientVia: "cdn",
+      fullyTrusted: true,
+      same: true,
+    });
+  });
+
+  it("reads two lines of a single-address header as one value with a comma: DUPLICATE_HEADER, REPORT_INVALID", async () => {
+    const [body] = await rawRequests(server.port, [
+      [
+        "X-Forwarded-For: 203.0.113.7, 172.68.4.9",
+        "X-CDN-Client: 203.0.113.7",
+        "X-CDN-Client: 198.51.100.9",
+      ],
+    ]);
+    expect(JSON.parse(body)).not.toHaveProperty("clientIp");
+    expect(JSON.parse(body)).toMatchObject({
+      stoppedAt: { proxy: "cdn", reason: "REPORT_INVALID" },
+      anomalies: ["DUPLICATE_HEADER", "REPORT_INVALID"],
+    });
+  });
+
+  it("joins two lines of X-Forwarded-For in order", async () => {
+    const [body] = await rawRequests(server.port, [
+      [
+        "X-Forwarded-For: 198.51.100.200",
+        "X-Forwarded-For: 203.0.113.7, 172.68.4.9",
+        "X-CDN-Client: 203.0.113.7",
+      ],
+    ]);
+    expect(JSON.parse(body)).toMatchObject({ clientIp: "203.0.113.7", anomalies: [] });
+  });
+
+  it("gives one result per request on one keep-alive connection", async () => {
+    const bodies = await rawRequests(server.port, [
+      cdnLines,
+      ["X-Forwarded-For: 198.51.100.9, 172.68.4.9", "X-CDN-Client: 198.51.100.9"],
+    ]);
+    expect(bodies.map((body) => JSON.parse(body).clientIp)).toEqual([
+      "203.0.113.7",
+      "198.51.100.9",
+    ]);
+  });
+
+  it("believes the web with its token, and reads Authorization from the raw lines", async () => {
+    const [body] = await rawRequests(server.port, [
+      [...cdnLines, "Authorization: Bearer s", "X-Web-Visitor-IP: 198.51.100.4"],
+    ]);
+    expect(JSON.parse(body)).toMatchObject({
+      clientIp: "198.51.100.4",
+      clientVia: "web",
+    });
+    const [twoLines] = await rawRequests(server.port, [
+      [
+        ...cdnLines,
+        "Authorization: Bearer s",
+        "Authorization: Bearer x",
+        "X-Web-Visitor-IP: 198.51.100.4",
+      ],
+    ]);
+    expect(JSON.parse(twoLines)).toMatchObject({
+      clientIp: "203.0.113.7",
+      anomalies: [],
+    });
+  });
+
+  it("has warned about nothing", () => {
+    expect(onWarning).not.toHaveBeenCalled();
+  });
+});
+
+describe("expressAdapter registered after the routes", () => {
+  it("builds the results late and warns once", async () => {
+    const onWarning = vi.fn();
+    const app = express();
+    const holder: { adapter?: { resolve(req: express.Request): { logFields(): unknown } } } = {};
+    app.get("/who", (req, res) => {
+      res.json(holder.adapter?.resolve(req).logFields());
+    });
+    const adapter = expressAdapter(chain(onWarning), { input: fromLoadBalancer });
+    holder.adapter = adapter;
+    app.use(adapter);
+    const server = await listen(app);
+    const bodies = await rawRequests(server.port, [cdnLines, cdnLines]);
+    await server.close();
+    expect(bodies.map((body) => JSON.parse(body).clientIp)).toEqual(["203.0.113.7", "203.0.113.7"]);
+    expect(onWarning.mock.calls.map(([warning]) => warning.code)).toEqual([
+      "ADAPTER_REGISTERED_LATE",
+    ]);
+  });
+});
+
+describe("the adapter's warnings and options", () => {
+  it("warns on the first request when Express trusts every proxy", async () => {
+    const onWarning = vi.fn();
+    const app = express();
+    app.set("trust proxy", true);
+    const adapter = expressAdapter(chain(onWarning), { input: fromLoadBalancer });
+    app.use(adapter);
+    app.get("/who", (req, res) => res.json(adapter.resolve(req).logFields()));
+    const server = await listen(app);
+    await rawRequests(server.port, [cdnLines, cdnLines]);
+    await server.close();
+    expect(onWarning.mock.calls.map(([warning]) => warning.code)).toEqual([
+      "FRAMEWORK_TRUSTS_EVERY_PROXY",
+    ]);
+  });
+
+  it("does not warn when Express trusts a number of proxies", async () => {
+    const onWarning = vi.fn();
+    const app = express();
+    app.set("trust proxy", 1);
+    const adapter = expressAdapter(chain(onWarning), { input: fromLoadBalancer });
+    app.use(adapter);
+    app.get("/who", (req, res) => res.json(adapter.resolve(req).logFields()));
+    const server = await listen(app);
+    await rawRequests(server.port, [cdnLines]);
+    await server.close();
+    expect(onWarning).not.toHaveBeenCalled();
+  });
+
+  it("gives INTERNAL_ERROR, never a failed request, when the input option throws", async () => {
+    const app = express();
+    const adapter = expressAdapter(chain(), {
+      input: () => {
+        throw new Error("broken");
+      },
+    });
+    app.use(adapter);
+    app.get("/who", (req, res) => res.json(adapter.resolve(req).logFields()));
+    const server = await listen(app);
+    const [body] = await rawRequests(server.port, [cdnLines]);
+    await server.close();
+    expect(JSON.parse(body)).not.toHaveProperty("clientIp");
+    expect(JSON.parse(body)).toMatchObject({
+      stoppedAt: { proxy: "connection", reason: "INTERNAL_ERROR" },
+      anomalies: ["INTERNAL_ERROR"],
+    });
+  });
+
+  it("passes a PROXY protocol connection through the input option", async () => {
+    const nlb = new Hopwalk({
+      proxies: [proxy({ name: "nlb", trust: ["127.0.0.0/8"], reads: { proxyProtocol: true } })],
+    });
+    const app = express();
+    const adapter = expressAdapter(nlb, {
+      input: (req) => ({
+        connection: {
+          kind: ConnectionKind.PROXY_PROTOCOL,
+          address: req.socket.remoteAddress,
+          source: "203.0.113.7",
+        },
+        headers: nodeInput(req).headers,
+      }),
+    });
+    app.use(adapter);
+    app.get("/who", (req, res) => res.json(adapter.resolve(req).logFields()));
+    const server = await listen(app);
+    const [body] = await rawRequests(server.port, [[]]);
+    await server.close();
+    expect(JSON.parse(body)).toMatchObject({ clientIp: "203.0.113.7", clientVia: "nlb" });
+  });
+
+  it("passes Express's request as input.request only when the settings declare requestType", async () => {
+    const seen: unknown[] = [];
+    const typed = proxy({
+      name: "web",
+      trust: credential("token", (input: HopwalkInput<express.Request>) => {
+        seen.push(
+          typeof input.request?.get === "function" ? input.request.get("x-marker") : "no request",
+        );
+        return false;
+      }),
+      reads: { header: "x-web-visitor-ip" },
+    });
+    const plain = proxy({
+      name: "web",
+      trust: credential("token", (input) => {
+        seen.push("request" in input ? "request" : "no request");
+        return false;
+      }),
+      reads: { header: "x-web-visitor-ip" },
+    });
+    const serve = async (adapter: {
+      (req: NodeRequestLike, res: unknown, next: (error?: unknown) => void): void;
+      resolve(req: express.Request): { logFields(): unknown };
+    }) => {
+      const app = express();
+      app.use(adapter);
+      app.get("/who", (req, res) => res.json(adapter.resolve(req).logFields()));
+      const server = await listen(app);
+      await rawRequests(server.port, [["X-Marker: from-express"]]);
+      await server.close();
+    };
+    const withType = new Hopwalk({
+      proxies: [typed],
+      requestType: requestType<express.Request>(),
+    });
+    await serve(expressAdapter(withType));
+    const withoutType = new Hopwalk({ proxies: [plain] });
+    await serve(expressAdapter(withoutType));
+    expect(seen).toEqual(["from-express", "no request"]);
+  });
+});
+
+describe("route tests with the real checks", () => {
+  it("believe a server that sends the test token, and no other", async () => {
+    const onWarning = vi.fn();
+    const app = express();
+    const adapter = expressAdapter(chain(onWarning), { input: fromLoadBalancer });
+    app.use(adapter);
+    app.get("/who", (req, res) => res.json(adapter.resolve(req).logFields()));
+    const server = await listen(app);
+    const [signed, unsigned] = await rawRequests(server.port, [
+      [...cdnLines, "Authorization: Bearer s", "X-Web-Visitor-IP: 198.51.100.4"],
+      [...cdnLines, "Authorization: Bearer x", "X-Web-Visitor-IP: 198.51.100.4"],
+    ]);
+    await server.close();
+    expect(JSON.parse(signed)).toMatchObject({ clientIp: "198.51.100.4", clientVia: "web" });
+    expect(JSON.parse(unsigned)).toMatchObject({
+      clientIp: "203.0.113.7",
+      clientVia: "cdn",
+    });
+    expect(onWarning).not.toHaveBeenCalled();
+  });
+});
+
+describe("expressAdapter", () => {
+  it("takes only a Hopwalk", () => {
+    expect(() => expressAdapter({} as never)).toThrow(TypeError);
+  });
+});
+
+describe("resolve() never throws", () => {
+  it("returns an INTERNAL_ERROR result for a value that is not a request", () => {
+    const forApp = expressAdapter(chain());
+    for (const value of [undefined, null, "x", 7]) {
+      const who = forApp.resolve(value as never);
+      expect(who.client).toBeUndefined();
+      expect(who.anomalies.map((anomaly) => anomaly.code)).toEqual(["INTERNAL_ERROR"]);
+    }
+  });
+
+  it("returns an INTERNAL_ERROR result when the input option returns an object that cannot be copied", () => {
+    const typed = new Hopwalk({ requestType: requestType<express.Request>() });
+    const forApp = expressAdapter(typed, {
+      input: () =>
+        new Proxy({} as HopwalkInput, {
+          ownKeys() {
+            throw new Error("hostile");
+          },
+        }),
+    });
+    const req = { socket: { remoteAddress: "203.0.113.7" }, rawHeaders: [] };
+    expect(forApp.resolve(req as never).anomalies.map((anomaly) => anomaly.code)).toEqual([
+      "INTERNAL_ERROR",
+    ]);
+  });
+
+  it("refuses at start anything but a Hopwalk instance, an instance from another copy included", () => {
+    const lookalike = Object.create(Hopwalk.prototype) as Hopwalk<[]>;
+    expect(() => expressAdapter(lookalike)).toThrow(TypeError);
+    expect(() => expressAdapter(lookalike)).toThrow(
+      "hopwalk: createAdapter takes a Hopwalk instance",
+    );
+  });
+});
+
+describe("the warning for a framework that trusts every proxy", () => {
+  it("also counts a trust function", async () => {
+    const onWarning = vi.fn();
+    const app = express();
+    app.set("trust proxy", () => true);
+    const adapter = expressAdapter(chain(onWarning), { input: fromLoadBalancer });
+    app.use(adapter);
+    app.get("/who", (req, res) => res.json(adapter.resolve(req).logFields()));
+    const server = await listen(app);
+    await rawRequests(server.port, [cdnLines]);
+    await server.close();
+    expect(onWarning.mock.calls.map(([warning]) => warning.code)).toEqual([
+      "FRAMEWORK_TRUSTS_EVERY_PROXY",
+    ]);
+  });
+});
