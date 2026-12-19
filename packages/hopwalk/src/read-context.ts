@@ -1,0 +1,205 @@
+import { AnomalyClass, AnomalyCode } from "./anomalies.js";
+import { Call, callUser, type Pending, type ProxyEnv } from "./call-user.js";
+import { FORWARDED_FOR, readSingle, type SingleRead } from "./headers.js";
+import { ConnectionKind } from "./input.js";
+import { formatAddress, type IpBytes, parseAddress } from "./ip-parse.js";
+import { AddressSource, allowedFrom } from "./ip-special.js";
+import { StopReason } from "./stop-reason.js";
+
+declare const REPORT_BRAND: unique symbol;
+
+/** A read's outcome, made only by the read context; it counts only in the call whose context made it. */
+export interface Report {
+  readonly [REPORT_BRAND]: true;
+}
+/** A report that also shows its parsed address. */
+export interface ShownReport extends Report {
+  readonly address: string | undefined;
+}
+
+/** The codes of a proxy's registry whose class is integrity. */
+export type IntegrityCodes<C> = {
+  [K in keyof C]: C[K] extends typeof AnomalyClass.INTEGRITY ? K : never;
+}[keyof C] &
+  string;
+
+/** The context a proxy's `read` receives. Every name must be declared in `reads`. */
+export interface ReadContext<
+  H extends string,
+  V extends string,
+  Codes extends string,
+  Reasons extends string,
+  F extends number,
+  P extends boolean,
+  Integrity extends string = Codes,
+> {
+  /** The declared header as one address; a missing, repeated or invalid value gives a report that stops the walk. */
+  header(name: H, options?: { readonly allowPort?: boolean }): ShownReport;
+  /** The leftmost of the next `entries` X-Forwarded-For entries this proxy appended; moves the cursor by `entries`. */
+  forwardedFor(entries: F, options?: { readonly allowPort?: boolean }): ShownReport;
+  /** A declared header parsed without reporting it; undefined when missing, repeated or invalid. */
+  parsed(name: H): string | undefined;
+  /** `forwardedFor` without reporting: moves the cursor the same way. */
+  parsedForwardedFor(entries: F): string | undefined;
+  /** The PROXY protocol source as the report; only for a proxy that declares `proxyProtocol`. */
+  proxySource: P extends true ? () => ShownReport : never;
+  /** A declared header's text, or undefined when absent. */
+  value(name: H | V): string | undefined;
+  /** The same report, tagged as an address that belongs to infrastructure, not a person. */
+  infrastructure(report: ShownReport): Report;
+  /** Raises a registered integrity code that also makes the result not fully trusted. */
+  notFullyTrusted(code: Integrity): void;
+  anomaly(code: Codes): void;
+  /** Stops the walk with a declared reason, `REPORT_MISSING` or `REPORT_INVALID`: the result has no client. */
+  stop(
+    reason: Reasons | typeof StopReason.REPORT_MISSING | typeof StopReason.REPORT_INVALID,
+  ): Report;
+}
+
+type ReportInfo =
+  | { readonly kind: "address"; readonly ip: IpBytes; readonly infrastructure: boolean }
+  | { readonly kind: "stop"; readonly reason: string };
+
+export type ProxyReading =
+  | {
+      readonly kind: "report";
+      readonly ip: IpBytes;
+      readonly infrastructure: boolean;
+      readonly notFullyTrusted: boolean;
+      readonly pending: readonly Pending[];
+    }
+  | { readonly kind: "stopped"; readonly reason: string; readonly pending: readonly Pending[] }
+  | { readonly kind: "failed"; readonly pending: readonly Pending[] };
+
+/** Runs a proxy's read. The walk moves the cursor by the declared `forwardedFor` afterwards. */
+export function runRead(env: ProxyEnv): ProxyReading {
+  const call: Call = new Call(env);
+  const reports = new WeakMap<object, ReportInfo>();
+  const { state, def } = env;
+  let consumed = 0;
+  let notFullyTrusted = false;
+  const source =
+    def.edge !== undefined && !def.edge.allowPrivate ? AddressSource.EDGE : AddressSource.PROXY;
+  const report = (info: ReportInfo, shown: IpBytes | undefined): ShownReport => {
+    const made = Object.freeze({
+      address: shown === undefined ? undefined : formatAddress(shown),
+    }) as ShownReport;
+    reports.set(made, info);
+    return made;
+  };
+  const addressReport = (ip: IpBytes): ShownReport =>
+    allowedFrom(ip, source)
+      ? report({ kind: "address", ip, infrastructure: false }, ip)
+      : report({ kind: "stop", reason: StopReason.REPORT_INVALID }, ip);
+  const fromRead = (read: SingleRead, header: string): ShownReport => {
+    state.logRead(header, read);
+    switch (read.kind) {
+      case "missing":
+        return report({ kind: "stop", reason: StopReason.REPORT_MISSING }, undefined);
+      case "duplicate":
+        state.raise(AnomalyCode.DUPLICATE_HEADER, { header });
+        return report({ kind: "stop", reason: StopReason.REPORT_INVALID }, undefined);
+      case "invalid":
+        return report({ kind: "stop", reason: StopReason.REPORT_INVALID }, undefined);
+      case "address":
+        return addressReport(read.ip);
+    }
+  };
+  const take = (entries: unknown): number => {
+    if (
+      typeof entries !== "number" ||
+      !Number.isInteger(entries) ||
+      entries < 1 ||
+      consumed + entries > def.reads.forwardedFor
+    ) {
+      call.violate(`X-Forwarded-For read past the ${def.reads.forwardedFor} entries declared`);
+    }
+    const index = state.cursor + consumed + entries - 1;
+    consumed += entries;
+    return index;
+  };
+  const context: ReadContext<string, string, string, string, number, boolean> = {
+    header(name: string, options?: { readonly allowPort?: boolean }): ShownReport {
+      const header = call.header(name, false);
+      return fromRead(
+        readSingle(state.headers.get(header), { allowPort: options?.allowPort === true }),
+        header,
+      );
+    },
+    forwardedFor(entries: number, options?: { readonly allowPort?: boolean }): ShownReport {
+      const index = take(entries);
+      return fromRead(
+        state.forwardedFor().read(index, { allowPort: options?.allowPort === true }),
+        FORWARDED_FOR,
+      );
+    },
+    parsed(name: string): string | undefined {
+      const header = call.header(name, false);
+      const read = readSingle(state.headers.get(header));
+      state.logRead(header, read);
+      if (read.kind === "duplicate") state.raise(AnomalyCode.DUPLICATE_HEADER, { header });
+      return read.kind === "address" ? formatAddress(read.ip) : undefined;
+    },
+    parsedForwardedFor(entries: number): string | undefined {
+      const read = state.forwardedFor().read(take(entries));
+      state.logRead(FORWARDED_FOR, read);
+      return read.kind === "address" ? formatAddress(read.ip) : undefined;
+    },
+    proxySource(): ShownReport {
+      if (!def.reads.proxyProtocol) call.violate("proxySource without proxyProtocol in reads");
+      if (state.start.kind !== ConnectionKind.PROXY_PROTOCOL)
+        return report({ kind: "stop", reason: StopReason.REPORT_MISSING }, undefined);
+      const ip = parseAddress(state.start.source);
+      if (ip === undefined)
+        return report({ kind: "stop", reason: StopReason.REPORT_INVALID }, undefined);
+      return addressReport(ip);
+    },
+    value(name: string): string | undefined {
+      return state.headers.get(call.header(name, true)) ?? undefined;
+    },
+    infrastructure(shown: ShownReport): Report {
+      const info: ReportInfo | undefined = reports.get(shown);
+      if (info === undefined)
+        return call.violate("infrastructure takes a report made by this read");
+      if (info.kind !== "address") return shown;
+      const tagged = Object.freeze({ address: shown.address }) as ShownReport;
+      reports.set(tagged, { kind: "address", ip: info.ip, infrastructure: true });
+      return tagged;
+    },
+    notFullyTrusted(code: string): void {
+      if (def.anomalies.get(code) !== AnomalyClass.INTEGRITY)
+        call.violate(`notFullyTrusted takes a registered integrity code, not ${code}`);
+      call.anomaly(code);
+      notFullyTrusted = true;
+    },
+    anomaly(code: string): void {
+      call.anomaly(code);
+    },
+    stop(reason: string): Report {
+      if (
+        reason !== StopReason.REPORT_MISSING &&
+        reason !== StopReason.REPORT_INVALID &&
+        !def.reasons.has(reason)
+      ) {
+        call.violate(`the reason ${reason} is not declared`);
+      }
+      return report({ kind: "stop", reason }, undefined);
+    },
+  };
+
+  const result = callUser(state, () => def.read(context));
+  if (!result.ok || call.violation) return { kind: "failed", pending: call.pending };
+  const info =
+    typeof result.value === "object" && result.value !== null
+      ? reports.get(result.value)
+      : undefined;
+  if (info === undefined) return { kind: "failed", pending: call.pending };
+  if (info.kind === "stop") return { kind: "stopped", reason: info.reason, pending: call.pending };
+  return {
+    kind: "report",
+    ip: info.ip,
+    infrastructure: info.infrastructure,
+    notFullyTrusted,
+    pending: call.pending,
+  };
+}

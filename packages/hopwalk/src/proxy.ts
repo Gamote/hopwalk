@@ -1,0 +1,139 @@
+import { ConfigErrorCode, HopwalkConfigError } from "./config-error.js";
+import { defineProxy, type HopwalkProxy } from "./define-proxy.js";
+import type { NonEmptyReason } from "./literal-checks.js";
+import type { Edge, RequiredOption } from "./proxy-spec.js";
+import type {
+  CheckTrust,
+  CredentialsOfTrust,
+  RequestOfTrust,
+  ScopedCredentials,
+  Trust,
+} from "./trust.js";
+
+/** The three forms of `reads` on `proxy`; they exclude each other. */
+export type ProxyReads =
+  | {
+      /** The proxy appended this many X-Forwarded-For entries; the leftmost of them is the address it saw. */
+      readonly forwardedFor: number;
+      readonly header?: undefined;
+      readonly appendsForwardedFor?: undefined;
+      readonly proxyProtocol?: undefined;
+    }
+  | {
+      /** The proxy overwrites this header on every request. */
+      readonly header: string;
+      /** Declared when the proxy appends nothing to X-Forwarded-For and a proxy further out reads it by position. */
+      readonly appendsForwardedFor?: false | undefined;
+      readonly forwardedFor?: undefined;
+      readonly proxyProtocol?: undefined;
+    }
+  | {
+      /** The PROXY protocol source the app passed in the connection; first proxy only. */
+      readonly proxyProtocol: true;
+      readonly forwardedFor?: undefined;
+      readonly header?: undefined;
+      readonly appendsForwardedFor?: undefined;
+    };
+
+export interface ProxyExtra<C, N extends string> {
+  readonly codes: Record<never, never>;
+  readonly reasons: never;
+  readonly credentials: ScopedCredentials<N, CredentialsOfTrust<C>>;
+}
+
+/**
+ * A proxy in front of the app: nginx, an ingress, a load balancer. `reads` has no default: `header` for
+ * a header the proxy overwrites on every request, `forwardedFor` for a proxy that appends to
+ * X-Forwarded-For. One that does not append passes the client's X-Forwarded-For through, so
+ * `forwardedFor` there would read an entry the client wrote. One that does both can be read either way,
+ * unless a proxy further out is read with `forwardedFor`: then it is too, since reading its header
+ * leaves its own entry in place and shifts every read further out.
+ */
+export function proxy<
+  const C extends Trust,
+  const N extends string = "proxy",
+  const W extends string = never,
+>(
+  // Apart from the rest, so that a missing or misspelt option is named in the compile error.
+  options: {
+    /** Default `"proxy"`; two proxies need names. */
+    readonly name?: N | undefined;
+  } & {
+    /** How the proxy is trusted: ranges, a credential, a list, or `exclusiveConnection(reason)` on the first proxy. */
+    readonly trust: C & CheckTrust<C>;
+    readonly reads: ProxyReads;
+    /**
+     * Accept a port after the address it reports, as `203.0.113.7:443` or `[2001:db8::1]:443`, and drop it.
+     * Only for a proxy that sends one: an IPv6 address without brackets that could end in a port is refused.
+     */
+    readonly allowPort?: boolean | undefined;
+    /** The proxy's own health check, by its exact `User-Agent`: its client is infrastructure, never a visitor. First proxy only. */
+    readonly healthCheck?: { readonly userAgent: string } | undefined;
+    /** The outermost proxy the app vouches for. Left out, a private address it reports is accepted as the client. */
+    readonly edge?: Edge | undefined;
+    /**
+     * Whether every request must come through this proxy, default true: a request that skips
+     * it is then not fully trusted. With `false`, a mistyped range in `trust` returns the proxy's own
+     * address as the visitor's, fully trusted: see {@link RequiredOption}.
+     */
+    readonly required?: RequiredOption | undefined;
+    /**
+     * The app's declaration that this proxy is `STRONG`, with the reason `describeSettings()` prints. For
+     * proof hopwalk cannot see, such as a client certificate checked before the request reaches the app.
+     * When nothing else can use the proxy's private ranges, declare it on them instead:
+     * `ipRanges(ranges, { exclusive: "reason" })`.
+     */
+    readonly treatAsStrong?: NonEmptyReason<W> | undefined;
+  },
+): HopwalkProxy<NoInfer<N>, undefined, ProxyExtra<C, NoInfer<N>>, RequestOfTrust<C>> {
+  const {
+    name = "proxy",
+    trust,
+    reads,
+    allowPort = false,
+    healthCheck,
+    edge,
+    required,
+    treatAsStrong,
+  } = options;
+  if (typeof allowPort !== "boolean")
+    throw new HopwalkConfigError(
+      ConfigErrorCode.INVALID_OPTION,
+      `allowPort of ${String(name)} must be a boolean`,
+    );
+  const forms =
+    typeof reads === "object" && reads !== null
+      ? [reads.forwardedFor, reads.header, reads.proxyProtocol].filter((form) => form !== undefined)
+      : [];
+  if (
+    forms.length !== 1 ||
+    (reads.proxyProtocol !== undefined &&
+      (reads.proxyProtocol !== true || reads.appendsForwardedFor !== undefined))
+  ) {
+    throw new HopwalkConfigError(
+      ConfigErrorCode.INVALID_OPTION,
+      `reads of ${String(name)} is one of { forwardedFor: n }, { header, appendsForwardedFor? } or { proxyProtocol: true }`,
+    );
+  }
+  const { header, forwardedFor, proxyProtocol, appendsForwardedFor } = reads;
+  return defineProxy({
+    name: name as N,
+    trust,
+    treatAsStrong,
+    healthCheck,
+    edge,
+    required,
+    reads: {
+      headers: header === undefined ? [] : [header],
+      forwardedFor,
+      proxyProtocol,
+      appendsForwardedFor,
+    },
+    read: (at) =>
+      proxyProtocol
+        ? at.proxySource()
+        : forwardedFor !== undefined
+          ? at.forwardedFor(forwardedFor, { allowPort })
+          : at.header(header, { allowPort }),
+  });
+}

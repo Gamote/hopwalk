@@ -1,0 +1,119 @@
+import {
+  type AnomalyClass,
+  AnomalySink,
+  type ConcernData,
+  CoreAnomalyClasses,
+} from "./anomalies.js";
+import { FORWARDED_FOR, ForwardedFor, RequestHeaders, type SingleRead } from "./headers.js";
+import {
+  type Connection,
+  ConnectionKind,
+  type HopwalkInput,
+  type StartConnection,
+  startConnection,
+  type TrustConnection,
+  unreadableInput,
+} from "./input.js";
+import { formatAddress, type IpBytes } from "./ip-parse.js";
+
+/** One header read, for `explain()`: never the raw value. */
+export interface ReadLog {
+  readonly header: string;
+  readonly read: SingleRead;
+}
+
+/** The reading state of one request, shared by the walk and every user function. */
+export class RequestState {
+  readonly headers: RequestHeaders;
+  readonly start: StartConnection;
+  readonly publicConnection: Connection;
+  /** What a proxy's check sees: the connection without the PROXY protocol source. */
+  readonly checkConnection: TrustConnection;
+  /** What user functions receive: the memoised headers, and the request when there is one. */
+  readonly userInput: HopwalkInput;
+  /** What a `required` function receives: never the request. */
+  readonly requiredInput: HopwalkInput;
+  readonly anomalies = new AnomalySink();
+  readonly reads: ReadLog[] = [];
+  /** X-Forwarded-For entries passed so far, from the right: those a platform appended, then each proxy's. */
+  cursor: number;
+  private forwarded: ForwardedFor | undefined;
+
+  constructor(input: unknown) {
+    const { connection, headers, request } = (
+      typeof input === "object" && input !== null ? input : {}
+    ) as {
+      connection?: unknown;
+      headers?: unknown;
+      request?: unknown;
+    };
+    this.start = startConnection(connection);
+    this.cursor = this.start.kind === ConnectionKind.PLATFORM ? this.start.forwardedFor : 0;
+    this.headers = new RequestHeaders(headers);
+    this.publicConnection = Object.freeze(publicConnection(this.start));
+    this.checkConnection =
+      this.start.kind === ConnectionKind.PROXY_PROTOCOL
+        ? Object.freeze({
+            kind: this.start.kind,
+            ...(this.start.ip === undefined ? {} : { address: formatAddress(this.start.ip) }),
+          })
+        : this.publicConnection;
+    this.requiredInput = Object.freeze({
+      connection: this.publicConnection,
+      headers: this.headers.view,
+    });
+    this.userInput =
+      request === undefined
+        ? this.requiredInput
+        : (Object.freeze({
+            connection: this.publicConnection,
+            headers: this.headers.view,
+            request,
+          }) as HopwalkInput);
+  }
+
+  forwardedFor(): ForwardedFor {
+    this.forwarded ??= new ForwardedFor(this.headers.get(FORWARDED_FOR));
+    return this.forwarded;
+  }
+
+  /** Raises a core anomaly. */
+  raise(code: keyof typeof CoreAnomalyClasses, concern: ConcernData): void {
+    this.anomalies.add(code, CoreAnomalyClasses[code], concern);
+  }
+
+  raiseWith(code: string, anomalyClass: AnomalyClass, concern: ConcernData): void {
+    this.anomalies.add(code, anomalyClass, concern);
+  }
+
+  logRead(header: string, read: SingleRead): void {
+    this.reads.push({ header, read });
+  }
+
+  throwIfHeadersFailed(): void {
+    if (this.headers.failure !== undefined) throw this.headers.failure;
+  }
+}
+
+function publicConnection(start: StartConnection): Connection {
+  const address = (ip: IpBytes | undefined) =>
+    ip === undefined ? {} : { address: formatAddress(ip) };
+  switch (start.kind) {
+    case ConnectionKind.TCP:
+      return { kind: start.kind, ...address(start.ip) };
+    case ConnectionKind.UNIX_SOCKET:
+      return { kind: start.kind };
+    case ConnectionKind.PROXY_PROTOCOL:
+      return { kind: start.kind, ...address(start.ip), source: start.source };
+    case ConnectionKind.PLATFORM:
+      return {
+        kind: start.kind,
+        name: start.name,
+        ...address(start.ip),
+        ...(start.treatAsStrong === undefined ? {} : { treatAsStrong: start.treatAsStrong }),
+        ...(start.forwardedFor === 0 ? {} : { forwardedFor: start.forwardedFor }),
+      };
+    case ConnectionKind.UNREADABLE:
+      return unreadableInput().connection;
+  }
+}

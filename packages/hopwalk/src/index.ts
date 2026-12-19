@@ -1,5 +1,16 @@
+export type { Anomaly, Concern } from "./anomalies.js";
+export { AnomalyClass, AnomalyCode } from "./anomalies.js";
 export { Assurance } from "./assurance.js";
 export { ConfigErrorCode, HopwalkConfigError } from "./config-error.js";
+export type {
+  AnyProxy,
+  AnyProxyExtra,
+  ExtraOfProxy,
+  HopwalkProxy,
+  NamesOfProxy,
+  ProxyOf,
+} from "./define-proxy.js";
+export { defineProxy } from "./define-proxy.js";
 export type {
   BaseInput,
   Connection,
@@ -20,6 +31,12 @@ export { ipRanges } from "./ip-ranges.js";
 export type { SpecialRanges } from "./ip-special.js";
 export { specialRanges } from "./ip-special.js";
 export type { NonEmptyReason, UnionToIntersection } from "./literal-checks.js";
+export { type MergeExtra, type OneOfView, oneOf } from "./one-of.js";
+export { type ProxyExtra, type ProxyReads, proxy } from "./proxy.js";
+export type { Edge, HealthCheck, RequiredOption } from "./proxy-spec.js";
+export { WhenNotFirst } from "./proxy-spec.js";
+export type { ReadContext, Report, ShownReport } from "./read-context.js";
+export { StopReason } from "./stop-reason.js";
 export type {
   AnyCredential,
   CheckTrust,
@@ -31,3 +48,5 @@ export type {
   Trust,
 } from "./trust.js";
 export { credential, exclusiveConnection } from "./trust.js";
+export type { Rejected, TrustContext, Trusted, TrustFunction } from "./trust-context.js";
+export type { ViewContext } from "./view-context.js";

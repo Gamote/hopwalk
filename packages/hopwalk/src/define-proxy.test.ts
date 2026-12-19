@@ -1,0 +1,249 @@
+import { describe, expect, it } from "vitest";
+import { configErrorCode } from "../test/config-error-code.js";
+import {
+  AnomalyClass,
+  ConfigErrorCode,
+  credential,
+  defineProxy,
+  exclusiveConnection,
+  ipRanges,
+  oneOf,
+  proxy,
+  StopReason,
+  type Trusted,
+} from "./index.js";
+
+const gatewayRanges = ipRanges(["10.20.0.0/16"]);
+type Spec = Parameters<typeof defineProxy>[0];
+const base = {
+  name: "gateway",
+  reads: { headers: ["x-gateway-client"] },
+  trust: (at: { inRanges(set: typeof gatewayRanges): Trusted | undefined }) =>
+    at.inRanges(gatewayRanges),
+  read: (at: { header(name: "x-gateway-client"): never }) => at.header("x-gateway-client"),
+};
+const loose = (spec: Record<string, unknown>) =>
+  defineProxy({ ...base, ...spec } as unknown as Spec);
+
+describe("defineProxy checks its declarations when it is called", () => {
+  it.each([
+    ["a name that is not a token", { name: "two words" }, ConfigErrorCode.INVALID_NAME],
+    ["the name connection", { name: "connection" }, ConfigErrorCode.DUPLICATE_NAME],
+    ["no reads", { reads: undefined }, ConfigErrorCode.INVALID_OPTION],
+    ["reads that are null", { reads: null }, ConfigErrorCode.INVALID_OPTION],
+    [
+      "a header list that is a single name",
+      { reads: { headers: "x-gateway-client" } },
+      ConfigErrorCode.INVALID_OPTION,
+    ],
+    [
+      "proxyProtocol that is not a boolean",
+      { reads: { proxyProtocol: "yes" } },
+      ConfigErrorCode.INVALID_OPTION,
+    ],
+    [
+      "a header name that is not a token",
+      { reads: { headers: ["x gateway"] } },
+      ConfigErrorCode.INVALID_NAME,
+    ],
+    [
+      "x-forwarded-for as a single header",
+      { reads: { headers: ["X-Forwarded-For"] } },
+      ConfigErrorCode.FORWARDED_FOR_AS_SINGLE_HEADER,
+    ],
+    ["forwardedFor of zero", { reads: { forwardedFor: 0 } }, ConfigErrorCode.INVALID_OPTION],
+    [
+      "forwardedFor that is not an integer",
+      { reads: { forwardedFor: 1.5 } },
+      ConfigErrorCode.INVALID_OPTION,
+    ],
+    [
+      "appendsForwardedFor: true",
+      { reads: { headers: ["x-a"], appendsForwardedFor: true } },
+      ConfigErrorCode.INVALID_OPTION,
+    ],
+    [
+      "appendsForwardedFor: false beside forwardedFor",
+      { reads: { forwardedFor: 1, appendsForwardedFor: false } },
+      ConfigErrorCode.CONTRADICTORY_READS,
+    ],
+    [
+      "a core anomaly code",
+      { anomalies: { REPORT_MISSING: AnomalyClass.SUSPICIOUS } },
+      ConfigErrorCode.CODE_CONFLICT,
+    ],
+    [
+      "an unknown class",
+      { anomalies: { "gw-mismatch": "warning" } },
+      ConfigErrorCode.INVALID_OPTION,
+    ],
+    ["anomalies that are null", { anomalies: null }, ConfigErrorCode.INVALID_OPTION],
+    [
+      "a code that is not a token",
+      { anomalies: { "gw mismatch": AnomalyClass.INFO } },
+      ConfigErrorCode.INVALID_NAME,
+    ],
+    [
+      "a core stop reason",
+      { reasons: [StopReason.STARTED_AT_PROXY] },
+      ConfigErrorCode.CODE_CONFLICT,
+    ],
+    [
+      "a reason declared twice",
+      { reasons: ["outside", "outside"] },
+      ConfigErrorCode.DUPLICATE_NAME,
+    ],
+    [
+      "a credential declared twice",
+      { credentials: ["token", "token"] },
+      ConfigErrorCode.DUPLICATE_NAME,
+    ],
+    [
+      "two credentials with one name in a trust list",
+      { trust: [credential("token", () => true), credential("token", () => true)] },
+      ConfigErrorCode.DUPLICATE_NAME,
+    ],
+    [
+      "a credential that is not a token",
+      { credentials: ["a token"] },
+      ConfigErrorCode.INVALID_NAME,
+    ],
+    ["no trust", { trust: undefined }, ConfigErrorCode.INVALID_TRUST],
+    [
+      "treatAsStrong with a trust function",
+      { treatAsStrong: "declared" },
+      ConfigErrorCode.INVALID_OPTION,
+    ],
+    ["a read that is not a function", { read: "x-gateway-client" }, ConfigErrorCode.INVALID_OPTION],
+    ["a view that is not a function", { view: {} }, ConfigErrorCode.INVALID_OPTION],
+    ["edge: false", { edge: false }, ConfigErrorCode.INVALID_OPTION],
+    ["edge: null", { edge: null }, ConfigErrorCode.INVALID_OPTION],
+    [
+      "edge: { allowPrivate: false }",
+      { edge: { allowPrivate: false } },
+      ConfigErrorCode.INVALID_OPTION,
+    ],
+    [
+      "required that is not a boolean or a function",
+      { required: "yes" },
+      ConfigErrorCode.INVALID_OPTION,
+    ],
+    [
+      "healthCheck with proxyProtocol",
+      { reads: { proxyProtocol: true }, healthCheck: { userAgent: "Probe/1" } },
+      ConfigErrorCode.HEALTH_CHECK_WITH_PROXY_PROTOCOL,
+    ],
+    [
+      "healthCheck on a proxy that forwards no address",
+      { reads: { values: ["x-a"] }, healthCheck: { userAgent: "Probe/1" } },
+      ConfigErrorCode.INVALID_HEALTH_CHECK,
+    ],
+    ["healthCheck: null", { healthCheck: null }, ConfigErrorCode.INVALID_OPTION],
+    [
+      "a healthCheck that is a User-Agent alone",
+      { healthCheck: "Probe/1" },
+      ConfigErrorCode.INVALID_OPTION,
+    ],
+    [
+      "an unknown whenNotFirst",
+      { healthCheck: { userAgent: "Probe/1", whenNotFirst: "refuse" } },
+      ConfigErrorCode.INVALID_OPTION,
+    ],
+  ])("refuses %s", (_, spec, code) => {
+    expect(configErrorCode(() => loose(spec))).toBe(code);
+  });
+
+  it.each([
+    ["null", null],
+    ["undefined", undefined],
+  ])("refuses a spec that is %s", (_, spec) => {
+    expect(configErrorCode(() => defineProxy(spec as unknown as Spec))).toBe(
+      ConfigErrorCode.INVALID_OPTION,
+    );
+  });
+
+  it.each([
+    ["empty", ""],
+    ["a comma", "Probe/1, Probe/2"],
+    ["a leading space", " Probe/1"],
+    ["a trailing tab", "Probe/1\t"],
+    ["a control character", "Probe/\u00011"],
+    ["a character outside visible ASCII", "Probé/1"],
+    ["not text", 42],
+  ])(
+    "refuses a health check User-Agent with %s: it could never match (INVALID_HEALTH_CHECK)",
+    (_, userAgent) => {
+      expect(configErrorCode(() => loose({ healthCheck: { userAgent } }))).toBe(
+        ConfigErrorCode.INVALID_HEALTH_CHECK,
+      );
+    },
+  );
+
+  it("accepts a User-Agent with inner spaces", () => {
+    expect(
+      configErrorCode(() =>
+        loose({ healthCheck: { userAgent: "Mozilla/5.0 (compatible; Probe/1)" } }),
+      ),
+    ).toBeUndefined();
+  });
+
+  it("refuses a treatAsStrong reason that is empty or an address", () => {
+    expect(configErrorCode(() => loose({ trust: gatewayRanges, treatAsStrong: "" }))).toBe(
+      ConfigErrorCode.INVALID_REASON,
+    );
+    expect(
+      configErrorCode(() => loose({ trust: gatewayRanges, treatAsStrong: "10.0.0.0/8" })),
+    ).toBe(ConfigErrorCode.INVALID_REASON);
+  });
+
+  it("checks trust with the grammar and declares its credentials", () => {
+    expect(
+      configErrorCode(() =>
+        loose({ trust: [exclusiveConnection("only nginx has access to the socket")] }),
+      ),
+    ).toBe(ConfigErrorCode.CONNECTION_WITH_OTHERS);
+    const token = credential("token", () => true);
+    expect(configErrorCode(() => loose({ trust: token, credentials: ["token"] }))).toBe(
+      ConfigErrorCode.DUPLICATE_NAME,
+    );
+  });
+});
+
+/** What a handle carries under its symbol keys. */
+const carried = (handle: object) =>
+  Object.getOwnPropertySymbols(handle).map((key) => (handle as Record<symbol, unknown>)[key]);
+
+describe("a proxy handle", () => {
+  const ranges = ["10.0.0.0/8"];
+  it.each([
+    [
+      "defineProxy",
+      defineProxy({
+        name: "gateway",
+        reads: { forwardedFor: 1 },
+        trust: ranges,
+        read: (at) => at.forwardedFor(1),
+      }),
+    ],
+    [
+      "oneOf",
+      oneOf({
+        name: "either",
+        members: [
+          proxy({ name: "a", trust: ranges, reads: { header: "x-a" } }),
+          proxy({ name: "b", trust: ranges, reads: { header: "x-b" } }),
+        ],
+      }),
+    ],
+  ])("from %s cannot be changed, nor the definition it carries", (_, handle) => {
+    expect(Object.isFrozen(handle)).toBe(true);
+    expect(carried(handle).every((definition) => Object.isFrozen(definition))).toBe(true);
+  });
+
+  it("keeps its reads frozen", () => {
+    const [definition] = carried(
+      proxy({ name: "gateway", trust: ranges, reads: { forwardedFor: 1 } }),
+    ) as [{ reads: object }];
+    expect(Object.isFrozen(definition.reads)).toBe(true);
+  });
+});
