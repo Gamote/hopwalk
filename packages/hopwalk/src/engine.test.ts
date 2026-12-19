@@ -1,0 +1,206 @@
+import { describe, expect, it } from "vitest";
+import { acme, acmeRanges, loadBalancer } from "../test/example-proxies.js";
+import { headersOf } from "../test/walk-helpers.js";
+import {
+  AnomalyClass,
+  Assurance,
+  ConnectionKind,
+  defineProxy,
+  Hopwalk,
+  type HopwalkWarning,
+  ipRanges,
+  unreadableInput,
+} from "./index.js";
+
+const LB = ipRanges(["10.10.0.0/16"], {
+  exclusive: "the task security group admits only the load balancer",
+});
+const alb = () => loadBalancer({ trust: LB });
+const tcp = (address: string) => ({ kind: ConnectionKind.TCP, address }) as const;
+const viaAcme = (extra: Record<string, string> = {}) => ({
+  connection: tcp("10.10.3.21"),
+  headers: headersOf({
+    "x-forwarded-for": "203.0.113.7, 172.68.4.9",
+    "acme-client-ip": "203.0.113.7",
+    ...extra,
+  }),
+});
+const ours = (onWarning?: (warning: HopwalkWarning) => void) =>
+  new Hopwalk({
+    proxies: [alb(), acme({ trust: acmeRanges })],
+    onWarning,
+  });
+
+describe("the result's connection", () => {
+  const hopwalk = new Hopwalk();
+  it.each([
+    [
+      { kind: ConnectionKind.TCP, address: "::ffff:10.10.3.21" },
+      { kind: "TCP", ip: "10.10.3.21" },
+    ],
+    [{ kind: ConnectionKind.TCP }, { kind: "TCP", ip: undefined }],
+    [{ kind: ConnectionKind.UNIX_SOCKET }, { kind: "UNIX_SOCKET", ip: undefined }],
+    [
+      { kind: ConnectionKind.PROXY_PROTOCOL, address: "10.10.0.5", source: "203.0.113.7" },
+      { kind: "PROXY_PROTOCOL", ip: "10.10.0.5" },
+    ],
+    [
+      { kind: ConnectionKind.PLATFORM, name: "aws-lambda", address: "203.0.113.7" },
+      { kind: "PLATFORM", ip: "203.0.113.7", name: "aws-lambda" },
+    ],
+    [
+      { kind: ConnectionKind.PLATFORM, name: "aws-lambda" },
+      { kind: "PLATFORM", ip: undefined, name: "aws-lambda" },
+    ],
+  ])("reports %j by kind, with no PROXY source", (connection, expected) => {
+    expect(
+      hopwalk.resolve({ connection: connection as never, headers: headersOf() }).connection,
+    ).toEqual(expected);
+  });
+
+  it("reports an unreadable connection, INTERNAL_ERROR, no caller", () => {
+    for (const connection of ["203.0.113.7", { kind: "tls" }, null, unreadableInput().connection]) {
+      const who = hopwalk.resolve({ connection: connection as never, headers: headersOf() });
+      expect(who.connection).toEqual({ kind: "UNREADABLE", ip: undefined });
+      expect(who.client).toBeUndefined();
+      expect(who.stoppedAt).toEqual({ proxy: "connection", reason: "INTERNAL_ERROR" });
+      expect(who.anomalies.map((anomaly) => anomaly.code)).toEqual(["INTERNAL_ERROR"]);
+    }
+  });
+});
+
+describe("an error inside the library never fails a request", () => {
+  it("gives INTERNAL_ERROR for a header source that throws, wherever it starts", () => {
+    const who = ours().resolve({
+      connection: tcp("10.10.3.21"),
+      headers: {
+        get: () => {
+          throw new Error("broken");
+        },
+      },
+    });
+    expect(who.client).toBeUndefined();
+    expect(who.fullyTrusted).toBe(false);
+    expect(who.anomalies.map((anomaly) => anomaly.code)).toEqual(["INTERNAL_ERROR"]);
+    expect(
+      who.clientWith({
+        minimumAssurance: Assurance.WEAK,
+        requireFullyTrusted: false,
+      }),
+    ).toBeUndefined();
+  });
+
+  it("gives INTERNAL_ERROR for an input that throws when read", () => {
+    const input = {
+      get connection(): never {
+        throw new Error("gone");
+      },
+      headers: headersOf(),
+    };
+    const who = ours().resolve(input as never);
+    expect(who.stoppedAt?.reason).toBe("INTERNAL_ERROR");
+    expect(who.client).toBeUndefined();
+    expect(Object.isFrozen(who.anomalies[0])).toBe(true);
+    expect(Object.isFrozen(who.anomalies[0]?.concern)).toBe(true);
+    expect(who.connection).toEqual({ kind: "UNREADABLE", ip: undefined });
+    expect(who.fullyTrusted).toBe(false);
+    expect(who.proxies).toEqual([]);
+    expect(who.anomalies).toEqual([
+      { code: "INTERNAL_ERROR", class: "INTEGRITY", concern: { proxy: "connection" } },
+    ]);
+    expect(who.explain()).toBe(ours().resolve(unreadableInput()).explain());
+  });
+});
+
+describe("fully trusted", () => {
+  it("is false after a stop at a required proxy, and true at one that is not required", () => {
+    const bypass = {
+      connection: tcp("10.10.3.21"),
+      headers: headersOf({ "x-forwarded-for": "198.51.100.9" }),
+    };
+    expect(ours().resolve(bypass).fullyTrusted).toBe(false);
+    const optional = new Hopwalk({
+      proxies: [alb(), acme({ trust: acmeRanges, required: false })],
+    });
+    expect(optional.resolve(bypass).fullyTrusted).toBe(true);
+  });
+
+  it("is false after a missing report, a proxy's own health check and PROXY_HEADER_UNREAD", () => {
+    expect(
+      ours().resolve({ connection: tcp("10.10.3.21"), headers: headersOf() }).fullyTrusted,
+    ).toBe(false);
+    expect(
+      ours().resolve({
+        connection: tcp("10.10.3.21"),
+        headers: headersOf({ "user-agent": "Health-Check/1" }),
+      }).fullyTrusted,
+    ).toBe(false);
+    expect(
+      new Hopwalk().resolve({
+        connection: {
+          kind: ConnectionKind.PROXY_PROTOCOL,
+          address: "10.0.0.1",
+          source: "203.0.113.7",
+        },
+        headers: headersOf(),
+      }).fullyTrusted,
+    ).toBe(false);
+  });
+
+  it("is true for the address a platform gives", () => {
+    const who = new Hopwalk().resolve({
+      connection: { kind: ConnectionKind.PLATFORM, name: "aws-lambda", address: "203.0.113.7" },
+      headers: headersOf(),
+    });
+    expect(who.fullyTrusted).toBe(true);
+  });
+
+  it("is false when a proxy says so (FOREIGN_SCRIPT)", () => {
+    expect(ours().resolve(viaAcme({ "acme-script": "example.com" })).fullyTrusted).toBe(false);
+  });
+
+  it("is false with no client at all", () => {
+    expect(
+      new Hopwalk().resolve({
+        connection: { kind: ConnectionKind.UNIX_SOCKET },
+        headers: headersOf(),
+      }).fullyTrusted,
+    ).toBe(false);
+  });
+
+  it("is false when the connection has no address, also when the first proxy is not required", () => {
+    const optional = new Hopwalk({ proxies: [loadBalancer({ trust: LB, required: false })] });
+    const who = optional.resolve({
+      connection: { kind: ConnectionKind.TCP },
+      headers: headersOf(),
+    });
+    expect(who.stoppedAt).toEqual({ proxy: "connection", reason: "NO_CONNECTION" });
+    expect(who.fullyTrusted).toBe(false);
+    expect(who.anomalies.map((a) => a.code)).not.toContain("REQUIRED_PROXY_NOT_TRUSTED");
+  });
+});
+
+describe("the anomaly cap", () => {
+  it("says how many anomalies it dropped", () => {
+    const noisy = defineProxy({
+      name: "noisy",
+      reads: { headers: ["x-noisy"] },
+      anomalies: Object.fromEntries(
+        Array.from({ length: 20 }, (_, i) => [`noise-${i}`, AnomalyClass.INFO]),
+      ) as Record<string, typeof AnomalyClass.INFO>,
+      trust: ["10.0.0.0/8"],
+      read: (at) => {
+        for (let i = 0; i < 20; i++) at.anomaly(`noise-${i}`);
+        return at.header("x-noisy");
+      },
+    });
+    const hopwalk = new Hopwalk({ proxies: [noisy] });
+    const who = hopwalk.resolve({
+      connection: tcp("10.0.0.1"),
+      headers: headersOf({ "x-noisy": "203.0.113.7" }),
+    });
+    expect(who.anomalies).toHaveLength(16);
+    expect(who.anomaliesDropped).toBe(4);
+    expect(who.explain().split("\n")).toContain("anomalies dropped: 4");
+  });
+});

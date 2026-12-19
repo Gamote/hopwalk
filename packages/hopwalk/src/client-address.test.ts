@@ -1,0 +1,490 @@
+import { describe, expect, it, vi } from "vitest";
+import { acme, acmeRanges, loadBalancer } from "../test/example-proxies.js";
+import { headersOf } from "../test/walk-helpers.js";
+import {
+  Assurance,
+  ConnectionKind,
+  Hopwalk,
+  type HopwalkWarning,
+  ipRanges,
+  proxy,
+} from "./index.js";
+
+const LB = ipRanges(["10.10.0.0/16"], {
+  exclusive: "the task security group admits only the load balancer",
+});
+const hopwalk = new Hopwalk({
+  proxies: [loadBalancer({ trust: LB }), acme({ trust: acmeRanges })],
+});
+const tcp = (address: string) => ({ kind: ConnectionKind.TCP, address }) as const;
+const alb = () => loadBalancer({ trust: LB });
+const viaAcme = (extra: Record<string, string> = {}) => ({
+  connection: tcp("10.10.3.21"),
+  headers: headersOf({
+    "x-forwarded-for": "203.0.113.7, 172.68.4.9",
+    "acme-client-ip": "203.0.113.7",
+    ...extra,
+  }),
+});
+const ours = (onWarning?: (warning: HopwalkWarning) => void) =>
+  new Hopwalk({
+    proxies: [alb(), acme({ trust: acmeRanges })],
+    onWarning,
+  });
+
+describe("the result", () => {
+  const who = hopwalk.resolve({
+    connection: tcp("10.10.3.21"),
+    headers: headersOf({
+      "x-forwarded-for": "203.0.113.7, 172.68.4.9",
+      "acme-client-ip": "203.0.113.7",
+    }),
+  });
+
+  it("gives the last trusted report as the client, with where it came from", () => {
+    expect(who.client).toEqual({
+      ip: "203.0.113.7",
+      version: 4,
+      via: "acme",
+      assurance: "WEAK",
+      infrastructure: false,
+    });
+  });
+
+  it("lists every proxy it reached, with its assurance and report", () => {
+    expect(who.proxies).toEqual([
+      { name: "load-balancer", status: "TRUSTED", assurance: "STRONG", reported: "172.68.4.9" },
+      { name: "acme", status: "TRUSTED", assurance: "WEAK", reported: "203.0.113.7" },
+    ]);
+  });
+
+  it("gives a proxy's record and view by name, NOT_REACHED for one the walk did not reach", () => {
+    expect(who.at("acme")).toEqual({
+      name: "acme",
+      status: "TRUSTED",
+      assurance: "WEAK",
+      reported: "203.0.113.7",
+      view: {
+        reported: "203.0.113.7",
+        clientIp: "203.0.113.7",
+        appendedForwardedFor: "203.0.113.7",
+      },
+    });
+    expect(who.at("load-balancer").view).toBeUndefined();
+    const outsider = hopwalk.resolve({ connection: tcp("198.51.100.9"), headers: headersOf() });
+    expect(outsider.at("acme")).toEqual({
+      name: "acme",
+      status: "NOT_REACHED",
+      assurance: undefined,
+      view: undefined,
+    });
+  });
+
+  it("gives each anomaly with its class and what it concerns", () => {
+    const repeated = hopwalk.resolve({
+      connection: tcp("10.10.3.21"),
+      headers: headersOf({
+        "x-forwarded-for": "203.0.113.7, 172.68.4.9",
+        "acme-client-ip": ["203.0.113.7", "198.51.100.9"],
+      }),
+    });
+    expect(repeated.anomalies).toEqual([
+      { code: "DUPLICATE_HEADER", class: "SUSPICIOUS", concern: { header: "acme-client-ip" } },
+      { code: "REPORT_INVALID", class: "INTEGRITY", concern: { proxy: "acme" } },
+    ]);
+  });
+
+  it("writes the same fields through logFields(), toJSON() and JSON.stringify", () => {
+    const fields = {
+      clientIp: "203.0.113.7",
+      clientVia: "acme",
+      clientAssurance: "WEAK",
+      fullyTrusted: true,
+      infrastructure: false,
+      stoppedAt: undefined,
+      anomalies: [],
+      anomaliesDropped: 0,
+    };
+    expect(who.logFields()).toEqual(fields);
+    expect(who.toJSON()).toEqual(fields);
+    expect(JSON.parse(JSON.stringify(who))).toEqual(JSON.parse(JSON.stringify(fields)));
+  });
+
+  it("is frozen", () => {
+    expect(Object.isFrozen(who)).toBe(true);
+    expect(Object.isFrozen(who.client)).toBe(true);
+    expect(Object.isFrozen(who.proxies)).toBe(true);
+    expect(Object.isFrozen(who.proxies[0])).toBe(true);
+    expect(Object.isFrozen(who.connection)).toBe(true);
+  });
+
+  it("shows the client's infrastructure flag in the log fields, false when there is no client", () => {
+    const health = hopwalk.resolve({
+      connection: tcp("10.10.3.21"),
+      headers: headersOf({ "user-agent": "Health-Check/1" }),
+    });
+    expect(health.logFields()).toMatchObject({
+      clientIp: "10.10.3.21",
+      infrastructure: true,
+      fullyTrusted: false,
+      stoppedAt: { proxy: "load-balancer", reason: "STARTED_AT_PROXY" },
+      anomalies: ["STARTED_AT_PROXY"],
+    });
+    const noClient = hopwalk.resolve({
+      connection: tcp("10.10.3.21"),
+      headers: headersOf({ "x-forwarded-for": "203.0.113.7, 172.68.4.9" }),
+    });
+    expect(noClient.logFields()).toMatchObject({ clientIp: undefined, infrastructure: false });
+  });
+});
+
+describe("explain()", () => {
+  it("gives parsed addresses, codes and lengths, never a raw header value", () => {
+    const who = hopwalk.resolve({
+      connection: tcp("10.10.3.21"),
+      headers: headersOf({
+        "x-forwarded-for": "203.0.113.7, 172.68.4.9",
+        "acme-client-ip": ["203.0.113.7", "secret-looking-value"],
+        authorization: "Bearer s",
+      }),
+    });
+    const text = who.explain();
+    expect(text).toContain("connection: TCP 10.10.3.21");
+    expect(text).toContain("proxy load-balancer: TRUSTED, STRONG, reported 172.68.4.9");
+    expect(text).toContain("proxy acme: REPORT_FAILED, WEAK, reason REPORT_INVALID");
+    expect(text).toContain("anomaly: DUPLICATE_HEADER, SUSPICIOUS (header acme-client-ip)");
+    expect(text).toContain("read acme-client-ip: duplicate, 33 characters");
+    expect(text).not.toContain("secret-looking-value");
+    expect(text).not.toContain("Bearer");
+  });
+
+  it.each([
+    [
+      "a fully trusted walk",
+      () => hopwalk.resolve(viaAcme()),
+      [
+        "connection: TCP 10.10.3.21",
+        "proxy load-balancer: TRUSTED, STRONG, reported 172.68.4.9",
+        "proxy acme: TRUSTED, WEAK, reported 203.0.113.7",
+        "client: 203.0.113.7 via acme, WEAK",
+        "fully trusted: yes",
+        "read x-forwarded-for: address, 11 characters, 172.68.4.9",
+        "read acme-client-ip: address, 11 characters, 203.0.113.7",
+        "read acme-client-ipv4: missing",
+        "read x-forwarded-for: address, 11 characters, 203.0.113.7",
+      ],
+    ],
+    [
+      "a request that went around the proxy",
+      () =>
+        hopwalk.resolve({
+          connection: tcp("198.51.100.4"),
+          headers: headersOf({ "x-forwarded-for": "192.0.2.1" }),
+        }),
+      [
+        "connection: TCP 198.51.100.4",
+        "proxy load-balancer: NOT_TRUSTED",
+        "client: 198.51.100.4 via connection, STRONG",
+        "fully trusted: no",
+        "stopped at: load-balancer, NOT_TRUSTED",
+        "anomaly: REQUIRED_PROXY_NOT_TRUSTED, INTEGRITY (proxy load-balancer)",
+      ],
+    ],
+    [
+      "a health check, whose client is infrastructure",
+      () =>
+        hopwalk.resolve({
+          connection: tcp("10.10.3.21"),
+          headers: headersOf({ "user-agent": "Health-Check/1" }),
+        }),
+      [
+        "connection: TCP 10.10.3.21",
+        "proxy load-balancer: STARTED_AT_PROXY, STRONG",
+        "client: 10.10.3.21 via connection, STRONG, infrastructure",
+        "fully trusted: no",
+        "stopped at: load-balancer, STARTED_AT_PROXY",
+        "anomaly: STARTED_AT_PROXY, INFO (proxy load-balancer)",
+      ],
+    ],
+    [
+      "a platform start",
+      () =>
+        new Hopwalk().resolve({
+          connection: { kind: ConnectionKind.PLATFORM, name: "aws-lambda", address: "203.0.113.7" },
+          headers: headersOf(),
+        }),
+      [
+        "connection: PLATFORM aws-lambda 203.0.113.7",
+        "client: 203.0.113.7 via connection, WEAK",
+        "fully trusted: yes",
+      ],
+    ],
+    [
+      "a platform start declared strong",
+      () =>
+        new Hopwalk().resolve({
+          connection: {
+            kind: ConnectionKind.PLATFORM,
+            name: "aws-lambda",
+            address: "203.0.113.7",
+            treatAsStrong: "only the function URL may invoke the function",
+          },
+          headers: headersOf(),
+        }),
+      [
+        "connection: PLATFORM aws-lambda 203.0.113.7, treated as strong: only the function URL may invoke the function",
+        "client: 203.0.113.7 via connection, STRONG",
+        "fully trusted: yes",
+      ],
+    ],
+  ])("gives one line per step for %s", (_, resolve, lines) => {
+    expect(resolve().explain().split("\n")).toEqual(lines);
+  });
+
+  it("covers a trusted proxy without a valid report, where the view is undefined", () => {
+    const who = hopwalk.resolve({
+      connection: tcp("10.10.3.21"),
+      headers: headersOf({ "x-forwarded-for": "203.0.113.7, 172.68.4.9" }),
+    });
+    expect(who.at("acme").view).toBeUndefined();
+    expect(who.explain()).toContain("read acme-client-ip: missing");
+    expect(
+      who
+        .explain()
+        .split("\n")
+        .filter((line) => line.startsWith("read ")),
+    ).toEqual([
+      "read x-forwarded-for: address, 11 characters, 172.68.4.9",
+      "read acme-client-ip: missing",
+      "read acme-client-ipv4: missing",
+      "read x-forwarded-for: address, 11 characters, 203.0.113.7",
+    ]);
+  });
+
+  it.each([
+    ["no header", {}, "read x-forwarded-for: missing"],
+    ["one address", { "x-forwarded-for": "203.0.113.7" }, "read x-forwarded-for: 1 of 3 addresses"],
+    [
+      "two addresses",
+      { "x-forwarded-for": "203.0.113.7, 198.51.100.1" },
+      "read x-forwarded-for: 2 of 3 addresses",
+    ],
+  ])(
+    "says how many addresses X-Forwarded-For has of those the settings read: %s",
+    (_, headers, line) => {
+      const gateway = proxy({ name: "gateway", trust: LB, reads: { forwardedFor: 3 } });
+      const who = new Hopwalk({ proxies: [gateway] }).resolve({
+        connection: tcp("10.10.3.21"),
+        headers: headersOf(headers),
+      });
+      expect(who.stoppedAt?.reason).toBe("REPORT_MISSING");
+      expect(who.explain().split("\n").at(-1)).toBe(line);
+    },
+  );
+
+  it("counts the addresses that nearer proxies read", () => {
+    const behind = proxy({
+      name: "behind",
+      trust: ["198.51.100.0/24"],
+      reads: { forwardedFor: 1 },
+    });
+    const who = new Hopwalk({ proxies: [alb(), behind] }).resolve({
+      connection: tcp("10.10.3.21"),
+      headers: headersOf({ "x-forwarded-for": "198.51.100.9" }),
+    });
+    expect(who.explain().split("\n").slice(-2)).toEqual([
+      "read x-forwarded-for: address, 12 characters, 198.51.100.9",
+      "read x-forwarded-for: 1 of 2 addresses",
+    ]);
+  });
+
+  it("keeps a read that differs from an earlier one only in length: Acme's entry repeating the edge's address", () => {
+    const who = hopwalk.resolve({
+      connection: tcp("10.10.3.21"),
+      headers: headersOf({
+        "x-forwarded-for": "172.68.4.9, 172.68.4.9",
+        "acme-client-ip": "203.0.113.7",
+      }),
+    });
+    expect(who.explain()).toContain("read x-forwarded-for: address, 11 characters, 172.68.4.9");
+    expect(who.explain()).toContain("read x-forwarded-for: address, 10 characters, 172.68.4.9");
+  });
+});
+
+describe("clientWith", () => {
+  it("returns the client when its assurance is at least the one asked for and the result is fully trusted, with no warning", () => {
+    const onWarning = vi.fn();
+    const who = ours(onWarning).resolve(viaAcme());
+    expect(who.clientWith({ minimumAssurance: Assurance.WEAK })).toEqual({
+      ip: "203.0.113.7",
+      version: 4,
+      via: "acme",
+      assurance: "WEAK",
+      infrastructure: false,
+    });
+    expect(onWarning).not.toHaveBeenCalled();
+  });
+
+  it("relaxes the stop, platform and proxy conditions with requireFullyTrusted: false", () => {
+    const bypass = ours().resolve({
+      connection: tcp("10.10.3.21"),
+      headers: headersOf({ "x-forwarded-for": "198.51.100.9" }),
+    });
+    expect(bypass.clientWith({ minimumAssurance: Assurance.STRONG })).toBeUndefined();
+    expect(
+      bypass.clientWith({ minimumAssurance: Assurance.STRONG, requireFullyTrusted: false }),
+    ).toMatchObject({
+      ip: "198.51.100.9",
+      via: "load-balancer",
+    });
+    const foreign = ours().resolve(viaAcme({ "acme-script": "example.com" }));
+    expect(
+      foreign.clientWith({
+        minimumAssurance: Assurance.WEAK,
+        requireFullyTrusted: false,
+      })?.ip,
+    ).toBe("203.0.113.7");
+  });
+
+  it("never returns infrastructure, even relaxed: a health check gives nothing", () => {
+    const health = ours().resolve({
+      connection: tcp("10.10.3.21"),
+      headers: headersOf({ "user-agent": "Health-Check/1" }),
+    });
+    expect(health.client?.infrastructure).toBe(true);
+    expect(
+      health.clientWith({
+        minimumAssurance: Assurance.WEAK,
+        requireFullyTrusted: false,
+      }),
+    ).toBeUndefined();
+    const worker = ours().resolve(viaAcme({ "acme-client-ip": "2a06:98c0:3600::103" }));
+    expect(
+      worker.clientWith({
+        minimumAssurance: Assurance.WEAK,
+        requireFullyTrusted: false,
+      }),
+    ).toBeUndefined();
+  });
+
+  it("takes a STRONG client where WEAK is enough", () => {
+    const onWarning = vi.fn();
+    const who = new Hopwalk({ onWarning }).resolve({
+      connection: tcp("203.0.113.7"),
+      headers: headersOf(),
+    });
+    expect(who.clientWith({ minimumAssurance: Assurance.WEAK })).toMatchObject({
+      ip: "203.0.113.7",
+      assurance: "STRONG",
+    });
+    expect(onWarning).not.toHaveBeenCalled();
+  });
+
+  it("gives a platform's address where WEAK is enough; where STRONG is asked for, nothing and one warning that says what to do", () => {
+    const onWarning = vi.fn();
+    const who = new Hopwalk({ onWarning }).resolve({
+      connection: { kind: ConnectionKind.PLATFORM, name: "aws-lambda", address: "203.0.113.7" },
+      headers: headersOf(),
+    });
+    expect(who.clientWith({ minimumAssurance: Assurance.WEAK })).toMatchObject({
+      ip: "203.0.113.7",
+      assurance: "WEAK",
+    });
+    expect(onWarning).not.toHaveBeenCalled();
+    expect(who.clientWith({ minimumAssurance: Assurance.STRONG })).toBeUndefined();
+    who.clientWith({ minimumAssurance: Assurance.STRONG });
+    expect(onWarning.mock.calls.map(([warning]) => warning.code)).toEqual([
+      "ASSURANCE_UNREACHABLE",
+    ]);
+    const message: string = onWarning.mock.calls[0]?.[0].message;
+    for (const part of ["hopwalk:", "aws-lambda", "WEAK", "treatAsStrong"])
+      expect(message).toContain(part);
+  });
+
+  it("gives a platform's address where STRONG is asked for and the connection says why it is, without a warning", () => {
+    const onWarning = vi.fn();
+    const who = new Hopwalk({ onWarning }).resolve({
+      connection: {
+        kind: ConnectionKind.PLATFORM,
+        name: "aws-lambda",
+        address: "203.0.113.7",
+        treatAsStrong: "only the function URL may invoke the function",
+      },
+      headers: headersOf(),
+    });
+    expect(who.clientWith({ minimumAssurance: Assurance.STRONG })?.ip).toBe("203.0.113.7");
+    expect(onWarning).not.toHaveBeenCalled();
+  });
+
+  it("warns once when no via can reach the assurance: STRONG behind the default Acme proxy", () => {
+    const onWarning = vi.fn();
+    const who = ours(onWarning).resolve(viaAcme());
+    expect(who.clientWith({ minimumAssurance: Assurance.STRONG })).toBeUndefined();
+    who.clientWith({ minimumAssurance: Assurance.STRONG });
+    expect(onWarning.mock.calls.map(([warning]) => warning.code)).toEqual([
+      "ASSURANCE_UNREACHABLE",
+    ]);
+    expect(onWarning.mock.calls[0]?.[0].message.startsWith("hopwalk:")).toBe(true);
+  });
+
+  it("counts requireFullyTrusted: false in reachability: a bypass then gives load-balancer strong", () => {
+    const onWarning = vi.fn();
+    ours(onWarning)
+      .resolve(viaAcme())
+      .clientWith({ minimumAssurance: Assurance.STRONG, requireFullyTrusted: false });
+    expect(onWarning).not.toHaveBeenCalled();
+  });
+
+  it("counts a required function as possibly not required", () => {
+    const onWarning = vi.fn();
+    const hosts = new Hopwalk({
+      proxies: [
+        alb(),
+        acme({
+          trust: acmeRanges,
+          required: (input) => input.headers.get("host") !== "direct.example.com",
+        }),
+      ],
+      onWarning,
+    });
+    hosts.resolve(viaAcme()).clientWith({ minimumAssurance: Assurance.STRONG });
+    expect(onWarning).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["no argument", undefined],
+    ["no minimumAssurance", {}],
+    ["a misspelt assurance", { minimumAssurance: "weak" }],
+    ["a list", { minimumAssurance: ["STRONG", "WEAK"] }],
+    ["an inherited name", { minimumAssurance: "toString" }],
+  ])("returns nothing for %s at run time, and warns once with what it takes", (_, accept) => {
+    const onWarning = vi.fn();
+    const who = ours(onWarning).resolve(viaAcme());
+    expect(who.clientWith(accept as never)).toBeUndefined();
+    who.clientWith(accept as never);
+    expect(onWarning.mock.calls.map(([warning]) => [warning.code, warning.message])).toEqual([
+      ["ASSURANCE_UNREACHABLE", expect.stringContaining("minimumAssurance: Assurance.WEAK")],
+    ]);
+  });
+
+  it("warns through console.warn once per code without onWarning", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    // A host's test setup may already have replaced console.warn with a shared mock.
+    warn.mockClear();
+    const who = ours().resolve(viaAcme());
+    who.clientWith({ minimumAssurance: Assurance.STRONG });
+    who.clientWith({ minimumAssurance: Assurance.STRONG });
+    const unreachable = warn.mock.calls.filter(([message]) =>
+      String(message).includes("can give a fully trusted client"),
+    );
+    warn.mockRestore();
+    expect(unreachable).toHaveLength(1);
+  });
+
+  it("never fails on a warning handler that throws", () => {
+    const who = ours(() => {
+      throw new Error("broken handler");
+    }).resolve(viaAcme());
+    expect(who.clientWith({ minimumAssurance: Assurance.STRONG })).toBeUndefined();
+  });
+});

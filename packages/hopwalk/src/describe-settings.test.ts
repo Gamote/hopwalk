@@ -1,0 +1,245 @@
+import { describe, expect, it } from "vitest";
+import { acme, acmeRanges, loadBalancer } from "../test/example-proxies.js";
+import {
+  credential,
+  defineProxy,
+  exclusiveConnection,
+  Hopwalk,
+  type HopwalkWarning,
+  ipRanges,
+  oneOf,
+  proxy,
+  specialRanges,
+} from "./index.js";
+
+const LB = ipRanges(["10.10.0.0/16"], {
+  exclusive: "the task security group admits only the load balancer",
+});
+const alb = () => loadBalancer({ trust: LB });
+const ours = (onWarning?: (warning: HopwalkWarning) => void) =>
+  new Hopwalk({
+    proxies: [alb(), acme({ trust: acmeRanges })],
+    onWarning,
+  });
+/** The lines of a description, without their indentation. */
+const lines = (text: string) => text.split("\n").map((line) => line.trim());
+
+describe("describeSettings()", () => {
+  it("says there are no proxies", () => {
+    const text = new Hopwalk().describeSettings();
+    expect(text).toContain("no proxies: the client is the connection");
+    expect(text.split("\n")).toEqual([
+      "no proxies: the client is the connection",
+      "a fully trusted client can come via: connection (STRONG)",
+      "on a platform such as AWS Lambda, no client is STRONG unless the connection says treatAsStrong",
+    ]);
+  });
+
+  it("says what a platform changes only when the settings can give a STRONG client", () => {
+    const platforms = expect.stringContaining("on a platform such as AWS Lambda");
+    const strong = new Hopwalk({ proxies: [alb()] }).describeSettings();
+    const weak = ours().describeSettings();
+    const optional = new Hopwalk({
+      proxies: [acme({ trust: acmeRanges, required: false })],
+    }).describeSettings();
+    expect(strong).toEqual(platforms);
+    expect(weak).not.toEqual(platforms);
+    expect(optional).toEqual(platforms);
+  });
+
+  it("prints every proxy with its check and what its assurance rests on, and what can be fully trusted", () => {
+    const text = ours().describeSettings();
+    expect(text).toContain("load-balancer");
+    expect(text).toContain(
+      "exclusive: STRONG, because the task security group admits only the load balancer",
+    );
+    expect(text).toContain("shared: WEAK");
+    expect(text).toContain("a fully trusted client can come via: acme (WEAK)");
+    expect(text).not.toContain("load-balancer (STRONG)");
+  });
+
+  it.each([
+    [
+      "headers, values and X-Forwarded-For entries",
+      defineProxy({
+        name: "gateway",
+        reads: {
+          headers: ["x-gateway-client", "x-gateway-host"],
+          values: ["x-gateway-zone", "x-gateway-id"],
+          forwardedFor: 1,
+        },
+        trust: ["10.20.0.0/16"],
+        read: (at) => at.forwardedFor(1),
+      }),
+      "headers x-gateway-client, x-gateway-host; values x-gateway-zone, x-gateway-id; X-Forwarded-For, 1 entry",
+    ],
+    [
+      "X-Forwarded-For entries alone",
+      proxy({ name: "ingress", trust: ["10.0.0.0/8"], reads: { forwardedFor: 2 } }),
+      "X-Forwarded-For, 2 entries",
+    ],
+    [
+      "the PROXY protocol source",
+      proxy({ name: "nlb", trust: ["10.0.0.0/8"], reads: { proxyProtocol: true } }),
+      "the PROXY protocol source",
+    ],
+    [
+      "nothing",
+      defineProxy({
+        name: "gate",
+        reads: {},
+        trust: ["10.0.0.0/8"],
+        read: (at) => at.stop("REPORT_MISSING"),
+      }),
+      "nothing",
+    ],
+  ])("prints what a proxy reads: %s", (_, reader, read) => {
+    expect(lines(new Hopwalk({ proxies: [reader] }).describeSettings())).toContain(
+      `reads: ${read}`,
+    );
+  });
+
+  it("prints the declarations that silently change results when wrong", () => {
+    const nginx = proxy({
+      name: "nginx",
+      trust: ipRanges(specialRanges.loopback),
+      reads: { header: "x-real-ip", appendsForwardedFor: false },
+    });
+    const office = proxy({
+      name: "office",
+      trust: ["10.8.0.0/16"],
+      reads: { header: "x-office" },
+      edge: { allowPrivate: true },
+    });
+    const cdn = acme({ trust: acmeRanges, required: () => true });
+    expect(new Hopwalk({ proxies: [nginx, alb(), cdn] }).describeSettings()).toContain(
+      "appendsForwardedFor: false",
+    );
+    expect(new Hopwalk({ proxies: [office] }).describeSettings()).toContain("allowPrivate: true");
+    expect(new Hopwalk({ proxies: [alb(), cdn] }).describeSettings()).toContain(
+      "required is a function",
+    );
+    expect(new Hopwalk({ proxies: [alb(), cdn] }).describeSettings()).not.toContain(
+      "appendsForwardedFor",
+    );
+    const probed = proxy({
+      name: "ingress",
+      trust: ["10.0.0.0/8"],
+      reads: { forwardedFor: 1 },
+      healthCheck: { userAgent: "kube-probe/1.31" },
+    });
+    expect(lines(new Hopwalk({ proxies: [probed, alb()] }).describeSettings())).toEqual(
+      expect.arrayContaining([
+        'health check: User-Agent "kube-probe/1.31"',
+        'health check: User-Agent "Health-Check/1", when first',
+      ]),
+    );
+  });
+
+  it.each([
+    [
+      "a proxy by default",
+      proxy({ name: "lb", trust: ["10.0.0.0/8"], reads: { forwardedFor: 1 } }),
+      "required",
+    ],
+    [
+      "a proxy with required: false",
+      proxy({ name: "lb", trust: ["10.0.0.0/8"], reads: { forwardedFor: 1 }, required: false }),
+      "not required: a failed check here is not reported",
+    ],
+    [
+      "a proxy with a required function",
+      proxy({
+        name: "lb",
+        trust: ["10.0.0.0/8"],
+        reads: { forwardedFor: 1 },
+        required: () => true,
+      }),
+      "required is a function of the request: a failed check is reported unless it returns false",
+    ],
+    [
+      "a oneOf with required: false, said once and not per member",
+      oneOf({
+        name: "cdn",
+        members: [
+          acme({ trust: acmeRanges }),
+          proxy({
+            name: "fastly",
+            trust: ["151.101.0.0/16"],
+            reads: { header: "fastly-client-ip" },
+          }),
+        ],
+        required: false,
+      }),
+      "not required: a failed check here is not reported",
+    ],
+  ])("says whether a failed check is reported, for %s", (_, position, said) => {
+    const text = lines(new Hopwalk({ proxies: [position] }).describeSettings());
+    expect(text.filter((line) => line.includes("required"))).toEqual([said]);
+  });
+
+  it("prints treatAsStrong reasons, and credential names, never a function body", () => {
+    const signed = proxy({
+      name: "edge",
+      trust: [
+        ipRanges(["198.51.100.0/24"]),
+        credential("signature", (input) => input.headers.get("x-sig") === "secret-value"),
+      ],
+      reads: { forwardedFor: 1 },
+      treatAsStrong: "the edge signs every request",
+    });
+    const text = new Hopwalk({ proxies: [signed] }).describeSettings();
+    expect(text).toContain("credential edge.signature");
+    expect(text).toContain("treated as strong: the edge signs every request");
+    expect(text).not.toContain("secret-value");
+    const checked = defineProxy({
+      name: "gateway",
+      reads: { forwardedFor: 1 },
+      credentials: ["token", "cert"],
+      trust: (at) =>
+        at.all(
+          at.credential("token", (input) => input.headers.get("x-sig") === "secret-value"),
+          at.credential("cert", (input) => input.headers.get("x-cert") === "secret-cert"),
+        ),
+      read: (at) => at.forwardedFor(1),
+    });
+    const checkedText = new Hopwalk({ proxies: [checked] }).describeSettings();
+    expect(lines(checkedText)).toContain(
+      "trusted by: a trust function, with the credentials gateway.token, gateway.cert; its assurance is known only per request",
+    );
+    expect(checkedText).not.toContain("secret-value");
+    const ranged = defineProxy({
+      name: "gateway",
+      reads: { forwardedFor: 1 },
+      trust: (at) => at.inRanges(ipRanges(["10.20.0.0/16"])),
+      read: (at) => at.forwardedFor(1),
+    });
+    expect(lines(new Hopwalk({ proxies: [ranged] }).describeSettings())).toContain(
+      "trusted by: a trust function; its assurance is known only per request",
+    );
+  });
+
+  it("names a oneOf's members and an exclusive connection's reason", () => {
+    const fastly = proxy({
+      name: "fastly",
+      trust: ["151.101.0.0/16"],
+      reads: { header: "fastly-client-ip" },
+    });
+    const text = new Hopwalk({
+      proxies: [
+        loadBalancer({
+          trust: exclusiveConnection("only the load balancer may invoke the function"),
+        }),
+        oneOf({ name: "cdn", members: [acme({ trust: acmeRanges }), fastly] }),
+      ],
+    }).describeSettings();
+    expect(text).toContain("cdn, one of:");
+    expect(text.split("\n")).toEqual(
+      expect.arrayContaining([
+        "  1. load-balancer",
+        "       trusted by: an exclusive connection: STRONG, because only the load balancer may invoke the function",
+        "  2. cdn, one of:",
+      ]),
+    );
+  });
+});

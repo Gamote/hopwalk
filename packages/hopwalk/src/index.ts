@@ -21,6 +21,13 @@ export type {
 } from "./define-proxy.js";
 export { defineProxy } from "./define-proxy.js";
 export type {
+  ExtraOf,
+  RequestOf,
+  ResultOf,
+  ResultOfTypes,
+} from "./hopwalk.js";
+export { Hopwalk } from "./hopwalk.js";
+export type {
   BaseInput,
   Connection,
   HeaderSource,
@@ -45,6 +52,8 @@ export { type ProxyExtra, type ProxyReads, proxy } from "./proxy.js";
 export type { Edge, HealthCheck, RequiredOption } from "./proxy-spec.js";
 export { WhenNotFirst } from "./proxy-spec.js";
 export type { ReadContext, Report, ShownReport } from "./read-context.js";
+export type { HopwalkSettings, RequestType } from "./settings.js";
+export { requestType } from "./settings.js";
 export { StopReason } from "./stop-reason.js";
 export type {
   AnyCredential,

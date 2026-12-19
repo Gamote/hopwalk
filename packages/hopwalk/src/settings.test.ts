@@ -1,0 +1,302 @@
+import { describe, expect, it } from "vitest";
+import { configErrorCode } from "../test/config-error-code.js";
+import { acme, acmeRanges, loadBalancer } from "../test/example-proxies.js";
+import { headersOf } from "../test/walk-helpers.js";
+import {
+  AnomalyClass,
+  ConfigErrorCode,
+  ConnectionKind,
+  credential,
+  defineProxy,
+  exclusiveConnection,
+  Hopwalk,
+  ipRanges,
+  oneOf,
+  proxy,
+  specialRanges,
+  WhenNotFirst,
+} from "./index.js";
+
+const LB = ipRanges(["10.10.0.0/16"], {
+  exclusive: "the task security group admits only the load balancer",
+});
+const alb = () => loadBalancer({ trust: LB });
+const tcp = (address: string) => ({ kind: ConnectionKind.TCP, address }) as const;
+
+describe("the settings are checked at construction", () => {
+  const nginx = (extra: Record<string, unknown> = {}) =>
+    proxy({
+      name: "nginx",
+      trust: ipRanges(specialRanges.loopback),
+      reads: { header: "x-real-ip" },
+      ...extra,
+    } as never);
+
+  it.each([
+    [
+      "two proxies with one name",
+      () =>
+        new Hopwalk({
+          proxies: [acme({ trust: acmeRanges }), acme({ trust: acmeRanges })] as never,
+        }),
+    ],
+    [
+      "a oneOf member named like another proxy",
+      () =>
+        new Hopwalk({
+          proxies: [
+            acme({ trust: acmeRanges }),
+            oneOf({
+              name: "cdn",
+              members: [
+                acme({ trust: acmeRanges, name: "fastly" }),
+                proxy({
+                  name: "acme",
+                  trust: ["10.0.0.0/8"],
+                  reads: { forwardedFor: 1 },
+                }),
+              ],
+            }),
+          ],
+        } as never),
+    ],
+    [
+      "two unnamed proxies",
+      () =>
+        new Hopwalk({
+          proxies: [
+            proxy({ trust: ["10.0.0.0/8"], reads: { forwardedFor: 1 } }),
+            proxy({ trust: ["10.1.0.0/16"], reads: { forwardedFor: 1 } }),
+          ],
+        } as never),
+    ],
+    [
+      "a proxy named like another proxy's credential check",
+      () =>
+        new Hopwalk({
+          proxies: [
+            proxy({
+              name: "edge",
+              trust: [ipRanges(["198.51.100.0/24"]), credential("signature", () => true)],
+              reads: { forwardedFor: 1 },
+            }),
+            proxy({ name: "edge.signature", trust: ["10.0.0.0/8"], reads: { forwardedFor: 1 } }),
+          ],
+        } as never),
+    ],
+  ])("refuses %s: DUPLICATE_NAME", (_, make) => {
+    expect(configErrorCode(make)).toBe(ConfigErrorCode.DUPLICATE_NAME);
+  });
+
+  it("scopes credential names by proxy, so one factory used twice does not collide", () => {
+    const signedProxy = (name: string) =>
+      proxy({
+        name,
+        trust: [
+          specialRanges.documentation,
+          credential("origin-pull", (input) => input.headers.get("x-cert") === "ok"),
+        ],
+        reads: { forwardedFor: 1 },
+      });
+    const twice = new Hopwalk({ proxies: [signedProxy("cdn-a"), signedProxy("cdn-b")] });
+    expect(twice.describeSettings()).toContain("credential cdn-a.origin-pull");
+    expect(twice.describeSettings()).toContain("credential cdn-b.origin-pull");
+  });
+
+  it.each([
+    [
+      "an exclusive connection on a proxy that is not first",
+      () => [
+        alb(),
+        proxy({
+          name: "nginx",
+          trust: exclusiveConnection("only nginx has access to the socket"),
+          reads: { forwardedFor: 1 },
+        }),
+      ],
+    ],
+    [
+      "proxyProtocol on a proxy that is not first",
+      () => [alb(), proxy({ name: "nlb", trust: ["10.0.0.0/8"], reads: { proxyProtocol: true } })],
+    ],
+    [
+      "healthCheck on a proxy that is not first",
+      () => [
+        alb(),
+        proxy({
+          name: "inner",
+          trust: ["10.0.0.0/8"],
+          reads: { forwardedFor: 1 },
+          healthCheck: { userAgent: "Probe/1" },
+        }),
+      ],
+    ],
+    [
+      "healthCheck with the default, whenNotFirst: REFUSE, written out",
+      () => [
+        alb(),
+        defineProxy({
+          name: "inner",
+          trust: ["10.0.0.0/8"],
+          reads: { forwardedFor: 1 },
+          healthCheck: { userAgent: "Probe/1", whenNotFirst: WhenNotFirst.REFUSE },
+          read: (at) => at.forwardedFor(1),
+        }),
+      ],
+    ],
+  ])("refuses %s: FIRST_PROXY_ONLY", (_, proxies) => {
+    expect(configErrorCode(() => new Hopwalk({ proxies: proxies() as never }))).toBe(
+      ConfigErrorCode.FIRST_PROXY_ONLY,
+    );
+  });
+
+  it("accepts a proxy trusted by a function at a position that is not first", () => {
+    const cdn = defineProxy({
+      name: "cdn",
+      reads: { forwardedFor: 1 },
+      trust: (at) => at.inRanges(ipRanges(["198.51.100.0/24"])),
+      read: (at) => at.forwardedFor(1),
+    });
+    expect(configErrorCode(() => new Hopwalk({ proxies: [alb(), cdn] }))).toBeUndefined();
+  });
+
+  it("keeps a preset's built-in health check inactive when it is not first", () => {
+    const front = proxy({ name: "front", trust: ["10.0.0.0/8"], reads: { forwardedFor: 1 } });
+    expect(configErrorCode(() => new Hopwalk({ proxies: [front, alb()] }))).toBeUndefined();
+  });
+
+  it("refuses a positional read beyond an edge, naming the likely cause", () => {
+    const office = proxy({
+      name: "office",
+      trust: ipRanges(["10.8.0.0/16"]),
+      reads: { header: "x-office-client", appendsForwardedFor: false },
+      edge: { allowPrivate: true },
+    });
+    expect(() => new Hopwalk({ proxies: [office, alb()] })).toThrow(
+      expect.objectContaining({
+        code: ConfigErrorCode.POSITIONAL_READ_BEYOND,
+        message: expect.stringContaining("was the list written outermost first?"),
+      }),
+    );
+    expect(
+      configErrorCode(() => new Hopwalk({ proxies: [acme({ trust: acmeRanges }), alb()] })),
+    ).toBe(ConfigErrorCode.POSITIONAL_READ_BEYOND);
+  });
+
+  it("counts a oneOf as the edge, or as reading by position, when one of its members does", () => {
+    const office = proxy({
+      name: "office",
+      trust: ipRanges(["10.8.0.0/16"]),
+      reads: { header: "x-office-client", appendsForwardedFor: false },
+      edge: { allowPrivate: true },
+    });
+    const vpn = proxy({
+      name: "vpn",
+      trust: ipRanges(["10.9.0.0/16"]),
+      reads: { header: "x-vpn-client", appendsForwardedFor: false },
+    });
+    expect(
+      configErrorCode(
+        () => new Hopwalk({ proxies: [oneOf({ name: "entry", members: [office, vpn] }), alb()] }),
+      ),
+    ).toBe(ConfigErrorCode.POSITIONAL_READ_BEYOND);
+    const fastly = proxy({ name: "fastly", trust: ["151.101.0.0/16"], reads: { forwardedFor: 1 } });
+    const other = proxy({
+      name: "other-cdn",
+      trust: ["198.51.100.0/24"],
+      reads: { header: "true-client-ip" },
+    });
+    expect(
+      configErrorCode(
+        () =>
+          new Hopwalk({
+            proxies: [office, oneOf({ name: "cdn", members: [other, fastly] })],
+          }),
+      ),
+    ).toBe(ConfigErrorCode.POSITIONAL_READ_BEYOND);
+  });
+
+  it("lets an edge with allowPrivate report a private address", () => {
+    const office = proxy({
+      name: "office",
+      trust: ipRanges(["10.8.0.0/16"]),
+      reads: { header: "x-office-client" },
+      edge: { allowPrivate: true },
+    });
+    const who = new Hopwalk({ proxies: [office] }).resolve({
+      connection: tcp("10.8.0.1"),
+      headers: headersOf({ "x-office-client": "192.168.4.4" }),
+    });
+    expect(who.client?.ip).toBe("192.168.4.4");
+  });
+
+  it("refuses a single-header read before a positional proxy unless it appends nothing", () => {
+    expect(configErrorCode(() => new Hopwalk({ proxies: [nginx(), alb()] }))).toBe(
+      ConfigErrorCode.HEADER_READ_BEFORE_POSITIONAL,
+    );
+    expect(
+      configErrorCode(
+        () =>
+          new Hopwalk({
+            proxies: [nginx({ reads: { header: "x-real-ip", appendsForwardedFor: false } }), alb()],
+          }),
+      ),
+    ).toBeUndefined();
+    expect(
+      configErrorCode(() => new Hopwalk({ proxies: [alb(), acme({ trust: acmeRanges })] })),
+    ).toBeUndefined();
+    const both = defineProxy({
+      name: "both",
+      reads: { headers: ["x-both"], forwardedFor: 1 },
+      trust: ["10.0.0.0/8"],
+      read: (at) => at.forwardedFor(1),
+    });
+    expect(configErrorCode(() => new Hopwalk({ proxies: [both, alb()] }))).toBeUndefined();
+    const nlb = proxy({ name: "nlb", trust: ["10.10.0.0/16"], reads: { proxyProtocol: true } });
+    expect(
+      configErrorCode(() => new Hopwalk({ proxies: [nlb, acme({ trust: acmeRanges })] })),
+    ).toBeUndefined();
+  });
+
+  it("refuses two proxies registering one code with different classes: CODE_CONFLICT, and accepts one class twice", () => {
+    const a = defineProxy({
+      name: "a",
+      reads: { headers: ["x-a"] },
+      anomalies: { "gw-mismatch": AnomalyClass.SUSPICIOUS },
+      trust: ["10.0.0.0/8"],
+      read: (at) => at.header("x-a"),
+    });
+    const b = defineProxy({
+      name: "b",
+      reads: { headers: ["x-b"] },
+      anomalies: { "gw-mismatch": AnomalyClass.INTEGRITY },
+      trust: ["10.1.0.0/16"],
+      read: (at) => at.header("x-b"),
+    });
+    expect(configErrorCode(() => new Hopwalk({ proxies: [a, b] as never }))).toBe(
+      ConfigErrorCode.CODE_CONFLICT,
+    );
+    const c = defineProxy({
+      name: "c",
+      reads: { headers: ["x-c"] },
+      anomalies: { "gw-mismatch": AnomalyClass.SUSPICIOUS },
+      trust: ["10.2.0.0/16"],
+      read: (at) => at.header("x-c"),
+    });
+    expect(configErrorCode(() => new Hopwalk({ proxies: [a, c] as never }))).toBeUndefined();
+  });
+
+  it.each([
+    ["settings that are not an object", "proxies"],
+    ["settings that are null", null],
+    ["proxies that are not a list", { proxies: "acme" }],
+    ["a proxy list item that is not a proxy", { proxies: [{}] }],
+    ["a proxy list item that is null", { proxies: [null] }],
+    ["a proxy list item that is a proxy's name", { proxies: ["acme"] }],
+    ["onWarning that is not a function", { onWarning: "log" }],
+  ])("refuses %s: INVALID_OPTION", (_, settings) => {
+    expect(configErrorCode(() => new Hopwalk(settings as never))).toBe(
+      ConfigErrorCode.INVALID_OPTION,
+    );
+  });
+});
