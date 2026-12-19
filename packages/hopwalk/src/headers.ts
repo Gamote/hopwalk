@@ -1,0 +1,124 @@
+import type { HeaderSource } from "./input.js";
+import { type IpBytes, parseAddress } from "./ip-parse.js";
+
+export const FORWARDED_FOR = "x-forwarded-for";
+
+const TOKEN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+
+/** An ASCII HTTP token: the form every configured name takes. */
+export function isToken(name: unknown): name is string {
+  return typeof name === "string" && TOKEN.test(name);
+}
+
+/** The app's header source broke its contract: the request resolves to `INTERNAL_ERROR`. */
+export class HeaderSourceError extends Error {
+  constructor(message: string) {
+    super(`hopwalk: ${message}`);
+    this.name = "HeaderSourceError";
+  }
+}
+
+/**
+ * The request's headers as the library reads them: the app's `get` called at most once per name, its
+ * answer checked against the contract, and the same view handed to every user function, so every
+ * reader sees one value. A throw from the app's `get`, or an answer that is neither text nor `null`,
+ * is remembered and rethrown as a `HeaderSourceError` wherever it starts.
+ */
+export class RequestHeaders {
+  readonly view: HeaderSource;
+  failure: HeaderSourceError | undefined;
+  private readonly values = new Map<string, string | null>();
+  private readonly source: unknown;
+
+  constructor(source: unknown) {
+    this.source = source;
+    this.view = Object.freeze({ get: (name: string) => this.get(name) });
+  }
+
+  get(name: string): string | null {
+    const key = String(name).toLowerCase();
+    if (this.failure !== undefined) throw this.failure;
+    if (this.values.has(key)) return this.values.get(key) ?? null;
+    let value: unknown;
+    try {
+      const get = (this.source as { get?: unknown } | null)?.get;
+      if (typeof get !== "function") throw new Error("no get function");
+      value = get.call(this.source, key);
+    } catch {
+      this.failure = new HeaderSourceError("the headers' get threw");
+      throw this.failure;
+    }
+    if (value !== null && typeof value !== "string") {
+      this.failure = new HeaderSourceError("the headers' get returned neither a string nor null");
+      throw this.failure;
+    }
+    this.values.set(key, value);
+    return value;
+  }
+}
+
+/** The outcome of reading a header that must hold one address. */
+export type SingleRead =
+  | {
+      readonly kind: "missing";
+      /** Of an X-Forwarded-For that is there but too short: the entries it has, and those it needs. */
+      readonly entries?: { readonly found: number; readonly needed: number };
+    }
+  | { readonly kind: "duplicate"; readonly length: number }
+  | { readonly kind: "invalid"; readonly length: number }
+  | { readonly kind: "address"; readonly ip: IpBytes; readonly length: number };
+
+/**
+ * Reads a single-address value. Absent is `missing`; a comma, which is also what two lines become when
+ * joined, is `duplicate`; anything that does not parse, an empty value included, is `invalid`.
+ */
+export function readSingle(
+  value: string | null,
+  options: { readonly allowPort?: boolean } = {},
+): SingleRead {
+  if (value === null) return { kind: "missing" };
+  if (value.includes(",")) return { kind: "duplicate", length: value.length };
+  return readAddress(value, options);
+}
+
+function readAddress(text: string, options: { readonly allowPort?: boolean }): SingleRead {
+  const ip = parseAddress(text, { allowPort: options.allowPort === true });
+  return ip === undefined
+    ? { kind: "invalid", length: text.length }
+    : { kind: "address", ip, length: text.length };
+}
+
+/**
+ * X-Forwarded-For, every line joined in order, read from the right one entry at a time. Entries left
+ * of what the proxies read are never split out, let alone parsed.
+ */
+export class ForwardedFor {
+  private readonly entries: string[] = [];
+  private end: number;
+  private readonly raw: string | null;
+
+  constructor(raw: string | null) {
+    this.raw = raw;
+    this.end = raw === null ? -1 : raw.length;
+  }
+
+  /** The raw text of the entry `index` places from the right, or undefined when there are fewer. */
+  entry(index: number): string | undefined {
+    while (this.entries.length <= index && this.end >= 0 && this.raw !== null) {
+      // At 0 the leftmost entry is the empty text before a leading comma, and the last one.
+      const comma = this.end === 0 ? -1 : this.raw.lastIndexOf(",", this.end - 1);
+      this.entries.push(this.raw.slice(comma + 1, this.end));
+      this.end = comma;
+    }
+    return this.entries[index];
+  }
+
+  /** Reads one entry as an address. */
+  read(index: number, options: { readonly allowPort?: boolean } = {}): SingleRead {
+    const text = this.entry(index);
+    if (text !== undefined) return readAddress(text, options);
+    return this.raw === null
+      ? { kind: "missing" }
+      : { kind: "missing", entries: { found: this.entries.length, needed: index + 1 } };
+  }
+}
