@@ -3,6 +3,7 @@ packages:
 
 # The versions of what more than one package uses, referenced from them as "catalog:".
 catalog:
+  "@types/express": ^5.0.6
   "@types/node": ^26.6.12
   fastify: ^5.12.10
   typescript: ^7.0.2
