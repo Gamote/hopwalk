@@ -50,3 +50,4 @@ export type {
 export { credential, exclusiveConnection } from "./trust.js";
 export type { Rejected, TrustContext, Trusted, TrustFunction } from "./trust-context.js";
 export type { ViewContext } from "./view-context.js";
+export { ProxyStatus } from "./walk.js";

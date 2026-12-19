@@ -1,0 +1,921 @@
+import { describe, expect, it, vi } from "vitest";
+import { acme, acmeRanges, loadBalancer } from "../test/example-proxies.js";
+import { tcp, walkThrough } from "../test/walk-helpers.js";
+import {
+  AnomalyClass,
+  ConnectionKind,
+  credential,
+  defineProxy,
+  exclusiveConnection,
+  ipRanges,
+  oneOf,
+  proxy,
+} from "./index.js";
+
+const LB = ipRanges(["10.10.0.0/16"], {
+  exclusive: "the task security group admits only the load balancer",
+});
+const sharedLb = ipRanges(["10.10.0.0/16"]);
+
+describe("the start, without proxies", () => {
+  it("gives the TCP peer as the caller, strong, and reads no header", () => {
+    const get = vi.fn(() => null);
+    const result = walkThrough([], { connection: tcp("203.0.113.7"), headers: { get } });
+    expect(result.caller).toEqual({
+      ip: "203.0.113.7",
+      via: "connection",
+      assurance: "STRONG",
+      infrastructure: false,
+    });
+    expect(result.stoppedAt).toBeUndefined();
+    expect(result.fullyTrusted).toBe(true);
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it("gives no caller on a Unix socket, NO_CONNECTION", () => {
+    const result = walkThrough([], { connection: { kind: ConnectionKind.UNIX_SOCKET } });
+    expect(result.caller).toBeUndefined();
+    expect(result.stoppedAt).toEqual({ proxy: "connection", reason: "NO_CONNECTION" });
+  });
+
+  it("gives no caller when the client left, NO_CONNECTION", () => {
+    expect(walkThrough([], { connection: { kind: ConnectionKind.TCP } }).stoppedAt).toEqual({
+      proxy: "connection",
+      reason: "NO_CONNECTION",
+    });
+  });
+
+  it("gives no caller for a PROXY connection no proxy reads, PROXY_HEADER_UNREAD", () => {
+    const result = walkThrough([], {
+      connection: {
+        kind: ConnectionKind.PROXY_PROTOCOL,
+        address: "10.10.0.5",
+        source: "203.0.113.7",
+      },
+    });
+    expect(result.caller).toBeUndefined();
+    expect(result.codes).toEqual(["PROXY_HEADER_UNREAD"]);
+    expect(result.anomalies[0]?.concern).toEqual({ proxy: "connection" });
+    expect(result.fullyTrusted).toBe(false);
+    expect(result.stoppedAt).toEqual({ proxy: "connection", reason: "NOT_TRUSTED" });
+  });
+
+  it("raises both NO_CONNECTION and PROXY_HEADER_UNREAD for a PROXY connection without an address", () => {
+    const result = walkThrough([], {
+      connection: { kind: ConnectionKind.PROXY_PROTOCOL, source: "203.0.113.7" },
+    });
+    expect(result.stoppedAt).toEqual({ proxy: "connection", reason: "NO_CONNECTION" });
+    expect(result.codes).toEqual(["PROXY_HEADER_UNREAD"]);
+  });
+
+  it("reads no PROXY source through a first proxy that does not read it", () => {
+    const alb = loadBalancer({ trust: LB });
+    const result = walkThrough([alb], {
+      connection: {
+        kind: ConnectionKind.PROXY_PROTOCOL,
+        address: "10.10.3.21",
+        source: "198.51.100.66",
+      },
+      headers: { "x-forwarded-for": "203.0.113.7" },
+    });
+    expect(result.caller).toBeUndefined();
+    expect(result.codes).toEqual(["PROXY_HEADER_UNREAD"]);
+  });
+
+  it("gives a platform's address as weak, and as strong with the app's reason on the connection", () => {
+    const connection = {
+      kind: ConnectionKind.PLATFORM,
+      name: "aws-lambda",
+      address: "203.0.113.7",
+    };
+    const weak = walkThrough([], { connection });
+    expect(weak.caller).toEqual({
+      ip: "203.0.113.7",
+      via: "connection",
+      assurance: "WEAK",
+      infrastructure: false,
+    });
+    expect(weak.fullyTrusted).toBe(true);
+    const strong = walkThrough([], {
+      connection: {
+        ...connection,
+        treatAsStrong: "only the function URL may invoke the function",
+      },
+    });
+    expect(strong.caller).toEqual({ ...weak.caller, assurance: "STRONG" });
+    expect(strong.fullyTrusted).toBe(true);
+  });
+
+  it("gives the unreadable connection no caller and INTERNAL_ERROR, even before a proxy with an exclusive connection", () => {
+    const nginx = proxy({
+      name: "nginx",
+      trust: exclusiveConnection("only nginx has access to the socket"),
+      reads: { forwardedFor: 1 },
+    });
+    const result = walkThrough([nginx], {
+      connection: "203.0.113.7",
+      headers: { "x-forwarded-for": "198.51.100.9" },
+    });
+    expect(result.caller).toBeUndefined();
+    expect(result.stoppedAt).toEqual({ proxy: "connection", reason: "INTERNAL_ERROR" });
+    expect(result.codes).toEqual(["INTERNAL_ERROR"]);
+    expect(result.records["nginx"]).toBeUndefined();
+  });
+});
+
+describe("a first proxy with an exclusive connection", () => {
+  const nginx = proxy({
+    name: "nginx",
+    trust: exclusiveConnection("only nginx has access to the socket"),
+    reads: { forwardedFor: 1 },
+  });
+
+  it("is strong on a Unix socket", () => {
+    const result = walkThrough([nginx], {
+      connection: { kind: ConnectionKind.UNIX_SOCKET },
+      headers: { "x-forwarded-for": "203.0.113.7" },
+    });
+    expect(result.caller).toEqual({
+      ip: "203.0.113.7",
+      via: "nginx",
+      assurance: "STRONG",
+      infrastructure: false,
+    });
+  });
+
+  it("is weak on a platform, strong only where the connection says treatAsStrong", () => {
+    const connection = { kind: ConnectionKind.PLATFORM, name: "aws-lambda" };
+    const headers = { "x-forwarded-for": "203.0.113.7" };
+    expect(walkThrough([nginx], { connection, headers }).caller?.assurance).toBe("WEAK");
+    const declared = { ...connection, treatAsStrong: "only the load balancer invokes it" };
+    expect(walkThrough([nginx], { connection: declared, headers }).caller?.assurance).toBe(
+      "STRONG",
+    );
+  });
+
+  it("fails on a TCP connection: the check does not pass", () => {
+    const result = walkThrough([nginx], {
+      connection: tcp("198.51.100.9"),
+      headers: { "x-forwarded-for": "203.0.113.7" },
+    });
+    expect(result.caller).toMatchObject({ ip: "198.51.100.9", via: "connection" });
+    expect(result.stoppedAt).toEqual({ proxy: "nginx", reason: "NOT_TRUSTED" });
+    expect(result.codes).toEqual(["REQUIRED_PROXY_NOT_TRUSTED"]);
+  });
+
+  it("gives NO_CONNECTION for TCP without an address, as for a Unix socket handed over as a file descriptor", () => {
+    const result = walkThrough([nginx], {
+      connection: { kind: ConnectionKind.TCP },
+      headers: { "x-forwarded-for": "203.0.113.7" },
+    });
+    expect(result.caller).toBeUndefined();
+    expect(result.stoppedAt).toEqual({ proxy: "connection", reason: "NO_CONNECTION" });
+    expect(result.codes).toEqual([]);
+  });
+});
+
+describe("the three ways a walk stops", () => {
+  const alb = loadBalancer({ trust: LB });
+  const cdn = proxy({
+    name: "cdn",
+    trust: ["198.51.100.0/24"],
+    reads: { header: "x-cdn-client" },
+  });
+
+  it("a failed check: the caller is the last trusted report", () => {
+    const result = walkThrough([alb, cdn], {
+      connection: tcp("10.10.3.21"),
+      headers: { "x-forwarded-for": "203.0.113.50" },
+    });
+    expect(result.caller).toEqual({
+      ip: "203.0.113.50",
+      via: "load-balancer",
+      assurance: "STRONG",
+      infrastructure: false,
+    });
+    expect(result.stoppedAt).toEqual({ proxy: "cdn", reason: "NOT_TRUSTED" });
+    expect(result.records["load-balancer"]).toMatchObject({
+      status: "TRUSTED",
+      assurance: "STRONG",
+      reported: "203.0.113.50",
+    });
+    expect(result.records["cdn"]).toMatchObject({
+      status: "NOT_TRUSTED",
+      reason: "NOT_TRUSTED",
+    });
+    expect(result.fullyTrusted).toBe(false);
+  });
+
+  it("a trusted proxy without a valid report leaves no caller", () => {
+    const missing = walkThrough([alb], { connection: tcp("10.10.3.21") });
+    expect(missing.caller).toBeUndefined();
+    expect(missing.stoppedAt).toEqual({ proxy: "load-balancer", reason: "REPORT_MISSING" });
+    expect(missing.codes).toEqual(["REPORT_MISSING"]);
+    expect(missing.records["load-balancer"]).toMatchObject({
+      status: "REPORT_FAILED",
+      assurance: "STRONG",
+    });
+    const invalid = walkThrough([alb], {
+      connection: tcp("10.10.3.21"),
+      headers: { "x-forwarded-for": "unknown" },
+    });
+    expect(invalid.stoppedAt).toEqual({ proxy: "load-balancer", reason: "REPORT_INVALID" });
+    expect(invalid.codes).toEqual(["REPORT_INVALID"]);
+  });
+
+  it("a missing report: the proxy's own address is never returned as a person", () => {
+    const result = walkThrough([alb], {
+      connection: tcp("10.10.3.21"),
+      headers: { "x-forwarded-for": "" },
+    });
+    expect(result.caller).toBeUndefined();
+  });
+
+  describe("a proxy's own health check", () => {
+    const healthCheck = { "user-agent": "Health-Check/1" };
+
+    it("makes a request the first proxy started its address, as infrastructure, with STARTED_AT_PROXY alone", () => {
+      const result = walkThrough([alb], { connection: tcp("10.10.3.21"), headers: healthCheck });
+      expect(result.caller).toEqual({
+        ip: "10.10.3.21",
+        via: "connection",
+        assurance: "STRONG",
+        infrastructure: true,
+      });
+      expect(result.stoppedAt).toEqual({ proxy: "load-balancer", reason: "STARTED_AT_PROXY" });
+      expect(result.codes).toEqual(["STARTED_AT_PROXY"]);
+      expect(result.anomalies[0]?.class).toBe(AnomalyClass.INFO);
+      expect(result.records["load-balancer"]?.status).toBe("STARTED_AT_PROXY");
+      expect(result.fullyTrusted).toBe(false);
+    });
+
+    it("needs everything the proxy forwards to be absent: an empty value is not absent", () => {
+      const empty = walkThrough([alb], {
+        connection: tcp("10.10.3.21"),
+        headers: { ...healthCheck, "x-forwarded-for": "" },
+      });
+      expect(empty.stoppedAt).toEqual({ proxy: "load-balancer", reason: "REPORT_INVALID" });
+      const forwarded = walkThrough([alb], {
+        connection: tcp("10.10.3.21"),
+        headers: { ...healthCheck, "x-forwarded-for": "203.0.113.7" },
+      });
+      expect(forwarded.caller).toMatchObject({ ip: "203.0.113.7", infrastructure: false });
+      expect(forwarded.codes).toEqual([]);
+    });
+
+    it("needs the exact User-Agent: another value, or two lines, is an ordinary walk", () => {
+      expect(
+        walkThrough([alb], {
+          connection: tcp("10.10.3.21"),
+          headers: { "user-agent": "Health-Check/1 " },
+        }).stoppedAt?.reason,
+      ).toBe("REPORT_MISSING");
+      const twoLines = { "user-agent": ["Health-Check/1", "Health-Check/1"] };
+      expect(
+        walkThrough([alb], { connection: tcp("10.10.3.21"), headers: twoLines }).stoppedAt?.reason,
+      ).toBe("REPORT_MISSING");
+    });
+
+    it("applies only after the check passed", () => {
+      const result = walkThrough([alb], { connection: tcp("198.51.100.9"), headers: healthCheck });
+      expect(result.stoppedAt).toEqual({ proxy: "load-balancer", reason: "NOT_TRUSTED" });
+      expect(result.caller?.infrastructure).toBe(false);
+    });
+
+    it("applies only to the first proxy: behind another proxy a load balancer's health check is a missing report", () => {
+      const ingress = proxy({
+        name: "ingress-nginx",
+        trust: ipRanges(["10.0.0.0/8"]),
+        reads: { forwardedFor: 1 },
+      });
+      const result = walkThrough([ingress, alb], {
+        connection: tcp("10.0.4.4"),
+        headers: { ...healthCheck, "x-forwarded-for": "10.10.3.21" },
+      });
+      expect(result.stoppedAt).toEqual({ proxy: "load-balancer", reason: "REPORT_MISSING" });
+      expect(result.codes).toEqual(["REPORT_MISSING"]);
+    });
+
+    it("on a proxy with several declared reads, one with a value makes an ordinary walk", () => {
+      const gateway = defineProxy({
+        name: "gateway",
+        reads: { headers: ["x-gateway-client", "x-gateway-alt"] },
+        healthCheck: { userAgent: "GatewayProbe/1.0" },
+        trust: ipRanges(["10.20.0.0/16"]),
+        read: (at) => at.header("x-gateway-client"),
+      });
+      const result = walkThrough([gateway], {
+        connection: tcp("10.20.0.5"),
+        headers: { "user-agent": "GatewayProbe/1.0", "x-gateway-alt": "198.51.100.1" },
+      });
+      expect(result.stoppedAt).toEqual({ proxy: "gateway", reason: "REPORT_MISSING" });
+      expect(result.codes).toEqual(["REPORT_MISSING"]);
+    });
+
+    it("on a proxy that reads no X-Forwarded-For, applies whatever X-Forwarded-For holds", () => {
+      const gateway = defineProxy({
+        name: "gateway",
+        reads: { headers: ["x-gateway-client"] },
+        healthCheck: { userAgent: "GatewayProbe/1.0" },
+        trust: ipRanges(["10.20.0.0/16"]),
+        read: (at) => at.header("x-gateway-client"),
+      });
+      const result = walkThrough([gateway], {
+        connection: tcp("10.20.0.5"),
+        headers: { "user-agent": "GatewayProbe/1.0", "x-forwarded-for": "198.51.100.1" },
+      });
+      expect(result.stoppedAt).toEqual({ proxy: "gateway", reason: "STARTED_AT_PROXY" });
+      expect(result.codes).toEqual(["STARTED_AT_PROXY"]);
+    });
+
+    it("gives no caller when the start has no address, still STARTED_AT_PROXY", () => {
+      const lambda = loadBalancer({
+        trust: exclusiveConnection("only the load balancer may invoke the function"),
+      });
+      const result = walkThrough([lambda], {
+        connection: { kind: ConnectionKind.PLATFORM, name: "aws-lambda" },
+        headers: healthCheck,
+      });
+      expect(result.caller).toBeUndefined();
+      expect(result.stoppedAt).toEqual({ proxy: "load-balancer", reason: "STARTED_AT_PROXY" });
+      expect(result.codes).toEqual(["STARTED_AT_PROXY"]);
+      expect(result.fullyTrusted).toBe(false);
+    });
+
+    it("never raises REQUIRED_PROXY_NOT_TRUSTED", () => {
+      const acmeLike = proxy({
+        name: "cdn",
+        trust: ["198.51.100.0/24"],
+        reads: { header: "x-cdn-client" },
+      });
+      const result = walkThrough([alb, acmeLike], {
+        connection: tcp("10.10.3.21"),
+        headers: healthCheck,
+      });
+      expect(result.codes).toEqual(["STARTED_AT_PROXY"]);
+      expect(result.records["cdn"]).toBeUndefined();
+    });
+  });
+});
+
+describe("required proxies", () => {
+  const alb = loadBalancer({ trust: LB });
+  const edge = (required: Parameters<typeof proxy>[0]["required"]) =>
+    proxy({
+      name: "cdn",
+      trust: ["198.51.100.0/24"],
+      reads: { header: "x-cdn-client" },
+      required,
+    });
+  const direct = {
+    connection: tcp("10.10.3.21"),
+    headers: { "x-forwarded-for": "203.0.113.50", host: "direct.example.com" },
+  };
+
+  it("reports a failed check at a required proxy", () => {
+    const result = walkThrough([alb, edge(undefined)], direct);
+    expect(result.codes).toEqual(["REQUIRED_PROXY_NOT_TRUSTED"]);
+    expect(result.anomalies[0]?.concern).toEqual({ proxy: "cdn" });
+    expect(result.fullyTrusted).toBe(false);
+  });
+
+  it("reports nothing at a proxy that is not required: fully trusted", () => {
+    const result = walkThrough([alb, edge(false)], direct);
+    expect(result.caller).toMatchObject({
+      ip: "203.0.113.50",
+      via: "load-balancer",
+      assurance: "STRONG",
+    });
+    expect(result.codes).toEqual([]);
+    expect(result.fullyTrusted).toBe(true);
+  });
+
+  it("takes a function of the input, without the request, counting only exactly false as not required", () => {
+    const directHosts = new Set(["direct.example.com"]);
+    const seen: unknown[] = [];
+    const byHost = edge((input) => {
+      seen.push("request" in input);
+      return !directHosts.has(input.headers.get("host") ?? "");
+    });
+    expect(walkThrough([alb, byHost], { ...direct, request: { any: "request" } }).codes).toEqual(
+      [],
+    );
+    expect(seen).toEqual([false]);
+    const other = { ...direct, headers: { ...direct.headers, host: "other.example.com" } };
+    expect(walkThrough([alb, byHost], other).codes).toEqual(["REQUIRED_PROXY_NOT_TRUSTED"]);
+    const empty = { ...direct, headers: { ...direct.headers, host: "" } };
+    expect(walkThrough([alb, byHost], empty).codes).toEqual(["REQUIRED_PROXY_NOT_TRUSTED"]);
+    const noHost = {
+      connection: tcp("10.10.3.21"),
+      headers: { "x-forwarded-for": "203.0.113.50" },
+    };
+    expect(walkThrough([alb, byHost], noHost).codes).toEqual(["REQUIRED_PROXY_NOT_TRUSTED"]);
+  });
+
+  it.each([
+    ["true", () => true],
+    ["a string", () => "false"],
+    ["zero", () => 0],
+    ["undefined", () => undefined],
+  ])("counts %s as required", (_, fn) => {
+    expect(walkThrough([alb, edge(fn as () => boolean)], direct).codes).toEqual([
+      "REQUIRED_PROXY_NOT_TRUSTED",
+    ]);
+  });
+
+  it("counts a throw or a promise as required, with TRUST_CHECK_ERROR", () => {
+    const throws = edge(() => {
+      throw new Error("no host");
+    });
+    const result = walkThrough([alb, throws], direct);
+    expect(result.codes).toEqual(["TRUST_CHECK_ERROR", "REQUIRED_PROXY_NOT_TRUSTED"]);
+    expect(result.anomalies[0]?.concern).toEqual({ proxy: "cdn" });
+    const promise = edge((async () => false) as unknown as () => boolean);
+    expect(walkThrough([alb, promise], direct).codes).toEqual([
+      "TRUST_CHECK_ERROR",
+      "REQUIRED_PROXY_NOT_TRUSTED",
+    ]);
+  });
+
+  it("calls the function only when the check fails at its proxy", () => {
+    const fn = vi.fn(() => false);
+    walkThrough([alb, edge(fn)], {
+      connection: tcp("10.10.3.21"),
+      headers: { "x-forwarded-for": "198.51.100.4", "x-cdn-client": "203.0.113.7" },
+    });
+    expect(fn).not.toHaveBeenCalled();
+  });
+
+  it("makes a missing report an integrity anomaly whatever required says", () => {
+    const result = walkThrough([loadBalancer({ trust: LB, required: false })], {
+      connection: tcp("10.10.3.21"),
+    });
+    expect(result.codes).toEqual(["REPORT_MISSING"]);
+    expect(result.fullyTrusted).toBe(false);
+  });
+});
+
+describe("oneOf", () => {
+  const alb = loadBalancer({ trust: LB });
+  const acmeLike = proxy({
+    name: "acme",
+    trust: ["172.68.0.0/16"],
+    reads: { header: "x-acme-client" },
+  });
+  const fastly = proxy({
+    name: "fastly",
+    trust: ["151.101.0.0/16"],
+    reads: { header: "fastly-client-ip" },
+  });
+  const cdn = oneOf({ name: "cdn", members: [acmeLike, fastly] });
+  const via = (edgeAddress: string) => ({
+    connection: tcp("10.10.3.21"),
+    headers: {
+      "x-forwarded-for": edgeAddress,
+      "x-acme-client": "203.0.113.7",
+      "fastly-client-ip": "198.51.100.7",
+    },
+  });
+
+  it("uses the report of the member whose check passed", () => {
+    const result = walkThrough([alb, cdn], via("172.68.4.9"));
+    expect(result.caller).toEqual({
+      ip: "203.0.113.7",
+      via: "acme",
+      assurance: "WEAK",
+      infrastructure: false,
+    });
+    expect(result.listed).toEqual(["load-balancer", "cdn", "acme"]);
+    expect(result.views["cdn"]).toEqual({ chosen: "acme" });
+    expect(result.records["cdn"]).toMatchObject({ status: "TRUSTED", reported: "203.0.113.7" });
+    expect(result.records["fastly"]).toMatchObject({ status: "NOT_TRUSTED" });
+    expect(walkThrough([alb, cdn], via("151.101.1.1")).caller?.via).toBe("fastly");
+  });
+
+  it("stops at the position when no member passes", () => {
+    const result = walkThrough([alb, cdn], via("203.0.113.99"));
+    expect(result.stoppedAt).toEqual({ proxy: "cdn", reason: "NOT_TRUSTED" });
+    expect(result.caller).toMatchObject({ ip: "203.0.113.99", via: "load-balancer" });
+    expect(result.codes).toEqual(["REQUIRED_PROXY_NOT_TRUSTED"]);
+  });
+
+  it("leaves no caller when two members pass: AMBIGUOUS_PROXY", () => {
+    const overlapping = proxy({
+      name: "other",
+      trust: ["172.68.4.0/24"],
+      reads: { header: "x-other" },
+    });
+    const result = walkThrough(
+      [alb, oneOf({ name: "cdn", members: [acmeLike, overlapping] })],
+      via("172.68.4.9"),
+    );
+    expect(result.caller).toBeUndefined();
+    expect(result.stoppedAt).toEqual({ proxy: "cdn", reason: "AMBIGUOUS_PROXY" });
+    expect(result.codes).toEqual(["AMBIGUOUS_PROXY"]);
+    expect(result.anomalies[0]?.concern).toEqual({ proxy: "cdn" });
+    const ambiguous = { status: "NOT_TRUSTED", reason: "AMBIGUOUS_PROXY" };
+    expect(result.records["cdn"]).toEqual(ambiguous);
+    expect(result.records["acme"]).toEqual(ambiguous);
+    expect(result.records["other"]).toEqual(ambiguous);
+  });
+
+  it("never tries another member when the chosen member's read fails", () => {
+    const result = walkThrough([alb, cdn], {
+      connection: tcp("10.10.3.21"),
+      headers: { "x-forwarded-for": "172.68.4.9", "fastly-client-ip": "198.51.100.7" },
+    });
+    expect(result.caller).toBeUndefined();
+    expect(result.stoppedAt).toEqual({ proxy: "acme", reason: "REPORT_MISSING" });
+    expect(result.records["cdn"]?.status).toBe("REPORT_FAILED");
+  });
+
+  it("raises only TRUST_CHECK_ERROR and INTERNAL_ERROR from members that did not pass", () => {
+    const noisy = defineProxy({
+      name: "noisy",
+      reads: { headers: ["x-noisy"] },
+      anomalies: { "noisy-said-so": AnomalyClass.SUSPICIOUS },
+      trust: (at) => {
+        at.anomaly("noisy-said-so");
+        return undefined;
+      },
+      read: (at) => at.header("x-noisy"),
+    });
+    const throwing = defineProxy({
+      name: "throwing",
+      reads: { headers: ["x-throwing"] },
+      trust: () => {
+        throw new Error("broken");
+      },
+      read: (at) => at.header("x-throwing"),
+    });
+    const result = walkThrough(
+      [alb, oneOf({ name: "cdn", members: [noisy, throwing, acmeLike] })],
+      via("172.68.4.9"),
+    );
+    expect(result.caller?.via).toBe("acme");
+    expect(result.codes).toEqual(["TRUST_CHECK_ERROR"]);
+    expect(result.anomalies[0]?.concern).toEqual({ proxy: "throwing" });
+  });
+
+  it("keeps the reason a member's check gives", () => {
+    const picky = defineProxy({
+      name: "picky",
+      reads: { headers: ["x-picky"] },
+      reasons: ["wrong-data-center"],
+      trust: (at) => at.reject("wrong-data-center"),
+      read: (at) => at.header("x-picky"),
+    });
+    const result = walkThrough(
+      [alb, oneOf({ name: "cdn", members: [picky, acmeLike] })],
+      via("172.68.4.9"),
+    );
+    expect(result.records["picky"]).toMatchObject({
+      status: "NOT_TRUSTED",
+      reason: "wrong-data-center",
+    });
+  });
+
+  it("counts a member at the first position as first", () => {
+    const socket = proxy({
+      name: "socket",
+      trust: exclusiveConnection("only nginx has access to the socket"),
+      reads: { forwardedFor: 1 },
+    });
+    const result = walkThrough([oneOf({ name: "front", members: [socket, acmeLike] })], {
+      connection: { kind: ConnectionKind.UNIX_SOCKET },
+      headers: { "x-forwarded-for": "203.0.113.7" },
+    });
+    expect(result.caller).toMatchObject({ ip: "203.0.113.7", via: "socket", assurance: "STRONG" });
+  });
+});
+
+describe("an anomaly a proxy's check raises", () => {
+  const watchful = (passes: boolean) =>
+    defineProxy({
+      name: "watchful",
+      reads: { headers: ["x-watchful"] },
+      anomalies: { "odd-connection": AnomalyClass.SUSPICIOUS },
+      trust: (at) => {
+        at.anomaly("odd-connection");
+        return passes ? at.inRanges(LB) : undefined;
+      },
+      read: (at) => at.header("x-watchful"),
+    });
+  const other = proxy({ name: "other", trust: ["151.101.0.0/16"], reads: { header: "x-other" } });
+
+  it.each([
+    ["the check passes", watchful(true), "203.0.113.7"],
+    ["the check fails", watchful(false), "10.10.3.21"],
+    [
+      "the check of a oneOf's member passes",
+      oneOf({ name: "front", members: [watchful(true), other] }),
+      "203.0.113.7",
+    ],
+  ])("is in the result, under the proxy's own name, when %s", (_, front, ip) => {
+    const result = walkThrough([front], {
+      connection: tcp("10.10.3.21"),
+      headers: { "x-watchful": "203.0.113.7" },
+    });
+    expect(result.caller?.ip).toBe(ip);
+    expect(result.anomalies).toContainEqual({
+      code: "odd-connection",
+      class: "SUSPICIOUS",
+      concern: { proxy: "watchful" },
+    });
+  });
+});
+
+describe("the assurance of the caller", () => {
+  const token = credential("token", (input) => input.headers.get("x-edge-token") === "s3cret");
+
+  it("is strong on an exclusive set and weak on a shared one", () => {
+    const input = { connection: tcp("10.10.3.21"), headers: { "x-forwarded-for": "203.0.113.7" } };
+    expect(walkThrough([loadBalancer({ trust: LB })], input).caller).toMatchObject({
+      ip: "203.0.113.7",
+      assurance: "STRONG",
+    });
+    expect(walkThrough([loadBalancer({ trust: sharedLb })], input).caller?.assurance).toBe("WEAK");
+    expect(walkThrough([loadBalancer({ trust: ["10.10.0.0/16"] })], input).caller?.assurance).toBe(
+      "WEAK",
+    );
+  });
+
+  it("is strong on a credential, and on a list takes the strongest part", () => {
+    const input = {
+      connection: tcp("10.10.3.21"),
+      headers: { "x-forwarded-for": "203.0.113.7", "x-edge-token": "s3cret" },
+    };
+    const strong = { ip: "203.0.113.7", assurance: "STRONG" };
+    expect(walkThrough([loadBalancer({ trust: token })], input).caller).toMatchObject(strong);
+    expect(walkThrough([loadBalancer({ trust: [sharedLb, token] })], input).caller).toMatchObject(
+      strong,
+    );
+    const wrongToken = { ...input, headers: { ...input.headers, "x-edge-token": "guess" } };
+    expect(
+      walkThrough([loadBalancer({ trust: [sharedLb, token] })], wrongToken).stoppedAt?.reason,
+    ).toBe("NOT_TRUSTED");
+    const outside = { ...input, connection: tcp("198.51.100.1") };
+    expect(
+      walkThrough([loadBalancer({ trust: [sharedLb, token] })], outside).stoppedAt?.reason,
+    ).toBe("NOT_TRUSTED");
+  });
+
+  it("is strong with treatAsStrong", () => {
+    const input = { connection: tcp("10.10.3.21"), headers: { "x-forwarded-for": "203.0.113.7" } };
+    expect(
+      walkThrough([loadBalancer({ trust: sharedLb, treatAsStrong: "the security group" })], input)
+        .caller,
+    ).toMatchObject({ ip: "203.0.113.7", assurance: "STRONG" });
+  });
+
+  it("is the weakest assurance on the path", () => {
+    const cdn = proxy({
+      name: "cdn",
+      trust: ["172.68.0.0/16"],
+      reads: { header: "x-cdn-client" },
+    });
+    const result = walkThrough([loadBalancer({ trust: LB }), cdn], {
+      connection: tcp("10.10.3.21"),
+      headers: { "x-forwarded-for": "172.68.4.9", "x-cdn-client": "203.0.113.7" },
+    });
+    expect(result.records["load-balancer"]?.assurance).toBe("STRONG");
+    expect(result.records["cdn"]?.assurance).toBe("WEAK");
+    expect(result.caller?.assurance).toBe("WEAK");
+  });
+});
+
+describe("the X-Forwarded-For cursor", () => {
+  it("starts after the entries a platform says it appended", () => {
+    const front = proxy({
+      name: "front",
+      trust: ["198.51.100.0/24"],
+      reads: { forwardedFor: 1 },
+    });
+    const through = (forwardedFor: number | undefined, header: string) =>
+      walkThrough([front], {
+        connection: {
+          kind: ConnectionKind.PLATFORM,
+          name: "aws-lambda",
+          address: "198.51.100.5",
+          forwardedFor,
+        },
+        headers: { "x-forwarded-for": header },
+      });
+    const both = "1.1.1.1, 203.0.113.7, 198.51.100.5";
+    expect(through(1, both).caller).toMatchObject({ ip: "203.0.113.7", via: "front" });
+    expect(through(undefined, both).caller).toMatchObject({ ip: "198.51.100.5", via: "front" });
+    expect(through(1, "198.51.100.5").stoppedAt).toEqual({
+      proxy: "front",
+      reason: "REPORT_MISSING",
+    });
+  });
+
+  it("moves by each proxy's declared entries, whatever its read called", () => {
+    const nearest = defineProxy({
+      name: "nearest",
+      reads: { headers: ["x-nearest"], forwardedFor: 1 },
+      trust: ipRanges(["10.0.0.0/8"]),
+      read: (at) => at.header("x-nearest"),
+    });
+    const next = proxy({
+      name: "next",
+      trust: ["198.51.100.0/24"],
+      reads: { forwardedFor: 1 },
+    });
+    const result = walkThrough([nearest, next], {
+      connection: tcp("10.0.0.1"),
+      headers: {
+        "x-nearest": "198.51.100.5",
+        "x-forwarded-for": "203.0.113.7, 198.51.100.200, 10.9.9.9",
+      },
+    });
+    expect(result.caller).toMatchObject({ ip: "198.51.100.200", via: "next" });
+    expect(result.cursor).toBe(2);
+  });
+
+  it("reads the leftmost of the entries a proxy appended", () => {
+    const google = proxy({
+      name: "google-lb",
+      trust: ["35.191.0.0/16", "130.211.0.0/22"],
+      reads: { forwardedFor: 2 },
+    });
+    const result = walkThrough([google], {
+      connection: tcp("35.191.1.1"),
+      headers: { "x-forwarded-for": "198.51.100.66, 203.0.113.7, 34.120.0.1" },
+    });
+    expect(result.caller).toEqual({
+      ip: "203.0.113.7",
+      via: "google-lb",
+      assurance: "WEAK",
+      infrastructure: false,
+    });
+  });
+
+  it("never reads a forged leftmost entry and raises nothing for it (advisory class: a forged leftmost entry)", () => {
+    const result = walkThrough([loadBalancer({ trust: LB })], {
+      connection: tcp("10.10.3.21"),
+      headers: { "x-forwarded-for": "1.1.1.1, 203.0.113.7" },
+    });
+    expect(result.caller?.ip).toBe("203.0.113.7");
+    expect(result.codes).toEqual([]);
+  });
+
+  it("is one value across lines: two lines join in order", () => {
+    const result = walkThrough([loadBalancer({ trust: LB })], {
+      connection: tcp("10.10.3.21"),
+      headers: { "x-forwarded-for": ["198.51.100.66", "203.0.113.7"] },
+    });
+    expect(result.caller?.ip).toBe("203.0.113.7");
+  });
+});
+
+describe("what a report may be, by where it came from", () => {
+  it("allows a proxy to report a private address and refuses it from an edge", () => {
+    const inner = proxy({
+      name: "inner",
+      trust: ["10.0.0.0/8"],
+      reads: { header: "x-inner" },
+    });
+    const input = { connection: tcp("10.0.0.1"), headers: { "x-inner": "192.168.1.4" } };
+    expect(walkThrough([inner], input).caller?.ip).toBe("192.168.1.4");
+    const edge = proxy({
+      name: "inner",
+      trust: ["10.0.0.0/8"],
+      reads: { header: "x-inner" },
+      edge: true,
+    });
+    expect(walkThrough([edge], input).stoppedAt).toEqual({
+      proxy: "inner",
+      reason: "REPORT_INVALID",
+    });
+    const office = proxy({
+      name: "inner",
+      trust: ["10.0.0.0/8"],
+      reads: { header: "x-inner" },
+      edge: { allowPrivate: true },
+    });
+    expect(walkThrough([office], input).caller?.ip).toBe("192.168.1.4");
+    expect(
+      walkThrough([office], { ...input, headers: { "x-inner": "127.0.0.1" } }).caller?.ip,
+    ).toBe("127.0.0.1");
+  });
+
+  it("refuses NAT64, multicast and Class E from any proxy, and allows 6to4 from an edge", () => {
+    const edge = proxy({
+      name: "edge",
+      trust: ["10.0.0.0/8"],
+      reads: { header: "x-edge" },
+      edge: true,
+    });
+    const read = (value: string) =>
+      walkThrough([edge], { connection: tcp("10.0.0.1"), headers: { "x-edge": value } });
+    expect(read("64:ff9b::cb00:7107").stoppedAt?.reason).toBe("REPORT_INVALID");
+    expect(read("224.0.0.1").stoppedAt?.reason).toBe("REPORT_INVALID");
+    expect(read("240.0.0.1").stoppedAt?.reason).toBe("REPORT_INVALID");
+    expect(read("2002:cb00:7107::1").caller?.ip).toBe("2002:cb00:7107::1");
+  });
+});
+
+describe("a PROXY connection through oneOf at the first position", () => {
+  it("raises PROXY_HEADER_UNREAD when the chosen member does not read the PROXY header", () => {
+    const nlb = proxy({
+      name: "nlb",
+      trust: ["10.20.0.0/16"],
+      reads: { proxyProtocol: true },
+    });
+    const nginx = proxy({
+      name: "nginx",
+      trust: ["10.30.0.0/16"],
+      reads: { forwardedFor: 1 },
+    });
+    const result = walkThrough([oneOf({ name: "front", members: [nlb, nginx] })], {
+      connection: {
+        kind: ConnectionKind.PROXY_PROTOCOL,
+        address: "10.30.0.5",
+        source: "203.0.113.50",
+      },
+      headers: { "x-forwarded-for": "198.51.100.77" },
+    });
+    expect(result.caller).toBeUndefined();
+    expect(result.codes).toEqual(["PROXY_HEADER_UNREAD"]);
+    expect(result.fullyTrusted).toBe(false);
+    const read = walkThrough([oneOf({ name: "front", members: [nlb, nginx] })], {
+      connection: {
+        kind: ConnectionKind.PROXY_PROTOCOL,
+        address: "10.20.0.5",
+        source: "203.0.113.50",
+      },
+    });
+    expect(read.caller).toMatchObject({ ip: "203.0.113.50", via: "nlb" });
+  });
+
+  it("leaves a oneOf behind the PROXY protocol proxy alone: the first proxy read the header", () => {
+    const nlb = proxy({
+      name: "nlb",
+      trust: ["10.20.0.0/16"],
+      reads: { proxyProtocol: true },
+    });
+    const cdnA = proxy({
+      name: "cdn-a",
+      trust: ["198.51.100.0/24"],
+      reads: { forwardedFor: 1 },
+    });
+    const cdnB = proxy({
+      name: "cdn-b",
+      trust: ["192.0.2.0/24"],
+      reads: { forwardedFor: 1 },
+    });
+    const result = walkThrough([nlb, oneOf({ name: "cdn", members: [cdnA, cdnB] })], {
+      connection: {
+        kind: ConnectionKind.PROXY_PROTOCOL,
+        address: "10.20.0.5",
+        source: "198.51.100.9",
+      },
+      headers: { "x-forwarded-for": "203.0.113.77" },
+    });
+    expect(result.caller).toMatchObject({ ip: "203.0.113.77", via: "cdn-a" });
+    expect(result.codes).toEqual([]);
+    expect(result.fullyTrusted).toBe(true);
+  });
+});
+
+describe("a health check behind a front proxy that appends nothing", () => {
+  it("does not apply to the load balancer as the second proxy: its health check is a missing report", () => {
+    const nginx = proxy({
+      name: "nginx",
+      trust: ["10.0.0.0/8"],
+      reads: { header: "x-real-ip", appendsForwardedFor: false },
+    });
+    const result = walkThrough([nginx, loadBalancer({ trust: ["10.10.0.0/16"] })], {
+      connection: tcp("10.0.0.2"),
+      headers: { "x-real-ip": "10.10.3.21", "user-agent": "Health-Check/1" },
+    });
+    expect(result.stoppedAt).toEqual({ proxy: "load-balancer", reason: "REPORT_MISSING" });
+    expect(result.codes).toEqual(["REPORT_MISSING"]);
+  });
+});
+
+describe("a header source that throws inside a required function", () => {
+  it("makes the request INTERNAL_ERROR, not a required stop", () => {
+    const result = walkThrough(
+      [
+        loadBalancer({ trust: ipRanges(["10.10.0.0/16"]) }),
+        acme({
+          trust: acmeRanges,
+          required: (input) => input.headers.get("host") !== "direct.example.com",
+        }),
+      ],
+      {
+        connection: tcp("10.10.3.21"),
+        headers: {
+          get: (name: string) => {
+            if (name === "host") throw new Error("broken");
+            return name === "x-forwarded-for" ? "198.51.100.9" : null;
+          },
+        },
+      },
+    );
+    expect(result.stoppedAt?.reason).toBe("INTERNAL_ERROR");
+    expect(result.codes).toEqual(["INTERNAL_ERROR"]);
+  });
+});
