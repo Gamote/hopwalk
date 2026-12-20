@@ -7,3 +7,12 @@ pre-commit:
     # Tests stay out of the commit path for speed; `pnpm check` runs the full gate.
     - name: format-and-lint
       run: pnpm format:check
+    # House rule: no em-dashes, en-dashes, or horizontal bars in Markdown.
+    - name: docs-dashes
+      glob: "*.md"
+      run: bash scripts/no-md-dashes.sh {staged_files}
+    # Markdown that points at files which do not exist. Catches a rename that left a reference
+    # behind, which a link checker misses when the reference is a backticked path.
+    - name: docs-paths
+      glob: "*.md"
+      run: bash scripts/no-broken-md-paths.sh {staged_files}
