@@ -56,12 +56,13 @@ describe("createAdapter", () => {
     ]);
   });
 
-  it("gives INTERNAL_ERROR, never a throw, when input or trustsEveryProxy throws", () => {
+  it("gives INTERNAL_ERROR, never a throw, when input or trustsEveryProxy throws, and passes on what input threw", () => {
     const onWarning = vi.fn();
+    const broken = new Error("broken");
     const adapter = createAdapter(chain(onWarning), {
       name: "custom",
       input: (): never => {
-        throw new Error("broken");
+        throw broken;
       },
       trustsEveryProxy: () => {
         throw new Error("broken");
@@ -72,7 +73,15 @@ describe("createAdapter", () => {
     expect(adapter.resolve(ctx).anomalies.map((anomaly) => anomaly.code)).toEqual([
       "INTERNAL_ERROR",
     ]);
-    expect(onWarning).not.toHaveBeenCalled();
+    expect(onWarning.mock.calls).toEqual([
+      [
+        {
+          code: "UNEXPECTED_ERROR",
+          message: expect.stringContaining("the input function of the custom adapter"),
+          error: broken,
+        },
+      ],
+    ]);
   });
 
   it("takes only a Hopwalk, a name and an input function", () => {

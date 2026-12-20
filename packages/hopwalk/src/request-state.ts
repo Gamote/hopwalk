@@ -37,9 +37,12 @@ export class RequestState {
   readonly reads: ReadLog[] = [];
   /** X-Forwarded-For entries passed so far, from the right: those a platform appended, then each proxy's. */
   cursor: number;
+  /** Reports an error that the result shows only as a code. */
+  readonly failed: (what: string, error: unknown) => void;
   private forwarded: ForwardedFor | undefined;
 
-  constructor(input: unknown) {
+  constructor(input: unknown, failed: (what: string, error: unknown) => void) {
+    this.failed = failed;
     const { connection, headers, request } = (
       typeof input === "object" && input !== null ? input : {}
     ) as {

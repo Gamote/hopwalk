@@ -16,7 +16,6 @@ import {
   validReason,
 } from "./ip-ranges.js";
 import type { NonEmptyReason, UnionToIntersection } from "./literal-checks.js";
-import type { RequestState } from "./request-state.js";
 import { StopReason } from "./stop-reason.js";
 
 declare const CHECK_BRAND: unique symbol;
@@ -102,7 +101,7 @@ const strongest = (a: Assurance, b: Assurance): Assurance =>
 
 /** Runs a proxy's check. A header source that breaks its contract throws out of here. */
 export function runCheck(env: ProxyEnv): TrustDecision {
-  const call: Call = new Call(env);
+  const call: Call = new Call(env, "trust");
   const checks = new WeakMap<object, Assurance>();
   const rejections = new WeakMap<object, string>();
   const used = new Set<string>();
@@ -146,7 +145,7 @@ export function runCheck(env: ProxyEnv): TrustDecision {
       if (used.has(name)) call.violate(`the credential ${name} was called twice`);
       if (typeof check !== "function") call.violate(`the credential ${name} needs a function`);
       used.add(name);
-      const passed = runCredential(state, check as (input: HopwalkInput) => unknown, call);
+      const passed = runCredential(env, name, check as (input: HopwalkInput) => unknown, call);
       return passed ? made(Assurance.STRONG) : undefined;
     },
     all(...parts: readonly (Trusted<never> | undefined)[]) {
@@ -183,7 +182,7 @@ export function runCheck(env: ProxyEnv): TrustDecision {
     },
   };
 
-  const result = callUser(state, () => def.check(context));
+  const result = callUser(state, call.what, () => def.check(context));
   if (!result.ok || call.violation || call.failed) return { kind: "failed", pending: call.pending };
   const { value } = result;
   if (value === undefined)
@@ -194,15 +193,19 @@ export function runCheck(env: ProxyEnv): TrustDecision {
     const reason = rejections.get(value);
     if (reason !== undefined) return { kind: "rejected", reason, pending: call.pending };
   }
+  call.wrongValue("undefined or a check made in this call, such as at.inRanges(set)");
   return { kind: "failed", pending: call.pending };
 }
 
 function runCredential(
-  state: RequestState,
+  { state, def }: ProxyEnv,
+  name: string,
   check: (input: HopwalkInput) => unknown,
   call: Call,
 ): boolean {
-  const result = callUser(state, () => check(state.userInput));
+  const result = callUser(state, `the credential ${name} of ${def.name}`, () =>
+    check(state.userInput),
+  );
   if (!result.ok) {
     call.failed = true;
     return false;

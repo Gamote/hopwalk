@@ -73,13 +73,14 @@ A stop reason says why hopwalk couldn't follow the request to its end. [Troubles
 
 ## Warnings
 
-A warning tells you about a mistake in your code or your settings. You get each one once, and [Troubleshooting](../guides/troubleshooting.md#i-see-a-warning) says how to fix it.
+A warning tells you about a mistake in your code or your settings. You get each one once (`UNEXPECTED_ERROR` once for each function), and [Troubleshooting](../guides/troubleshooting.md#i-see-a-warning) says how to fix it.
 
 | Code                           | What it means                                                         |
 | ------------------------------ | --------------------------------------------------------------------- |
 | `ASSURANCE_UNREACHABLE`        | You ask for a `STRONG` address, but your settings can never give one. |
 | `ADAPTER_REGISTERED_LATE`      | A request came that the adapter didn't see arrive.                    |
 | `FRAMEWORK_TRUSTS_EVERY_PROXY` | Your framework's own `request.ip` is whatever the visitor writes.     |
+| `UNEXPECTED_ERROR`             | A function you gave hopwalk failed, and the warning has its error.    |
 
 ## Configuration errors
 

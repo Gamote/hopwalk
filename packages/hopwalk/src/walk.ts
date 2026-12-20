@@ -1,4 +1,4 @@
-import { type AnomalyClass, AnomalyCode, type ConcernData } from "./anomalies.js";
+import { type AnomalyClass, AnomalyCode } from "./anomalies.js";
 import { Assurance, weakest } from "./assurance.js";
 import { callUser } from "./call-user.js";
 import type { Position, ProxyDef } from "./define-proxy.js";
@@ -26,13 +26,15 @@ export type ProxyStatus = (typeof ProxyStatus)[keyof typeof ProxyStatus];
 function isRequired(
   required: RequiredOption | undefined,
   state: RequestState,
-  concern: ConcernData,
+  name: string,
 ): boolean {
   if (required === undefined || required === true) return true;
   if (required === false) return false;
-  const result = callUser(state, () => required(state.requiredInput));
+  const result = callUser(state, `the required function of ${name}`, () =>
+    required(state.requiredInput),
+  );
   if (!result.ok) {
-    state.raise(AnomalyCode.TRUST_CHECK_ERROR, concern);
+    state.raise(AnomalyCode.TRUST_CHECK_ERROR, { proxy: name });
     return true;
   }
   return result.value !== false;
@@ -104,7 +106,8 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
   let at: string = CONNECTION;
   try {
     return walkProxies();
-  } catch {
+  } catch (error) {
+    state.failed("resolving a request", error);
     return internalError(at);
   }
 
@@ -155,7 +158,7 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
         // Nothing reached the proxy, so no bypass is reported.
         return result(undefined, { proxy: CONNECTION, reason: StopReason.NO_CONNECTION });
       }
-      if (isRequired(required, state, { proxy: name })) {
+      if (isRequired(required, state, name)) {
         state.raise(AnomalyCode.REQUIRED_PROXY_NOT_TRUSTED, { proxy: name });
         notFullyTrusted = true;
       }

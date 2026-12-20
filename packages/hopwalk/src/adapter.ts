@@ -48,7 +48,8 @@ export function createAdapter<Proxies extends readonly AnyProxy[], Req, R extend
     try {
       const built = input(request);
       return engine.settings.passesRequest ? ({ ...built, request } as HopwalkInput) : built;
-    } catch {
+    } catch (error) {
+      engine.warnings.failed(`the input function of the ${name} adapter`, error);
       return unreadableInput();
     }
   };

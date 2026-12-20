@@ -73,7 +73,7 @@ export type ProxyReading =
 
 /** Runs a proxy's read. The walk moves the cursor by the declared `forwardedFor` afterwards. */
 export function runRead(env: ProxyEnv): ProxyReading {
-  const call: Call = new Call(env);
+  const call: Call = new Call(env, "read");
   const reports = new WeakMap<object, ReportInfo>();
   const { state, def } = env;
   let consumed = 0;
@@ -187,13 +187,16 @@ export function runRead(env: ProxyEnv): ProxyReading {
     },
   };
 
-  const result = callUser(state, () => def.read(context));
+  const result = callUser(state, call.what, () => def.read(context));
   if (!result.ok || call.violation) return { kind: "failed", pending: call.pending };
   const info =
     typeof result.value === "object" && result.value !== null
       ? reports.get(result.value)
       : undefined;
-  if (info === undefined) return { kind: "failed", pending: call.pending };
+  if (info === undefined) {
+    call.wrongValue("a report made in this call, such as at.header(name)");
+    return { kind: "failed", pending: call.pending };
+  }
   if (info.kind === "stop") return { kind: "stopped", reason: info.reason, pending: call.pending };
   return {
     kind: "report",

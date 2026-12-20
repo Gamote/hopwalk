@@ -481,10 +481,21 @@ describe("clientWith", () => {
     expect(unreachable).toHaveLength(1);
   });
 
-  it("never fails on a warning handler that throws", () => {
-    const who = ours(() => {
-      throw new Error("broken handler");
-    }).resolve(viaAcme());
+  it.each([
+    [
+      "throws",
+      () => {
+        throw new Error("broken handler");
+      },
+    ],
+    ["returns a rejected promise", async () => Promise.reject(new Error("broken handler"))],
+  ])("never fails on a warning handler that %s", async (_, onWarning) => {
+    const unhandled = vi.fn();
+    process.once("unhandledRejection", unhandled);
+    const who = ours(onWarning).resolve(viaAcme());
     expect(who.clientWith({ minimumAssurance: Assurance.STRONG })).toBeUndefined();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    process.off("unhandledRejection", unhandled);
+    expect(unhandled).not.toHaveBeenCalled();
   });
 });

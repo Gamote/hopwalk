@@ -36,7 +36,10 @@ export function walkThrough(proxies: readonly unknown[], input: WalkInput) {
       : "get" in input.headers
         ? (input.headers as HeaderSource)
         : headersOf(input.headers as Record<string, string>);
-  const state = new RequestState({ connection: input.connection, headers, request: input.request });
+  const state = new RequestState(
+    { connection: input.connection, headers, request: input.request },
+    () => undefined,
+  );
   const outcome = walk(positions, state);
   const caller =
     outcome.caller === undefined

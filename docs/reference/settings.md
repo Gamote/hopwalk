@@ -48,7 +48,7 @@ Create one when your app starts, and use it for every request.
 
 In `proxies`, the proxy nearest to your app comes first. Every request must come through all of them, unless you mark one as `required: false`.
 
-`onWarning` gets each [warning](codes.md#warnings) once, as `{ code, message }`.
+`onWarning` gets each [warning](codes.md#warnings) once, as `{ code, message }`. With `UNEXPECTED_ERROR` there is also `error`, which is what your function threw.
 
 You need `requestType` only for a [`credential`](#credential) that looks at your framework's request.
 

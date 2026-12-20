@@ -125,6 +125,6 @@ You can also look at `at.address`, `at.connection`, and `at.isFirst`, which says
 
 hopwalk doesn't wait for promises, so return the answer itself. A promise counts as a failed check, and so does anything but `true` from a credential.
 
-Your functions run on every request that you resolve, at most once each, so keep them fast. If one throws, your app doesn't notice: the check counts as failed, and the result has the anomaly `TRUST_CHECK_ERROR`.
+Your functions run on every request that you resolve, at most once each, so keep them fast. If one throws, your app keeps running: the check counts as failed, and the result has the anomaly `TRUST_CHECK_ERROR`. You get the error through [`onWarning`](../reference/settings.md), as the warning `UNEXPECTED_ERROR`.
 
 Then [test the proxy](testing.md), above all with a request that should be refused.

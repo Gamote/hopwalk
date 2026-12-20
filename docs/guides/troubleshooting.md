@@ -110,6 +110,7 @@ hopwalk logs each warning once. To handle them yourself, pass `onWarning` in the
 - `ASSURANCE_UNREACHABLE` means that you ask for `STRONG`, but your settings can never give it. Ask for `WEAK`, or [make the address `STRONG`](../reference/settings.md#what-trust-takes).
 - `ADAPTER_REGISTERED_LATE` goes away when you register the adapter before your routes, on the app that serves them.
 - `FRAMEWORK_TRUSTS_EVERY_PROXY` is about `trustProxy` in Fastify and `trust proxy` in Express. With this setting, visitors choose what `request.ip` and `req.ip` say, so turn it off or don't use them.
+- `UNEXPECTED_ERROR` means that a function you gave hopwalk failed, such as the `read` of your own proxy. The message names the function, and `error` in `onWarning` says why. The console doesn't show the error, because its text can contain parts of a request.
 
 ## hopwalk throws when my app starts
 

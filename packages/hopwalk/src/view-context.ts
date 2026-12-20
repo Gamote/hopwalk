@@ -20,7 +20,7 @@ export function runView(
 ): { readonly value: unknown } | { readonly failed: true } {
   const { state, def } = env;
   if (def.view === undefined) return { value: undefined };
-  const call = new Call(env);
+  const call = new Call(env, "view");
   const context: ViewContext<string, string> = {
     report: formatAddress(reported),
     value(name: string): string | undefined {
@@ -40,7 +40,7 @@ export function runView(
     },
   };
   const view = def.view;
-  const result = callUser(state, () => {
+  const result = callUser(state, call.what, () => {
     const value = view(context);
     return typeof value === "object" && value !== null ? Object.freeze(value) : value;
   });

@@ -74,13 +74,14 @@ export class Engine {
   resolve(input: unknown): ClientAddress {
     try {
       return this.resolveRequest(input);
-    } catch {
+    } catch (error) {
+      this.warnings.failed("resolving a request", error);
       return internalErrorClientAddress(this.hooks);
     }
   }
 
   private resolveRequest(input: unknown): ClientAddress {
-    const state = new RequestState(input);
+    const state = new RequestState(input, (what, error) => this.warnings.failed(what, error));
     const walked = walk(this.settings.positions, state);
     const { caller, stoppedAt } = walked;
     const { anomalies, dropped } = state.anomalies.capped();

@@ -12,8 +12,8 @@ export function isToken(name: unknown): name is string {
 
 /** The app's header source broke its contract: the request resolves to `INTERNAL_ERROR`. */
 export class HeaderSourceError extends Error {
-  constructor(message: string) {
-    super(`hopwalk: ${message}`);
+  constructor(message: string, options?: { readonly cause: unknown }) {
+    super(`hopwalk: ${message}`, options);
     this.name = "HeaderSourceError";
   }
 }
@@ -44,8 +44,8 @@ export class RequestHeaders {
       const get = (this.source as { get?: unknown } | null)?.get;
       if (typeof get !== "function") throw new Error("no get function");
       value = get.call(this.source, key);
-    } catch {
-      this.failure = new HeaderSourceError("the headers' get threw");
+    } catch (cause) {
+      this.failure = new HeaderSourceError("the headers' get threw", { cause });
       throw this.failure;
     }
     if (value !== null && typeof value !== "string") {

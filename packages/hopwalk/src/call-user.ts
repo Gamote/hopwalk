@@ -24,19 +24,22 @@ export interface Pending {
   readonly class: AnomalyClass;
 }
 
-type UserOutcome = { readonly ok: true; readonly value: unknown } | { readonly ok: false };
+type UserOutcome =
+  { readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly error: unknown };
 
 /**
- * The outcome of one call of user code: its value, or a throw or a promise. A header source that broke
- * its contract during the call throws out of here, even when the user code caught its exception.
+ * The outcome of one call of user code, named by `what`: its value, or a throw or a promise, which is
+ * reported. A header source that broke its contract during the call throws out of here, even when the
+ * user code caught its exception.
  */
-export function callUser(state: RequestState, run: () => unknown): UserOutcome {
-  const outcome = settle(run);
+export function callUser(state: RequestState, what: string, run: () => unknown): UserOutcome {
+  const outcome = settle(what, run);
   state.throwIfHeadersFailed();
+  if (!outcome.ok) state.failed(what, outcome.error);
   return outcome;
 }
 
-function settle(run: () => unknown): UserOutcome {
+function settle(what: string, run: () => unknown): UserOutcome {
   try {
     const value = run();
     if (
@@ -46,11 +49,14 @@ function settle(run: () => unknown): UserOutcome {
       typeof value.then === "function"
     ) {
       value.then(undefined, () => undefined);
-      return { ok: false };
+      return {
+        ok: false,
+        error: new TypeError(`${what} returned a promise, which hopwalk doesn't wait for`),
+      };
     }
     return { ok: true, value };
-  } catch {
-    return { ok: false };
+  } catch (error) {
+    return { ok: false, error };
   }
 }
 
@@ -58,15 +64,26 @@ export class Call {
   violation = false;
   failed = false;
   readonly pending: Pending[] = [];
+  /** The function called, as a warning names it. */
+  readonly what: string;
   protected readonly env: ProxyEnv;
 
-  constructor(env: ProxyEnv) {
+  constructor(env: ProxyEnv, kind: "trust" | "read" | "view") {
     this.env = env;
+    this.what = `the ${kind} function of ${env.def.name}`;
   }
 
   violate(message: string): never {
     this.violation = true;
-    throw new DeclarationViolationError(`${this.env.def.name}: ${message}`);
+    const error = new DeclarationViolationError(`${this.env.def.name}: ${message}`);
+    // Reported here too, since the function may catch it.
+    this.env.state.failed(this.what, error);
+    throw error;
+  }
+
+  /** Reports that the function returned something its context didn't make. */
+  wrongValue(expected: string): void {
+    this.env.state.failed(this.what, new TypeError(`${this.what} must return ${expected}`));
   }
 
   /** The lower-case name of a header the proxy declared in `reads.headers`, or also in `reads.values`. */

@@ -12,18 +12,28 @@ export const WarningCode = {
   ADAPTER_REGISTERED_LATE: "ADAPTER_REGISTERED_LATE",
   /** `clientWith` asks for an assurance these settings or this connection cannot give, so it gives nothing. */
   ASSURANCE_UNREACHABLE: "ASSURANCE_UNREACHABLE",
+  /**
+   * A function of yours failed while a request was resolved: a proxy's `trust` or `read`, an adapter's
+   * `input`, the headers' `get`. The warning's `error` says why.
+   */
+  UNEXPECTED_ERROR: "UNEXPECTED_ERROR",
 } as const;
 export type WarningCode = (typeof WarningCode)[keyof typeof WarningCode];
 
-/** A warning: once per code per instance, through `onWarning`, or `console.warn` without it. */
+/**
+ * A warning, through `onWarning`, or `console.warn` without it: once per code per instance, and
+ * `UNEXPECTED_ERROR` once for each function that failed.
+ */
 export interface HopwalkWarning {
   readonly code: WarningCode;
   readonly message: string;
+  /** With `UNEXPECTED_ERROR`, the error. Its text can hold parts of the request, so `message` leaves it out. */
+  readonly error?: unknown;
 }
 
-/** Warnings, once per code per instance, through `onWarning` or `console.warn`. */
+/** Sends each warning once, through `onWarning` or `console.warn`. */
 export class Warnings {
-  private readonly seen = new Set<WarningCode>();
+  private readonly seen = new Set<string>();
   private readonly onWarning: ((warning: HopwalkWarning) => void) | undefined;
 
   constructor(onWarning: ((warning: HopwalkWarning) => void) | undefined) {
@@ -31,13 +41,28 @@ export class Warnings {
   }
 
   warn(code: WarningCode, message: string): void {
-    if (this.seen.has(code)) return;
-    this.seen.add(code);
+    this.once(code, { code, message });
+  }
+
+  /** Reports an error that the result shows only as a code. `what` names the function that failed. */
+  failed(what: string, error: unknown): void {
+    const code = WarningCode.UNEXPECTED_ERROR;
+    const message = `hopwalk: ${what} failed; to see why, read the warning's error in onWarning`;
+    this.once(`${code} ${what}`, { code, message, error });
+  }
+
+  private once(key: string, warning: HopwalkWarning): void {
+    if (this.seen.has(key)) return;
+    this.seen.add(key);
     try {
-      if (this.onWarning === undefined) console.warn(`${message} (${code})`);
-      else this.onWarning({ code, message });
+      if (this.onWarning === undefined) {
+        console.warn(`${warning.message} (${warning.code})`);
+        return;
+      }
+      const returned: unknown = this.onWarning(warning);
+      Promise.resolve(returned).catch(() => undefined);
     } catch {
-      // A warning handler that throws must not fail the request that caused the warning.
+      // A warning handler that fails must not fail the request that caused the warning.
     }
   }
 }
