@@ -28,6 +28,7 @@ describe("what a value may be, by where it came from", () => {
     ["198.51.100.1", IpCategory.DOCUMENTATION],
     ["192.0.2.1", IpCategory.DOCUMENTATION],
     ["2001:db8::1", IpCategory.DOCUMENTATION],
+    ["3fff::1", IpCategory.DOCUMENTATION],
   ])("allows global unicast and documentation ranges everywhere: %s", (text, category) => {
     expect(ipCategory(bytes(text))).toBe(category);
     expect(allowed(text)).toEqual(everywhere);
@@ -43,8 +44,11 @@ describe("what a value may be, by where it came from", () => {
     ["fd00::1", IpCategory.UNIQUE_LOCAL],
     ["::1", IpCategory.LOOPBACK],
     ["fe80::1", IpCategory.LINK_LOCAL],
+    ["198.19.255.255", IpCategory.BENCHMARKING],
+    ["2001:2::1", IpCategory.BENCHMARKING],
+    ["192.0.0.1", IpCategory.PROTOCOL_ASSIGNMENTS],
   ])(
-    "allows private, loopback and link-local from a proxy, never from an edge: %s",
+    "allows private, loopback, link-local and other addresses no visitor has from a proxy, never from an edge: %s",
     (text, category) => {
       expect(ipCategory(bytes(text))).toBe(category);
       expect(allowed(text)).toEqual(privateRow);
@@ -86,7 +90,7 @@ describe("specialRanges", () => {
     return parsed;
   }
 
-  it("holds one named set per special range, without the mapped, IPv4-compatible and NAT64 ranges", () => {
+  it("holds the named sets an app may need, and no more", () => {
     expect(Object.keys(specialRanges).sort()).toEqual(
       [
         "broadcast",

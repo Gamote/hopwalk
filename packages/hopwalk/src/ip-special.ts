@@ -25,6 +25,8 @@ export const IpCategory = {
   LOOPBACK: "LOOPBACK",
   LINK_LOCAL: "LINK_LOCAL",
   SHARED_ADDRESS_SPACE: "SHARED_ADDRESS_SPACE",
+  BENCHMARKING: "BENCHMARKING",
+  PROTOCOL_ASSIGNMENTS: "PROTOCOL_ASSIGNMENTS",
   UNIQUE_LOCAL: "UNIQUE_LOCAL",
   SIX_TO_FOUR: "SIX_TO_FOUR",
   TEREDO: "TEREDO",
@@ -48,7 +50,7 @@ export const AddressSource = {
 export type AddressSource = (typeof AddressSource)[keyof typeof AddressSource];
 
 // Checked in order: the first range an address is in decides its category. Ranges inside 2000::/3
-// that have their own rule (documentation, 6to4, Teredo) come before it.
+// that have their own rule (documentation, benchmarking, 6to4, Teredo) come before it.
 const TABLE: readonly (readonly [IpCategory, readonly string[]])[] = [
   [IpCategory.THIS_NETWORK, ["0.0.0.0/8"]],
   [IpCategory.BROADCAST, ["255.255.255.255/32"]],
@@ -58,9 +60,11 @@ const TABLE: readonly (readonly [IpCategory, readonly string[]])[] = [
   [IpCategory.PRIVATE_IPV4, ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]],
   [IpCategory.LINK_LOCAL, ["169.254.0.0/16", "fe80::/10"]],
   [IpCategory.SHARED_ADDRESS_SPACE, ["100.64.0.0/10"]],
+  [IpCategory.BENCHMARKING, ["198.18.0.0/15", "2001:2::/48"]],
+  [IpCategory.PROTOCOL_ASSIGNMENTS, ["192.0.0.0/24"]],
   [
     IpCategory.DOCUMENTATION,
-    ["192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32"],
+    ["192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32", "3fff::/20"],
   ],
   [IpCategory.UNIQUE_LOCAL, ["fc00::/7"]],
   [IpCategory.NAT64, ["64:ff9b::/96", "64:ff9b:1::/48"]],
@@ -74,12 +78,15 @@ const COMPILED: readonly (readonly [IpCategory, readonly Cidr[]])[] = TABLE.map(
   ([category, texts]) => [category, texts.map(cidrOrThrow)],
 );
 
+/** What a machine inside a network can have, and a visitor from the internet can't. */
 const PRIVATE_CATEGORIES: readonly IpCategory[] = [
   IpCategory.PRIVATE_IPV4,
   IpCategory.LOOPBACK,
   IpCategory.LINK_LOCAL,
   IpCategory.SHARED_ADDRESS_SPACE,
   IpCategory.UNIQUE_LOCAL,
+  IpCategory.BENCHMARKING,
+  IpCategory.PROTOCOL_ASSIGNMENTS,
 ];
 
 const ALLOWED: Record<AddressSource, readonly IpCategory[]> = {
