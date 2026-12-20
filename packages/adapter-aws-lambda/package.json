@@ -1,0 +1,64 @@
+{
+  "name": "@hopwalk/adapter-aws-lambda",
+  "version": "0.1.0",
+  "description": "Use hopwalk in AWS Lambda to find the real IP address of a visitor.",
+  "keywords": [
+    "hopwalk",
+    "aws",
+    "aws-lambda",
+    "lambda",
+    "api-gateway",
+    "client-ip",
+    "real-ip"
+  ],
+  "homepage": "https://github.com/Gamote/hopwalk/tree/main/packages/adapter-aws-lambda#readme",
+  "bugs": {
+    "url": "https://github.com/Gamote/hopwalk/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Gamote/hopwalk.git",
+    "directory": "packages/adapter-aws-lambda"
+  },
+  "license": "MIT",
+  "author": "David Gamote",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.13"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./package.json": "./package.json"
+    }
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc",
+    "prepack": "pnpm build",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "hopwalk": "^0.1.0"
+  },
+  "devDependencies": {
+    "hopwalk": "workspace:*",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
