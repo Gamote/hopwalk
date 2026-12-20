@@ -1,0 +1,24 @@
+{
+  "name": "@hopwalk/tests",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@fastify/rate-limit": "^11.3.0",
+    "@hopwalk/adapter-aws-lambda": "workspace:*",
+    "@hopwalk/adapter-express": "workspace:*",
+    "@hopwalk/adapter-fastify": "workspace:*",
+    "@hopwalk/adapter-node": "workspace:*",
+    "@hopwalk/proxy-aws-alb": "workspace:*",
+    "@hopwalk/proxy-cloudflare": "workspace:*",
+    "@hopwalk/ranges-aws-cloudfront": "workspace:*",
+    "@hopwalk/ranges-cloudflare": "workspace:*",
+    "@hopwalk/ranges-fastly": "workspace:*",
+    "@types/express": "catalog:",
+    "@types/node": "catalog:",
+    "express": "catalog:",
+    "fastify": "catalog:",
+    "hopwalk": "workspace:*",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

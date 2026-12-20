@@ -1,0 +1,817 @@
+import { IncomingMessage } from "node:http";
+import { Socket } from "node:net";
+import { awsLambdaInput } from "@hopwalk/adapter-aws-lambda";
+import { fastifyAdapter } from "@hopwalk/adapter-fastify";
+import { nodeInput } from "@hopwalk/adapter-node";
+import { awsAlb } from "@hopwalk/proxy-aws-alb";
+import { cloudflare } from "@hopwalk/proxy-cloudflare";
+import { cloudflareRanges } from "@hopwalk/ranges-cloudflare";
+import Fastify from "fastify";
+import {
+  Assurance,
+  type ClientAddress,
+  ConfigErrorCode,
+  ConnectionKind,
+  credential,
+  defineProxy,
+  exclusiveConnection,
+  Hopwalk,
+  type HopwalkInput,
+  ipRanges,
+  oneOf,
+  proxy,
+  specialRanges,
+  unreadableInput,
+} from "hopwalk";
+import { describe, expect, it, vi } from "vitest";
+
+// Deployments through the public entry: first a table of every way visitors arrive, then one test or
+// group per kind of chain. Tests of a real socket or a framework's hooks sit beside each adapter.
+
+const tcp = (address: string) => ({ kind: ConnectionKind.TCP, address }) as const;
+const codes = (who: { anomalies: readonly { code: string }[] }) =>
+  who.anomalies.map((anomaly) => anomaly.code);
+const configError = (code: string) => expect.objectContaining({ name: "HopwalkConfigError", code });
+const LB = ipRanges(["10.10.0.0/16"], {
+  exclusive: "the task security group admits only the load balancer",
+});
+const web = proxy({
+  name: "web",
+  trust: credential("token", (input) => input.headers.get("authorization") === "Bearer web"),
+  reads: { header: "x-web-visitor-ip" },
+  required: false,
+});
+
+describe("every way visitors arrive", () => {
+  const VISITOR = "203.0.113.7";
+  const FAKED = "1.1.1.1";
+  const EDGE = "172.68.4.9";
+  const CLOUDFRONT = "130.176.4.9";
+
+  const straight = new Hopwalk();
+  const balancer = new Hopwalk({ proxies: [awsAlb({ trust: LB })] });
+  const balancerToLambda = new Hopwalk({
+    proxies: [
+      awsAlb({ trust: exclusiveConnection("only the load balancer may invoke the function") }),
+    ],
+  });
+  const behindCloudflare = new Hopwalk({ proxies: [cloudflare({ trust: cloudflareRanges })] });
+  const sometimesCloudflare = new Hopwalk({
+    proxies: [cloudflare({ trust: cloudflareRanges, required: false })],
+  });
+  // Fastly passes a Fastly-Client-IP the visitor wrote unless the service's VCL overwrites it with
+  // client.ip, so this header is only right for a service that does.
+  const fastly = proxy({
+    name: "fastly",
+    trust: ["151.101.0.0/16"],
+    reads: { header: "fastly-client-ip" },
+  });
+  const cdn = new Hopwalk({
+    proxies: [oneOf({ name: "cdn", members: [cloudflare({ trust: cloudflareRanges }), fastly] })],
+  });
+  const cloudFront = new Hopwalk({
+    proxies: [
+      awsAlb({ trust: LB }),
+      proxy({ name: "cloudfront", trust: ["130.176.0.0/17"], reads: { forwardedFor: 1 } }),
+    ],
+  });
+  const cloudFrontWithSecret = new Hopwalk({
+    proxies: [
+      awsAlb({ trust: LB }),
+      proxy({
+        name: "cloudfront",
+        trust: [
+          ipRanges(["130.176.0.0/17"]),
+          credential("origin-secret", (input) => input.headers.get("x-origin-secret") === "secret"),
+        ],
+        reads: { forwardedFor: 1 },
+      }),
+    ],
+  });
+  const vercel = new Hopwalk({
+    proxies: [
+      proxy({
+        name: "vercel",
+        trust: exclusiveConnection("Vercel runs the function"),
+        reads: { forwardedFor: 1 },
+      }),
+    ],
+  });
+  const worker = new Hopwalk({
+    proxies: [
+      proxy({
+        name: "cloudflare",
+        trust: exclusiveConnection("Cloudflare runs the Worker"),
+        reads: { header: "cf-connecting-ip" },
+      }),
+    ],
+  });
+
+  const server = (remoteAddress: string, headers: Record<string, string>) =>
+    nodeInput({ socket: { remoteAddress }, rawHeaders: Object.entries(headers).flat() });
+  const functionUrl = (sourceIp: string, headers: Record<string, string>) =>
+    awsLambdaInput({ requestContext: { http: { sourceIp } }, headers });
+  const balancerEvent = (forwardedFor: string[]) =>
+    awsLambdaInput({
+      requestContext: { elb: {} },
+      multiValueHeaders: { "x-forwarded-for": forwardedFor },
+    });
+  const platform = (name: string, headers: Record<string, string>): HopwalkInput => ({
+    connection: { kind: ConnectionKind.PLATFORM, name },
+    headers: new Request("https://api.example.com/", { headers }).headers,
+  });
+  const allFaked = {
+    "x-forwarded-for": `${FAKED}, ${EDGE}`,
+    "x-real-ip": FAKED,
+    "cf-connecting-ip": FAKED,
+    "fastly-client-ip": FAKED,
+  };
+  const viaCloudflare = {
+    "x-forwarded-for": `${FAKED}, ${VISITOR}`,
+    "cf-connecting-ip": VISITOR,
+    "fastly-client-ip": FAKED,
+  };
+
+  it.each<[string, ClientAddress, string, Assurance]>([
+    [
+      "straight to a server",
+      straight.resolve(server(VISITOR, allFaked)),
+      "connection",
+      Assurance.STRONG,
+    ],
+    [
+      "straight to Lambda",
+      straight.resolve(functionUrl(VISITOR, allFaked)),
+      "connection",
+      Assurance.WEAK,
+    ],
+    [
+      "through a load balancer",
+      balancer.resolve(
+        server("10.10.3.21", { ...allFaked, "x-forwarded-for": `${FAKED}, ${VISITOR}` }),
+      ),
+      "aws-alb",
+      Assurance.STRONG,
+    ],
+    [
+      "through a load balancer that calls Lambda",
+      balancerToLambda.resolve(balancerEvent([FAKED, VISITOR])),
+      "aws-alb",
+      Assurance.WEAK,
+    ],
+    [
+      "through Cloudflare to a server",
+      behindCloudflare.resolve(server(EDGE, viaCloudflare)),
+      "cloudflare",
+      Assurance.WEAK,
+    ],
+    [
+      "sometimes through Cloudflare, this one through it to a server",
+      sometimesCloudflare.resolve(server(EDGE, viaCloudflare)),
+      "cloudflare",
+      Assurance.WEAK,
+    ],
+    [
+      "sometimes through Cloudflare, this one through it to Lambda",
+      sometimesCloudflare.resolve(functionUrl(EDGE, viaCloudflare)),
+      "cloudflare",
+      Assurance.WEAK,
+    ],
+    [
+      "sometimes through Cloudflare, this one through it to Lambda, where AWS appends Cloudflare's address",
+      sometimesCloudflare.resolve(
+        functionUrl(EDGE, {
+          ...viaCloudflare,
+          "x-forwarded-for": `${FAKED}, ${VISITOR}, ${EDGE}`,
+        }),
+      ),
+      "cloudflare",
+      Assurance.WEAK,
+    ],
+    [
+      "sometimes through Cloudflare, this one straight to a server",
+      sometimesCloudflare.resolve(server(VISITOR, allFaked)),
+      "connection",
+      Assurance.STRONG,
+    ],
+    [
+      "sometimes through Cloudflare, this one straight to Lambda",
+      sometimesCloudflare.resolve(functionUrl(VISITOR, allFaked)),
+      "connection",
+      Assurance.WEAK,
+    ],
+    [
+      "through Cloudflare or Fastly, this one through Cloudflare",
+      cdn.resolve(server(EDGE, viaCloudflare)),
+      "cloudflare",
+      Assurance.WEAK,
+    ],
+    [
+      "through Cloudflare or Fastly, this one through Fastly",
+      cdn.resolve(server("151.101.1.1", { ...allFaked, "fastly-client-ip": VISITOR })),
+      "fastly",
+      Assurance.WEAK,
+    ],
+    [
+      "through CloudFront and a load balancer",
+      cloudFront.resolve(
+        server("10.10.3.21", {
+          ...allFaked,
+          "x-forwarded-for": `${FAKED}, ${VISITOR}, ${CLOUDFRONT}`,
+        }),
+      ),
+      "cloudfront",
+      Assurance.WEAK,
+    ],
+    [
+      "through CloudFront, which sends the secret, and a load balancer",
+      cloudFrontWithSecret.resolve(
+        server("10.10.3.21", {
+          "x-forwarded-for": `${FAKED}, ${VISITOR}, ${CLOUDFRONT}`,
+          "x-origin-secret": "secret",
+        }),
+      ),
+      "cloudfront",
+      Assurance.STRONG,
+    ],
+    [
+      "to Vercel, which overwrites X-Forwarded-For",
+      vercel.resolve(platform("vercel", { ...allFaked, "x-forwarded-for": VISITOR })),
+      "vercel",
+      Assurance.WEAK,
+    ],
+    [
+      "to a Cloudflare Worker",
+      worker.resolve(platform("cloudflare-workers", viaCloudflare)),
+      "cloudflare",
+      Assurance.WEAK,
+    ],
+  ])("%s: the visitor, whatever the headers claim", (_, who, via, assurance) => {
+    expect(who.clientWith({ minimumAssurance: Assurance.WEAK })).toMatchObject({
+      ip: VISITOR,
+      via,
+      assurance,
+    });
+    expect(codes(who)).toEqual([]);
+  });
+
+  it.each<[string, ClientAddress]>([
+    ["the server behind a load balancer", balancer.resolve(server(VISITOR, allFaked))],
+    ["the server behind Cloudflare", behindCloudflare.resolve(server(VISITOR, allFaked))],
+    ["the function behind Cloudflare", behindCloudflare.resolve(functionUrl(VISITOR, allFaked))],
+    ["the server behind Cloudflare or Fastly", cdn.resolve(server(VISITOR, allFaked))],
+    [
+      "the load balancer behind CloudFront",
+      cloudFront.resolve(
+        server("10.10.3.21", {
+          ...allFaked,
+          "x-forwarded-for": `${FAKED}, ${CLOUDFRONT}, ${VISITOR}`,
+        }),
+      ),
+    ],
+    ["a server given the settings for Vercel", vercel.resolve(server(VISITOR, allFaked))],
+    ["a server given the settings for a Worker", worker.resolve(server(VISITOR, allFaked))],
+  ])(
+    "someone who goes around the proxy to %s: not accepted, reported, and never the faked address",
+    (_, who) => {
+      expect(who.clientWith({ minimumAssurance: Assurance.WEAK })).toBeUndefined();
+      expect(who.client?.ip).toBe(VISITOR);
+      expect(codes(who)).toEqual(["REQUIRED_PROXY_NOT_TRUSTED"]);
+    },
+  );
+
+  it("another CloudFront customer, who does not know the secret: not accepted", () => {
+    const who = cloudFrontWithSecret.resolve(
+      server("10.10.3.21", {
+        "x-forwarded-for": `${FAKED}, ${CLOUDFRONT}`,
+        "x-origin-secret": "guessed",
+      }),
+    );
+    expect(who.clientWith({ minimumAssurance: Assurance.WEAK })).toBeUndefined();
+    expect(who.stoppedAt).toEqual({ proxy: "cloudfront", reason: "NOT_TRUSTED" });
+  });
+
+  it("a load balancer that calls Lambda, with the settings of one in front of a server: no client, since the event has no address to check", () => {
+    const who = balancer.resolve(balancerEvent([FAKED, VISITOR]));
+    expect(who.client).toBeUndefined();
+    expect(who.stoppedAt).toEqual({ proxy: "connection", reason: "NO_CONNECTION" });
+  });
+
+  it("the wrong object in place of the input: no client and INTERNAL_ERROR, never an address from a header", async () => {
+    const hopwalk = new Hopwalk({ proxies: [awsAlb({ trust: LB })], onWarning: vi.fn() });
+    const hopwalkFastify = fastifyAdapter(hopwalk);
+    const event = { requestContext: { http: { sourceIp: VISITOR } }, headers: allFaked };
+    const nodeRequest = Object.assign(new IncomingMessage(new Socket()), {
+      rawHeaders: Object.entries(allFaked).flat(),
+    });
+    const results: Record<string, ClientAddress> = {
+      "Node's request": hopwalk.resolve(nodeRequest as never),
+      "a Web Request": hopwalk.resolve(
+        new Request("https://api.example.com/", { headers: allFaked }) as never,
+      ),
+      "a Lambda event": hopwalk.resolve(event as never),
+      "a Lambda event's requestContext": hopwalk.resolve(
+        awsLambdaInput(event.requestContext as never),
+      ),
+    };
+    const app = Fastify();
+    await app.register(hopwalkFastify);
+    app.get("/", (request, reply) => {
+      results["Fastify's request"] = hopwalk.resolve(request as never);
+      results["Fastify's request to nodeInput"] = hopwalk.resolve(nodeInput(request as never));
+      results["Node's request to the Fastify adapter"] = hopwalkFastify.resolve(
+        request.raw as never,
+      );
+      results["Fastify's reply to the Fastify adapter"] = hopwalkFastify.resolve(reply as never);
+      results["Fastify's headers, which have no get"] = hopwalk.resolve({
+        connection: tcp("10.10.3.21"),
+        headers: request.headers as never,
+      });
+      return "done";
+    });
+    const response = await app.inject({ method: "GET", url: "/", headers: allFaked });
+    await app.close();
+    expect(response.body).toBe("done");
+    expect(Object.keys(results)).toHaveLength(9);
+    for (const [given, who] of Object.entries(results)) {
+      expect(who.client, given).toBeUndefined();
+      expect(codes(who), given).toEqual(["INTERNAL_ERROR"]);
+    }
+  });
+});
+
+describe("deployments", () => {
+  it("no proxy: the client is the peer, strong, fully trusted, and no header is read", () => {
+    const get = vi.fn(() => "203.0.113.99");
+    const who = new Hopwalk().resolve({ connection: tcp("203.0.113.7"), headers: { get } });
+    expect(who.client).toMatchObject({ ip: "203.0.113.7", via: "connection", assurance: "STRONG" });
+    expect(who.fullyTrusted).toBe(true);
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it("nginx on loopback, exclusive, with X-Forwarded-For: the appended entry, strong", () => {
+    const nginx = proxy({
+      name: "nginx",
+      trust: ipRanges(specialRanges.loopback, { exclusive: "only nginx on this host listens" }),
+      reads: { forwardedFor: 1 },
+    });
+    const who = new Hopwalk({ proxies: [nginx] }).resolve({
+      connection: tcp("127.0.0.1"),
+      headers: new Headers({ "x-forwarded-for": "198.51.100.66, 203.0.113.7" }),
+    });
+    expect(who.client).toMatchObject({ ip: "203.0.113.7", via: "nginx", assurance: "STRONG" });
+  });
+
+  it("nginx with X-Real-IP only, ranges not declared exclusive: the header's value, weak", () => {
+    const nginx = proxy({
+      name: "nginx",
+      trust: ["10.0.0.0/8"],
+      reads: { header: "x-real-ip" },
+    });
+    const who = new Hopwalk({ proxies: [nginx] }).resolve({
+      connection: tcp("10.0.0.2"),
+      headers: new Headers({ "x-real-ip": "203.0.113.7" }),
+    });
+    expect(who.client).toMatchObject({ ip: "203.0.113.7", via: "nginx", assurance: "WEAK" });
+  });
+
+  it("ingress-nginx on a shared pod network behind a load balancer: via the load balancer's entry, weak; a probe fails the check", () => {
+    const ingress = proxy({
+      name: "ingress-nginx",
+      trust: ipRanges(["10.0.0.0/16"]),
+      reads: { forwardedFor: 1 },
+    });
+    const hopwalk = new Hopwalk({ proxies: [ingress, awsAlb({ trust: ["10.10.0.0/16"] })] });
+    const who = hopwalk.resolve({
+      connection: tcp("10.0.4.4"),
+      headers: new Headers({ "x-forwarded-for": "203.0.113.7, 10.10.3.21" }),
+    });
+    expect(who.client).toMatchObject({ ip: "203.0.113.7", via: "aws-alb", assurance: "WEAK" });
+    const probe = hopwalk.resolve({
+      connection: tcp("10.20.1.1"),
+      headers: new Headers({ "user-agent": "kube-probe/1.31" }),
+    });
+    expect(probe.stoppedAt).toEqual({ proxy: "ingress-nginx", reason: "NOT_TRUSTED" });
+    expect(probe.fullyTrusted).toBe(false);
+  });
+
+  it("Google's load balancer, two entries: the second from the right, weak", () => {
+    const google = proxy({
+      name: "google-lb",
+      trust: ["35.191.0.0/16", "130.211.0.0/22"],
+      reads: { forwardedFor: 2 },
+    });
+    const who = new Hopwalk({ proxies: [google] }).resolve({
+      connection: tcp("35.191.4.4"),
+      headers: new Headers({ "x-forwarded-for": "203.0.113.7, 34.120.0.1" }),
+    });
+    expect(who.client).toMatchObject({ ip: "203.0.113.7", via: "google-lb", assurance: "WEAK" });
+  });
+
+  it("an NLB with the PROXY protocol: the source, checked against the peer; with no such proxy, PROXY_HEADER_UNREAD", () => {
+    const nlb = proxy({
+      name: "nlb",
+      trust: ["10.10.0.0/20"],
+      reads: { proxyProtocol: true },
+    });
+    const proxied = {
+      connection: {
+        kind: ConnectionKind.PROXY_PROTOCOL,
+        address: "10.10.0.5",
+        source: "203.0.113.7",
+      } as const,
+      headers: new Headers(),
+    };
+    expect(new Hopwalk({ proxies: [nlb] }).resolve(proxied).client).toMatchObject({
+      ip: "203.0.113.7",
+      via: "nlb",
+    });
+    const unread = new Hopwalk().resolve(proxied);
+    expect(unread.client).toBeUndefined();
+    expect(codes(unread)).toEqual(["PROXY_HEADER_UNREAD"]);
+    expect(unread.fullyTrusted).toBe(false);
+  });
+
+  it("a Unix socket only nginx has access to: strong; on TCP, where anyone may connect, nginx is not trusted", () => {
+    const nginx = new Hopwalk({
+      proxies: [
+        proxy({
+          name: "nginx",
+          trust: exclusiveConnection("only nginx has access to the socket"),
+          reads: { forwardedFor: 1 },
+        }),
+      ],
+    });
+    const headers = new Headers({ "x-forwarded-for": "203.0.113.7" });
+    expect(
+      nginx.resolve({ connection: { kind: ConnectionKind.UNIX_SOCKET }, headers }).client,
+    ).toMatchObject({
+      ip: "203.0.113.7",
+      assurance: "STRONG",
+    });
+    expect(nginx.resolve({ connection: tcp("198.51.100.9"), headers }).stoppedAt).toEqual({
+      proxy: "nginx",
+      reason: "NOT_TRUSTED",
+    });
+  });
+
+  describe("Cloudflare on some hostnames", () => {
+    const bypass = (host?: string) => ({
+      connection: tcp("10.10.3.21"),
+      headers: new Headers({
+        "x-forwarded-for": "198.51.100.9",
+        ...(host === undefined ? {} : { host }),
+      }),
+    });
+
+    it("required: false: direct requests give the load balancer's report, fully trusted, no anomaly", () => {
+      const who = new Hopwalk({
+        proxies: [awsAlb({ trust: LB }), cloudflare({ trust: cloudflareRanges, required: false })],
+      }).resolve(bypass("anything"));
+      expect(who.client).toMatchObject({ ip: "198.51.100.9", via: "aws-alb", assurance: "STRONG" });
+      expect(who.fullyTrusted).toBe(true);
+      expect(codes(who)).toEqual([]);
+    });
+
+    it("a function listing the hosts that skip Cloudflare: the same there; any other host, an empty one or none is required", () => {
+      const directHosts = new Set(["direct.example.com"]);
+      const hopwalk = new Hopwalk({
+        proxies: [
+          awsAlb({ trust: LB }),
+          cloudflare({
+            trust: cloudflareRanges,
+            required: (input) => !directHosts.has(input.headers.get("host") ?? ""),
+          }),
+        ],
+      });
+      expect(codes(hopwalk.resolve(bypass("direct.example.com")))).toEqual([]);
+      for (const host of ["api.example.com", "", undefined]) {
+        expect(codes(hopwalk.resolve(bypass(host)))).toEqual(["REQUIRED_PROXY_NOT_TRUSTED"]);
+      }
+    });
+
+    it("a throw, a promise or any value but false counts as required", () => {
+      for (const required of [
+        () => {
+          throw new Error("x");
+        },
+        async () => false,
+        () => 0,
+        () => "false",
+      ]) {
+        const hopwalk = new Hopwalk({
+          proxies: [
+            awsAlb({ trust: LB }),
+            cloudflare({ trust: cloudflareRanges, required: required as unknown as () => boolean }),
+          ],
+        });
+        expect(codes(hopwalk.resolve(bypass("direct.example.com")))).toContain(
+          "REQUIRED_PROXY_NOT_TRUSTED",
+        );
+      }
+    });
+  });
+
+  it("Cloudflare or Fastly: the passing member's report; neither: a failed check at cdn; both: AMBIGUOUS_PROXY", () => {
+    const fastly = proxy({
+      name: "fastly",
+      trust: ["151.101.0.0/16"],
+      reads: { header: "fastly-client-ip" },
+    });
+    const hopwalk = new Hopwalk({
+      proxies: [
+        awsAlb({ trust: LB }),
+        oneOf({ name: "cdn", members: [cloudflare({ trust: cloudflareRanges }), fastly] }),
+      ],
+    });
+    const at = (edge: string) =>
+      hopwalk.resolve({
+        connection: tcp("10.10.3.21"),
+        headers: new Headers({
+          "x-forwarded-for": `203.0.113.7, ${edge}`,
+          "cf-connecting-ip": "203.0.113.7",
+          "fastly-client-ip": "198.51.100.7",
+        }),
+      });
+    expect(at("172.68.4.9").client).toMatchObject({ ip: "203.0.113.7", via: "cloudflare" });
+    expect(at("151.101.1.1").client).toMatchObject({ ip: "198.51.100.7", via: "fastly" });
+    expect(at("192.0.2.1").stoppedAt).toEqual({ proxy: "cdn", reason: "NOT_TRUSTED" });
+    const overlapping = proxy({
+      name: "fastly",
+      trust: ["172.68.0.0/16"],
+      reads: { header: "fastly-client-ip" },
+    });
+    const both = new Hopwalk({
+      proxies: [
+        awsAlb({ trust: LB }),
+        oneOf({ name: "cdn", members: [cloudflare({ trust: cloudflareRanges }), overlapping] }),
+      ],
+    });
+    const ambiguous = both.resolve({
+      connection: tcp("10.10.3.21"),
+      headers: new Headers({
+        "x-forwarded-for": "203.0.113.7, 172.68.4.9",
+        "cf-connecting-ip": "203.0.113.7",
+      }),
+    });
+    expect(codes(ambiguous)).toEqual(["AMBIGUOUS_PROXY"]);
+  });
+
+  it("a health check on a proxy with several declared reads, where one carries a value: an ordinary walk", () => {
+    const gateway = defineProxy({
+      name: "gateway",
+      reads: { headers: ["x-gateway-client", "x-gateway-alt"], forwardedFor: 1 },
+      healthCheck: { userAgent: "GatewayProbe/1.0" },
+      trust: ["10.20.0.0/16"],
+      read: (at) => at.header("x-gateway-client"),
+    });
+    const hopwalk = new Hopwalk({ proxies: [gateway] });
+    const health = hopwalk.resolve({
+      connection: tcp("10.20.0.5"),
+      headers: new Headers({ "user-agent": "GatewayProbe/1.0" }),
+    });
+    expect(health.stoppedAt?.reason).toBe("STARTED_AT_PROXY");
+    const ordinary = hopwalk.resolve({
+      connection: tcp("10.20.0.5"),
+      headers: new Headers({ "user-agent": "GatewayProbe/1.0", "x-forwarded-for": "203.0.113.7" }),
+    });
+    expect(ordinary.stoppedAt).toEqual({ proxy: "gateway", reason: "REPORT_MISSING" });
+  });
+
+  it("two requests on one connection with different reports: two results", () => {
+    const hopwalk = new Hopwalk({ proxies: [awsAlb({ trust: LB })] });
+    const first = hopwalk.resolve({
+      connection: tcp("10.10.3.21"),
+      headers: new Headers({ "x-forwarded-for": "203.0.113.7" }),
+    });
+    const second = hopwalk.resolve({
+      connection: tcp("10.10.3.21"),
+      headers: new Headers({ "x-forwarded-for": "198.51.100.9" }),
+    });
+    expect([first.client?.ip, second.client?.ip]).toEqual(["203.0.113.7", "198.51.100.9"]);
+  });
+
+  it("clientWith with requireFullyTrusted: false on a health check: nothing", () => {
+    const who = new Hopwalk({ proxies: [awsAlb({ trust: LB })] }).resolve({
+      connection: tcp("10.10.3.21"),
+      headers: new Headers({ "user-agent": "ELB-HealthChecker/2.0" }),
+    });
+    expect(
+      who.clientWith({
+        minimumAssurance: Assurance.WEAK,
+        requireFullyTrusted: false,
+      }),
+    ).toBeUndefined();
+  });
+
+  describe("the trust grammar", () => {
+    const token = credential("token", (input) => input.headers.get("x-token") === "s");
+    const at = (trust: unknown, extra: Record<string, string> = {}) =>
+      new Hopwalk({
+        proxies: [proxy({ name: "edge", trust: trust as never, reads: { forwardedFor: 1 } })],
+      }).resolve({
+        connection: tcp("10.0.0.1"),
+        headers: new Headers({ "x-forwarded-for": "203.0.113.7", ...extra }),
+      });
+
+    it("an IpRanges and a credential: all must pass, the strongest part", () => {
+      expect(at([ipRanges(["10.0.0.0/8"]), token], { "x-token": "s" }).client).toMatchObject({
+        ip: "203.0.113.7",
+        assurance: "STRONG",
+      });
+      expect(at([ipRanges(["10.0.0.0/8"]), token]).stoppedAt?.reason).toBe("NOT_TRUSTED");
+      expect(at([ipRanges(["192.168.0.0/16"]), token], { "x-token": "s" }).stoppedAt?.reason).toBe(
+        "NOT_TRUSTED",
+      );
+    });
+
+    it("a string list: ranges, shared", () => {
+      expect(at(["10.0.0.0/8"]).client?.assurance).toBe("WEAK");
+    });
+
+    it("refuses an exclusive connection in a list, two IpRanges, null and a list with no credential", () => {
+      const socket = exclusiveConnection("only nginx has access to the socket");
+      expect(() => at([socket])).toThrow(configError(ConfigErrorCode.CONNECTION_WITH_OTHERS));
+      expect(() => at([socket, token])).toThrow(
+        configError(ConfigErrorCode.CONNECTION_WITH_OTHERS),
+      );
+      expect(() => at([ipRanges(["10.0.0.0/8"]), ipRanges(["192.168.0.0/16"]), token])).toThrow(
+        configError(ConfigErrorCode.TRUST_TWO_RANGE_SETS),
+      );
+      expect(() => at(null)).toThrow(configError(ConfigErrorCode.INVALID_TRUST));
+      expect(() => at([ipRanges(["10.0.0.0/8"])])).toThrow(
+        configError(ConfigErrorCode.INVALID_TRUST),
+      );
+    });
+
+    it("cloudflare({ trust: credential(...) }): the credential alone, Cloudflare's ranges no longer checked", () => {
+      const cloudflareProxy = cloudflare({
+        trust: credential("origin-pull", (input) => input.headers.get("x-cert") === "ok"),
+      });
+      const who = new Hopwalk({ proxies: [cloudflareProxy] }).resolve({
+        connection: tcp("192.0.2.1"),
+        headers: new Headers({ "cf-connecting-ip": "203.0.113.7", "x-cert": "ok" }),
+      });
+      expect(who.client).toMatchObject({ ip: "203.0.113.7", assurance: "STRONG" });
+    });
+  });
+
+  it("a single-address header as two lines and as one line with a comma, through nodeInput and a Web Headers: the same result; an empty line: REPORT_INVALID", () => {
+    const hopwalk = new Hopwalk({
+      proxies: [awsAlb({ trust: LB }), cloudflare({ trust: cloudflareRanges })],
+    });
+    const fromNode = nodeInput({
+      socket: { remoteAddress: "10.10.3.21" },
+      rawHeaders: [
+        "X-Forwarded-For",
+        "203.0.113.7, 172.68.4.9",
+        "CF-Connecting-IP",
+        "203.0.113.7",
+        "cf-connecting-ip",
+        "198.51.100.9",
+      ],
+    });
+    const web = new Headers();
+    web.append("x-forwarded-for", "203.0.113.7, 172.68.4.9");
+    web.append("cf-connecting-ip", "203.0.113.7");
+    web.append("cf-connecting-ip", "198.51.100.9");
+    const comma = new Headers({
+      "x-forwarded-for": "203.0.113.7, 172.68.4.9",
+      "cf-connecting-ip": "203.0.113.7, 198.51.100.9",
+    });
+    for (const input of [
+      fromNode,
+      { connection: tcp("10.10.3.21"), headers: web },
+      { connection: tcp("10.10.3.21"), headers: comma },
+    ]) {
+      const who = hopwalk.resolve(input);
+      expect(codes(who)).toEqual(["DUPLICATE_HEADER", "REPORT_INVALID"]);
+      expect(who.stoppedAt).toEqual({ proxy: "cloudflare", reason: "REPORT_INVALID" });
+    }
+    const empty = hopwalk.resolve({
+      connection: tcp("10.10.3.21"),
+      headers: new Headers({
+        "x-forwarded-for": "203.0.113.7, 172.68.4.9",
+        "cf-connecting-ip": "",
+      }),
+    });
+    expect(empty.stoppedAt).toEqual({ proxy: "cloudflare", reason: "REPORT_INVALID" });
+  });
+
+  it("resolve taken off a constructed instance works", () => {
+    const { resolve } = new Hopwalk();
+    expect(resolve({ connection: tcp("203.0.113.7"), headers: new Headers() }).client?.ip).toBe(
+      "203.0.113.7",
+    );
+  });
+
+  it("a connection given as a bare string: INTERNAL_ERROR at run time", () => {
+    const who = new Hopwalk().resolve({
+      connection: "203.0.113.7",
+      headers: new Headers(),
+    } as unknown as HopwalkInput);
+    expect(who.client).toBeUndefined();
+    expect(codes(who)).toEqual(["INTERNAL_ERROR"]);
+  });
+
+  it("nodeInput on a TCP request whose peer left: NO_CONNECTION, the request not failed", () => {
+    const who = new Hopwalk({ proxies: [awsAlb({ trust: LB })] }).resolve(
+      nodeInput({ socket: { remoteAddress: undefined }, rawHeaders: [] }),
+    );
+    expect(who.stoppedAt).toEqual({ proxy: "connection", reason: "NO_CONNECTION" });
+  });
+
+  it("the unreadable input with a first proxy on an exclusive connection: no client, INTERNAL_ERROR, never strong", () => {
+    const nginx = new Hopwalk({
+      proxies: [
+        proxy({
+          name: "nginx",
+          trust: exclusiveConnection("only nginx has access to the socket"),
+          reads: { forwardedFor: 1 },
+        }),
+      ],
+    });
+    const who = nginx.resolve(unreadableInput());
+    expect(who.client).toBeUndefined();
+    expect(codes(who)).toEqual(["INTERNAL_ERROR"]);
+  });
+
+  it("an edge proxy with allowPrivate reporting a private address; a positional proxy beyond it refused at start", () => {
+    const office = proxy({
+      name: "office",
+      trust: ipRanges(["10.8.0.0/16"]),
+      reads: { header: "x-office-client", appendsForwardedFor: false },
+      edge: { allowPrivate: true },
+    });
+    const who = new Hopwalk({ proxies: [office] }).resolve({
+      connection: tcp("10.8.0.1"),
+      headers: new Headers({ "x-office-client": "192.168.4.4" }),
+    });
+    expect(who.client?.ip).toBe("192.168.4.4");
+    expect(() => new Hopwalk({ proxies: [office, awsAlb({ trust: LB })] })).toThrow(
+      configError(ConfigErrorCode.POSITIONAL_READ_BEYOND),
+    );
+  });
+
+  it("nginx read through X-Real-IP with a load balancer further out: refused, then starts with appendsForwardedFor: false", () => {
+    const nginx = (appendsForwardedFor?: false) =>
+      proxy({
+        name: "nginx",
+        trust: ipRanges(specialRanges.loopback),
+        reads: { header: "x-real-ip", appendsForwardedFor },
+      });
+    expect(() => new Hopwalk({ proxies: [nginx(), awsAlb({ trust: LB })] })).toThrow(
+      configError(ConfigErrorCode.HEADER_READ_BEFORE_POSITIONAL),
+    );
+    expect(() => new Hopwalk({ proxies: [nginx(false), awsAlb({ trust: LB })] })).not.toThrow();
+  });
+
+  it("behind the default Cloudflare proxy, at least WEAK gives the visitor; at least STRONG gives nothing and warns once", () => {
+    const onWarning = vi.fn();
+    const hopwalk = new Hopwalk({
+      proxies: [awsAlb({ trust: LB }), cloudflare({ trust: cloudflareRanges })],
+      onWarning,
+    });
+    const who = hopwalk.resolve({
+      connection: tcp("10.10.3.21"),
+      headers: new Headers({
+        "x-forwarded-for": "203.0.113.7, 172.68.4.9",
+        "cf-connecting-ip": "203.0.113.7",
+      }),
+    });
+    expect(who.clientWith({ minimumAssurance: Assurance.WEAK })?.ip).toBe("203.0.113.7");
+    expect(onWarning).not.toHaveBeenCalled();
+    expect(who.clientWith({ minimumAssurance: Assurance.STRONG })).toBeUndefined();
+    who.clientWith({ minimumAssurance: Assurance.STRONG });
+    expect(onWarning.mock.calls.map(([warning]) => warning.code)).toEqual([
+      "ASSURANCE_UNREACHABLE",
+    ]);
+  });
+
+  it("a test with the load balancer's address given through the input runs the real checks: the test token is believed", () => {
+    const hopwalk = new Hopwalk({
+      proxies: [awsAlb({ trust: LB }), cloudflare({ trust: cloudflareRanges }), web],
+    });
+    const who = hopwalk.resolve({
+      connection: { kind: ConnectionKind.TCP, address: "10.10.3.21" },
+      headers: new Headers({
+        "x-forwarded-for": "203.0.113.7, 172.68.4.9",
+        "cf-connecting-ip": "203.0.113.7",
+        authorization: "Bearer web",
+        "x-web-visitor-ip": "198.51.100.4",
+      }),
+    });
+    expect(who.client).toMatchObject({ ip: "198.51.100.4", via: "web" });
+    expect(who.fullyTrusted).toBe(true);
+    expect(codes(who)).toEqual([]);
+  });
+
+  it("a connection outside the forms is unreadable, INTERNAL_ERROR", () => {
+    const who = new Hopwalk().resolve({
+      connection: { kind: "quic", address: "203.0.113.7" },
+      headers: new Headers(),
+    } as unknown as HopwalkInput);
+    expect(who.connection.kind).toBe("UNREADABLE");
+    expect(codes(who)).toEqual(["INTERNAL_ERROR"]);
+  });
+});
