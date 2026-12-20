@@ -16,4 +16,4 @@ export type Assurance = (typeof Assurance)[keyof typeof Assurance];
 export const isAtLeast = (assurance: Assurance, minimum: Assurance): boolean =>
   minimum === Assurance.WEAK || assurance === Assurance.STRONG;
 export const weakest = (a: Assurance, b: Assurance): Assurance =>
-  a === Assurance.WEAK || b === Assurance.WEAK ? Assurance.WEAK : Assurance.STRONG;
+  a === Assurance.STRONG && b === Assurance.STRONG ? Assurance.STRONG : Assurance.WEAK;
