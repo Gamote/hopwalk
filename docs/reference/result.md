@@ -1,0 +1,149 @@
+# Result
+
+`resolve` returns a result for each request. Here is one for a visitor who comes through a load balancer and sends a made-up address along:
+
+```ts
+import { Assurance, Hopwalk, proxy } from "hopwalk";
+
+const hopwalk = new Hopwalk({
+  proxies: [proxy({ name: "load-balancer", trust: ["10.10.0.0/16"], reads: { forwardedFor: 1 } })],
+});
+
+const result = hopwalk.resolve({
+  connection: { kind: "TCP", address: "10.10.3.21" },
+  headers: new Headers({ "x-forwarded-for": "192.0.2.1, 203.0.113.7" }),
+});
+
+const visitor = result.clientWith({ minimumAssurance: Assurance.WEAK });
+console.log(visitor?.ip); // 203.0.113.7
+```
+
+Most apps need only `clientWith`. The rest helps you to log a request, or to find out what went wrong with it:
+
+| Part                                 | What it gives you                                           |
+| ------------------------------------ | ----------------------------------------------------------- |
+| [`clientWith(options)`](#clientwith) | The visitor, if every check passed                          |
+| [`client`](#client)                  | The last address hopwalk reached, even after a failed check |
+| [`fullyTrusted`](#fullytrusted)      | Whether every check passed                                  |
+| [`stoppedAt`](#stoppedat)            | Where and why hopwalk stopped early                         |
+| [`anomalies`](#anomalies)            | What was wrong or unusual about the request                 |
+| [`proxies`](#proxies)                | What happened at each proxy                                 |
+| [`at(name)`](#atname)                | What happened at one proxy, with its extra data             |
+| [`connection`](#connection)          | How the request reached your app                            |
+| [`logFields()`](#logfields)          | The result as plain values for a logger                     |
+| [`explain()`](#explain)              | The result as text for people                               |
+
+The client is the visitor: whoever made the request. To write down the type of a result, see [The type of a result](#the-type-of-a-result).
+
+## `clientWith`
+
+Returns the visitor, or `undefined` when a check failed or the address isn't strong enough. Use it for every decision, such as a rate limit or an allow-list.
+
+| Option                | Type        | Default         | What it does                            |
+| --------------------- | ----------- | --------------- | --------------------------------------- |
+| `minimumAssurance`    | `Assurance` | you must set it | Says how strong the address must be     |
+| `requireFullyTrusted` | boolean     | `true`          | With `false`, accepts failed checks too |
+
+`Assurance.WEAK` accepts both strengths, and `Assurance.STRONG` only an address that nobody can have made up. [How it works](../how-it-works.md#weak-and-strong) explains the difference.
+
+Leave `requireFullyTrusted` alone if you can, because after a failed check the address may be a proxy's own.
+
+The visitor has the same fields as [`client`](#client). It is never a health check.
+
+## `client`
+
+Holds the last address that hopwalk reached, or `undefined` if there is none. It is meant for logs: after a failed check it is whoever connected, even when its `assurance` is `STRONG`, and that isn't always the visitor.
+
+| Field            | Type                   | What it holds                                           |
+| ---------------- | ---------------------- | ------------------------------------------------------- |
+| `ip`             | text                   | The address                                             |
+| `version`        | `4` or `6`             | Whether it is IPv4 or IPv6                              |
+| `via`            | text                   | The proxy that reported it, or `"connection"`           |
+| `assurance`      | `"STRONG"` or `"WEAK"` | How strong the address is                               |
+| `infrastructure` | boolean                | `true` if it belongs to a machine, as in a health check |
+
+## `fullyTrusted`
+
+Is `true` when the request came the way your settings describe: through every required proxy, each of which reported an address. It is `false` as soon as a check failed, and for a health check.
+
+## `stoppedAt`
+
+Is `undefined` when hopwalk got to the end. Otherwise it is `{ proxy, reason }`, such as `{ proxy: "load-balancer", reason: "NOT_TRUSTED" }`. When the connection itself was the problem, `proxy` is `"connection"`. [Codes](codes.md#stop-reasons) lists the reasons.
+
+A visitor who goes around a proxy with `required: false` is fine, but hopwalk still says here that it stopped at that proxy. To find requests that went wrong, look at `fullyTrusted` instead.
+
+## `anomalies`
+
+A list of what was wrong or unusual, each with three fields:
+
+| Field     | What it holds                                                          |
+| --------- | ---------------------------------------------------------------------- |
+| `code`    | What happened, such as `"REPORT_MISSING"`                              |
+| `class`   | How serious it is: `"INTEGRITY"`, `"SUSPICIOUS"` or `"INFO"`           |
+| `concern` | What it is about, as `{ proxy: "nginx" }` or `{ header: "x-real-ip" }` |
+
+[Codes](codes.md#anomalies) explains all of them. In your own code, compare with `AnomalyClass.INTEGRITY` and `AnomalyCode.REPORT_MISSING` instead of the text.
+
+Visitors can cause some anomalies on purpose, so a result keeps at most 16 of the less serious ones. `anomaliesDropped` counts the rest.
+
+## `proxies`
+
+A list with one entry for each proxy that hopwalk reached, the nearest first:
+
+| Field       | What it holds                                              |
+| ----------- | ---------------------------------------------------------- |
+| `name`      | The proxy's name                                           |
+| `status`    | How it went, as described below                            |
+| `assurance` | How strongly the proxy was trusted, `"STRONG"` or `"WEAK"` |
+| `reported`  | The address that the proxy reported, if it did             |
+| `reason`    | Why hopwalk stopped here, if it did                        |
+
+The `status` is one of these, which `ProxyStatus` has as constants:
+
+- `"TRUSTED"`: hopwalk recognized the proxy and read the address
+- `"NOT_TRUSTED"`: the request didn't come from this proxy
+- `"REPORT_FAILED"`: hopwalk recognized the proxy, but it sent no valid address
+- `"STARTED_AT_PROXY"`: the request is the proxy's own health check
+
+## `at(name)`
+
+Returns the entry of one proxy, as in `result.at("load-balancer")`. A misspelt name doesn't compile. If hopwalk stopped before it got there, the `status` is `"NOT_REACHED"`.
+
+It has one more field, `view`, with extra data that some proxies offer. For Cloudflare, that is [what its other headers held](settings.md#what-you-find-in-view). `view` is `undefined` unless the `status` is `"TRUSTED"`, so write `result.at("cloudflare").view?.worker`.
+
+## `connection`
+
+Says how the request reached your app. Its `kind` is one of these, which `ConnectionKind` has as constants:
+
+- `"TCP"` is a normal network connection, and `ip` is the address at the other end
+- `"UNIX_SOCKET"` has no address
+- `"PROXY_PROTOCOL"` is a network connection on which your server read a PROXY protocol header
+- `"PLATFORM"` means that a platform such as AWS Lambda called your code (it also has the platform's `name`)
+- `"UNREADABLE"` means that hopwalk couldn't read the request
+
+## `logFields()`
+
+Returns the result as plain values, ready for a logger. `JSON.stringify(result)` writes the same. [Use the address](../guides/use-the-address.md#log) shows the output.
+
+## `explain()`
+
+Returns text that follows the request from proxy to proxy. [Troubleshooting](../guides/troubleshooting.md) shows how to read it. It contains addresses, but never the text of a header.
+
+## The type of a result
+
+When you pass a result to your own function, use one of two types. `ClientAddress` fits the result of any settings. `ResultOf<typeof hopwalk>` is the result of one `hopwalk` in particular, so `at` knows the names of its proxies.
+
+```ts
+import { Assurance, type ClientAddress, Hopwalk, type ResultOf } from "hopwalk";
+
+const hopwalk = new Hopwalk();
+
+export type MyResult = ResultOf<typeof hopwalk>;
+
+export function country(result: ClientAddress, lookUp: (ip: string) => string) {
+  const visitor = result.clientWith({ minimumAssurance: Assurance.WEAK });
+  return visitor === undefined ? undefined : lookUp(visitor.ip);
+}
+```
+
+To pass `hopwalk` itself to a function, see [Frameworks](../guides/frameworks.md#pass-hopwalk-to-a-function).

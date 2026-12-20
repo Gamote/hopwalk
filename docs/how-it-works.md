@@ -1,0 +1,52 @@
+# How it works
+
+Each proxy notes who connected to it, usually at the end of the `X-Forwarded-For` header. Visitors can send the same header, so the beginning of it proves nothing:
+
+```text
+X-Forwarded-For: 192.0.2.1,   203.0.113.7,   172.68.4.9
+                 made up      Cloudflare     your load balancer
+                 by the       added this     added this
+                 visitor
+```
+
+hopwalk doesn't guess which of these addresses is the right one. It starts from the only address that a visitor can't make up, the one of the network connection, and works its way back one proxy at a time.
+
+## From proxy to proxy
+
+At each proxy in your settings, hopwalk first checks that the address it has reached so far belongs to that proxy, by comparing it with `trust`. Only then does it read who connected to the proxy, from the place that `reads` names. With the address it finds there, it goes on to the next proxy.
+
+For a visitor at `203.0.113.7` who comes through Cloudflare and your load balancer, that looks like this:
+
+1. The connection comes from `10.10.3.21`. This is your load balancer, so hopwalk reads the address it added, `172.68.4.9`.
+2. `172.68.4.9` belongs to Cloudflare, so hopwalk reads the address in Cloudflare's `CF-Connecting-IP` header, `203.0.113.7`.
+3. There is no other proxy in the settings, so `203.0.113.7` is the visitor.
+
+hopwalk never read the made-up `192.0.2.1`.
+
+hopwalk stops early when the address it has reached doesn't belong to the proxy, because the request went around it or the settings are wrong. It also stops when the proxy sent no address, or something that isn't one. Either way `clientWith` returns nothing, and [Troubleshooting](guides/troubleshooting.md) shows how to find out where it stopped. The exception is a proxy that you marked as `required: false`. Visitors may go around that one, so the address at that point is taken as the visitor's.
+
+## Weak and strong
+
+An address is `STRONG` when nobody outside your own setup can have made it up. It is `WEAK` when hopwalk knows a proxy only by addresses that others can use too, since one of them may be able to fake it.
+
+Cloudflare is a good example. All its customers reach your app from the same addresses, so an address that comes through Cloudflare is `WEAK` until you add proof that it was your own Cloudflare account. The same goes for your own load balancer, as long as other machines in its network can connect to your app as well.
+
+In the code this strength is called assurance. `clientWith({ minimumAssurance: Assurance.STRONG })` accepts only a `STRONG` address, while `Assurance.WEAK` accepts either. `WEAK` is enough for logs and statistics, and for limits that someone determined may get around. Ask for `STRONG` whenever the address lets someone in, as with an allow-list.
+
+Which one you get depends on how hopwalk recognizes your proxies. Address ranges alone give you `WEAK`. A secret that only the proxy knows gives you `STRONG`, and so does your own promise that nobody else can connect from those addresses. hopwalk can't check a promise, so it asks you to write down why it holds. [What `trust` takes](reference/settings.md#what-trust-takes) lists every way. Without any proxies, the address of the connection is `STRONG`.
+
+With several proxies, the weakest one decides. A platform that calls your code, such as AWS Lambda, counts as `WEAK` as well, because hopwalk can't see who else may call it.
+
+## Fully trusted
+
+A result holds the address in two places. `clientWith` returns the visitor only if every check passed, so use it for decisions.
+
+`result.client` is the last address that hopwalk reached, even after a failed check. That is useful in a log, but not safe for a decision, because it can be the address of a proxy. `result.fullyTrusted` says whether every check passed.
+
+## What hopwalk can't see
+
+hopwalk works with your settings and the request, and nothing else. It makes no network calls and reads no environment variables, so for some things it has to take your word.
+
+One is your network. When you write `exclusive: "the security group lets only the load balancer in"`, hopwalk believes you. Another is how your proxy is set up. If it passes on what the visitor wrote, instead of adding the address itself, hopwalk can't tell.
+
+Don't use an address as a login either: many people can share one, and anyone can use a VPN.

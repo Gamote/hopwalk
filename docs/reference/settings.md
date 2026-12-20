@@ -1,0 +1,295 @@
+# Settings
+
+The settings tell hopwalk which proxies stand in front of your app, how to recognize each one, and where each one writes the visitor's address. This app runs behind an nginx, and Cloudflare is in front of that:
+
+```ts
+import { Hopwalk, proxy } from "hopwalk";
+import { cloudflare } from "@hopwalk/proxy-cloudflare";
+import { cloudflareRanges } from "@hopwalk/ranges-cloudflare";
+
+export const hopwalk = new Hopwalk({
+  proxies: [
+    proxy({
+      name: "nginx",
+      trust: ["10.10.0.0/16"], // how to recognize it
+      reads: { forwardedFor: 1 }, // where it writes the address
+    }),
+    cloudflare({ trust: cloudflareRanges }),
+  ],
+});
+```
+
+You probably don't have to write yours from scratch, because [Choose your setup](../guides/choose-your-setup.md) has settings to copy. This page explains every option:
+
+- [`new Hopwalk(settings)`](#new-hopwalksettings)
+- Describe a proxy
+  - [Options of every proxy](#options-of-every-proxy)
+  - [`proxy`](#proxy)
+  - [`awsAlb`](#awsalb)
+  - [`cloudflare`](#cloudflare)
+  - [`oneOf`](#oneof)
+- Recognize a proxy
+  - [What `trust` takes](#what-trust-takes)
+  - [`ipRanges`](#ipranges)
+  - [`specialRanges`](#specialranges)
+  - [`credential`](#credential)
+  - [`exclusiveConnection`](#exclusiveconnection)
+- [What counts as an address](#what-counts-as-an-address)
+
+## `new Hopwalk(settings)`
+
+Create one when your app starts, and use it for every request.
+
+| Option        | Type               | Default        | What it does                               |
+| ------------- | ------------------ | -------------- | ------------------------------------------ |
+| `proxies`     | list of proxies    | none           | Names the proxies in front of your app     |
+| `onWarning`   | function           | `console.warn` | Receives hopwalk's warnings                |
+| `requestType` | `requestType<T>()` | none           | Names the type of your framework's request |
+
+In `proxies`, the proxy nearest to your app comes first. Every request must come through all of them, unless you mark one as `required: false`.
+
+`onWarning` gets each [warning](codes.md#warnings) once, as `{ code, message }`.
+
+You need `requestType` only for a [`credential`](#credential) that looks at your framework's request.
+
+If the settings contradict themselves, you get a [`HopwalkConfigError`](codes.md#configuration-errors) from `new Hopwalk`, or already from a function such as `proxy` or `ipRanges`. So you notice when your app starts and not with the first visitor.
+
+### `resolve(input)`
+
+Returns the [result](result.md) for one request, and never throws. With an adapter you don't call it yourself: you call the adapter's own `resolve(request)`, as [Frameworks](../guides/frameworks.md) shows. Without one, that page shows how to make the input.
+
+### `describeSettings()`
+
+Returns your settings in words: how hopwalk recognizes each proxy, what it reads, and how strong an address can get. Print it when you aren't sure what your settings mean.
+
+## Options of every proxy
+
+`proxy`, `awsAlb` and `cloudflare` all take these:
+
+| Option          | Type                           | Default                                  | What it does                                 |
+| --------------- | ------------------------------ | ---------------------------------------- | -------------------------------------------- |
+| `trust`         | [see below](#what-trust-takes) | you must set it                          | Says how to recognize the proxy              |
+| `name`          | text                           | `"proxy"`, `"aws-alb"` or `"cloudflare"` | Names the proxy in the result                |
+| `required`      | boolean or function            | `true`                                   | Says whether every request comes through it  |
+| `treatAsStrong` | text                           | none                                     | Makes the address `STRONG`, with your reason |
+
+Without `trust`, your app doesn't start. Two proxies can't have the same `name`.
+
+Set `required: false` for a proxy that only some visitors come through. Be careful with `trust` then. If a range of the proxy is missing there, hopwalk takes the proxy for a visitor and gives you the proxy's own address. With a function you decide for each request: it gets the request's `headers` and `connection`, as in `(input) => input.headers.get("host") !== "direct.example.com"`, and only `false` lets a request skip the proxy.
+
+Use `treatAsStrong` when you have proof that hopwalk can't see, such as a client certificate that was checked before the request reached your app. The text is your reason, which `describeSettings()` prints so that a colleague can check whether it still holds. On a platform such as AWS Lambda it has no effect here, because hopwalk can't see who calls your code. There, give it to the connection, as in [`awsLambdaInput(event, { treatAsStrong })`](../guides/choose-your-setup.md#aws-lambda).
+
+## `proxy`
+
+Describes any proxy that has no function of its own here, such as nginx, Traefik or a Kubernetes ingress.
+
+```ts
+import { proxy } from "hopwalk";
+
+export const nginx = proxy({
+  name: "nginx",
+  trust: ["10.10.0.0/16"],
+  reads: { header: "x-real-ip" },
+});
+```
+
+Besides the [options of every proxy](#options-of-every-proxy), it takes these:
+
+| Option        | Type                               | Default         | What it does                             |
+| ------------- | ---------------------------------- | --------------- | ---------------------------------------- |
+| `reads`       | [an object](#reads)                | you must set it | Says where the proxy writes the address  |
+| `allowPort`   | boolean                            | `false`         | Accepts a port after the address         |
+| `healthCheck` | `{ userAgent }`                    | none            | Recognizes the proxy's own health checks |
+| `edge`        | `true` or `{ allowPrivate: true }` | none            | Marks the outermost proxy                |
+
+### `reads`
+
+Which one you need depends on what your proxy does:
+
+- `{ forwardedFor: 1 }` is for a proxy that adds one address to the end of `X-Forwarded-For`. If yours adds two, write `2`, and hopwalk reads the first of them.
+- `{ header: "x-real-ip" }` is for a proxy that writes the address to a separate header. It must overwrite what the visitor sent in that header.
+- `{ proxyProtocol: true }` is for a proxy that sends the [PROXY protocol](../guides/choose-your-setup.md#proxy-protocol). It works only for the first proxy.
+
+When you use `header` and a proxy further out uses `forwardedFor`, or is `cloudflare`, hopwalk has to know whether the proxy in between also adds to `X-Forwarded-For`. If it doesn't, write `{ header: "x-real-ip", appendsForwardedFor: false }`. If it does, use `forwardedFor` for it.
+
+### `allowPort`
+
+Some proxies write the visitor's port as well, as in `203.0.113.7:443` or `[2001:db8::1]:443`. With `allowPort: true`, hopwalk accepts that and drops the port.
+
+### `healthCheck`
+
+Give it the exact `User-Agent` that your proxy's health checks send, as in `{ userAgent: "my-proxy-health" }`. `clientWith` returns nothing for such a request, and instead of a missing address hopwalk reports the harmless [`STARTED_AT_PROXY`](codes.md#info). It works only for the first proxy.
+
+### `edge`
+
+Set `edge: true` on the outermost proxy, the last one in your list, which visitors connect to from the internet. Visitors from the internet never have a private address, so hopwalk then refuses one from this proxy. If your visitors can have one, as in a company network, write `edge: { allowPrivate: true }`. `cloudflare` always counts as the edge.
+
+## `awsAlb`
+
+Describes an AWS Application Load Balancer. It comes from `@hopwalk/proxy-aws-alb`.
+
+```ts
+import { ipRanges } from "hopwalk";
+import { awsAlb } from "@hopwalk/proxy-aws-alb";
+
+export const loadBalancer = awsAlb({
+  trust: ipRanges(["10.10.0.0/16"], { exclusive: "only the load balancer may connect" }),
+  edge: true,
+});
+```
+
+It reads the last address of `X-Forwarded-For` and recognizes the load balancer's health checks. Besides the [options of every proxy](#options-of-every-proxy), it takes [`allowPort`](#allowport) and [`edge`](#edge).
+
+## `cloudflare`
+
+Describes Cloudflare. It comes from `@hopwalk/proxy-cloudflare`, and the list of Cloudflare's addresses from `@hopwalk/ranges-cloudflare`.
+
+```ts
+import { cloudflare, PseudoIpv4 } from "@hopwalk/proxy-cloudflare";
+import { cloudflareRanges } from "@hopwalk/ranges-cloudflare";
+
+export const cdn = cloudflare({
+  trust: cloudflareRanges,
+  zone: { pseudoIpv4: PseudoIpv4.ADD_HEADER },
+  workerZones: ["example.com"],
+});
+```
+
+Besides the [options of every proxy](#options-of-every-proxy), it takes these:
+
+| Option        | Type               | Default               | What it does                                    |
+| ------------- | ------------------ | --------------------- | ----------------------------------------------- |
+| `zone`        | [an object](#zone) | Cloudflare's defaults | Names the settings you changed in your zone     |
+| `workerZones` | list of host names | none                  | Names the zones whose Workers may call your app |
+
+A zone is a domain in Cloudflare. Include your own in `workerZones` if one of your own Workers calls the app.
+
+`cloudflareRangesAsOf` is the day on which the list of addresses was taken.
+
+### `zone`
+
+Some of Cloudflare's settings change which headers your app gets. Leave `zone` out if you never touched them:
+
+- `pseudoIpv4: PseudoIpv4.ADD_HEADER` when Pseudo IPv4 is set to "Add Header"
+- `pseudoIpv4: PseudoIpv4.OVERWRITE_HEADERS` when Pseudo IPv4 is set to "Overwrite Headers" (hopwalk then reads an IPv6 visitor from `CF-Connecting-IPv6`)
+- `trueClientIp: true` when Cloudflare adds the `True-Client-IP` header
+- `removeVisitorIpHeaders: true` when "Remove visitor IP headers" is on (hopwalk then reads `X-Forwarded-For`)
+
+### What you find in `view`
+
+hopwalk compares the address headers that Cloudflare sends, and reports an [anomaly](codes.md#anomalies) when they disagree. You find what they held in `result.at("cloudflare").view`. It is `undefined` when the request didn't come through Cloudflare, so write `view?.worker` and not `view.worker`. These are its fields:
+
+| Field                  | What it holds                                                |
+| ---------------------- | ------------------------------------------------------------ |
+| `reported`             | The address that hopwalk took                                |
+| `connectingIp`         | `CF-Connecting-IP`                                           |
+| `connectingIpv6`       | `CF-Connecting-IPv6`                                         |
+| `pseudoIpv4`           | The IPv4 address that Cloudflare made up for an IPv6 visitor |
+| `trueClientIp`         | `True-Client-IP`                                             |
+| `appendedForwardedFor` | The address that Cloudflare added to `X-Forwarded-For`       |
+| `worker`               | The zone of the Worker that sent the request                 |
+
+For any other header, such as `CF-IPCountry`, read the request yourself once `clientWith` has given you an address.
+
+## `oneOf`
+
+Groups alternatives, such as two CDNs, when each request comes through one of them. [Cloudflare or Fastly](../guides/choose-your-setup.md#cloudflare-or-fastly) has an example.
+
+| Option     | Type                | Default         | What it does                             |
+| ---------- | ------------------- | --------------- | ---------------------------------------- |
+| `name`     | text                | you must set it | Names the group in the result            |
+| `members`  | list of proxies     | you must set it | Names the proxies                        |
+| `required` | boolean or function | `true`          | Works as on a proxy, for the whole group |
+
+The members can't have a `required` of their own. In the result, `result.at(name).view?.chosen` is the name of the proxy that the request came through, or `undefined` if it came through none.
+
+## What `trust` takes
+
+| You recognize the proxy by        | Write                                                     | The address is |
+| --------------------------------- | --------------------------------------------------------- | -------------- |
+| its addresses                     | `["10.10.0.0/16"]`                                        | `WEAK`         |
+| addresses that only it can use    | `ipRanges(["10.10.0.0/16"], { exclusive: "why" })`        | `STRONG`       |
+| a secret or a certificate         | `credential("name", check)`                               | `STRONG`       |
+| its addresses and a secret        | `[ipRanges(["10.10.0.0/16"]), credential("name", check)]` | `STRONG`       |
+| being alone on a Unix socket      | `exclusiveConnection("why")`                              | `STRONG`       |
+| being the platform that calls you | `exclusiveConnection("why")`                              | `WEAK`         |
+
+`10.10.0.0/16` is an example and means every address that starts with `10.10.`. [Find the addresses of your proxy](../guides/choose-your-setup.md#find-the-addresses-of-your-proxy) shows what to write instead.
+
+The word `"why"` stands for your own reason. In these places you promise something that hopwalk can't check, so write down why it holds. [How it works](../how-it-works.md#weak-and-strong) explains `WEAK` and `STRONG`.
+
+`cloudflareRanges`, `awsCloudfrontRanges` and `fastlyRanges` are plain lists. To combine one with a secret, make it a set first: `[ipRanges(cloudflareRanges), credential("name", check)]`.
+
+### `ipRanges`
+
+Makes a set of addresses from a list of ranges, single addresses and other sets.
+
+```ts
+import { ipRanges } from "hopwalk";
+
+const office = ipRanges(["198.51.100.0/24", "2001:db8:1::/48"]);
+
+console.log(office.has("198.51.100.7")); // true
+```
+
+With `.has(ip)` you can use a set for your own allow-lists too.
+
+As a second argument it takes `{ exclusive: "why" }`, your promise that only the proxy can reach your app from these addresses. That is possible only for private ranges, because anyone might get a public address.
+
+hopwalk refuses a set with more public addresses than an IPv4 `/8` or an IPv6 `/16`, since that is nearly always a mistake.
+
+### `specialRanges`
+
+Has ready-made sets for addresses with a special meaning. These are the ones you may need:
+
+| Set                                | Which addresses                              |
+| ---------------------------------- | -------------------------------------------- |
+| `specialRanges.loopback`           | The machine itself: `127.0.0.0/8` and `::1`  |
+| `specialRanges.privateIpv4`        | Private networks, such as `10.0.0.0/8`       |
+| `specialRanges.uniqueLocal`        | Private networks with IPv6                   |
+| `specialRanges.sharedAddressSpace` | `100.64.0.0/10`, which some hosts use inside |
+
+The others, such as `multicast` and `documentation`, are there for your own code, for example to recognize an address with `specialRanges.documentation.has(ip)`.
+
+### `credential`
+
+Recognizes a proxy by something that only it can send, such as a shared secret or a client certificate. The first argument is a name for `describeSettings()`, and the second is your check, which must return exactly `true`.
+
+[Write a proxy](../guides/write-a-proxy.md#check-a-secret) shows a check for a secret in a header. A check can also look at your framework's request, if you name its type in `requestType`:
+
+```ts
+import type { TLSSocket } from "node:tls";
+import type { FastifyRequest } from "fastify";
+import { credential, Hopwalk, type HopwalkInput, proxy, requestType } from "hopwalk";
+
+const clientCertificate = credential(
+  "client-certificate",
+  (input: HopwalkInput<FastifyRequest>) => (input.request.raw.socket as TLSSocket).authorized,
+);
+
+const hopwalk = new Hopwalk({
+  requestType: requestType<FastifyRequest>(),
+  proxies: [
+    proxy({ name: "gateway", trust: clientCertificate, reads: { header: "x-gateway-client" } }),
+  ],
+});
+```
+
+### `exclusiveConnection`
+
+Says that nothing but the proxy can connect to your app, and takes your reason as text. Use it for a Unix socket, or on a platform that calls your code, such as [AWS Lambda](../guides/choose-your-setup.md#a-load-balancer-that-calls-your-function) or [Vercel](../guides/choose-your-setup.md#vercel).
+
+It works only for the first proxy, and never on a normal network connection, where anyone may connect. On a Unix socket the address is `STRONG`. On a platform it is `WEAK`, until the connection says [`treatAsStrong`](#options-of-every-proxy).
+
+## What counts as an address
+
+| Text                                            | How hopwalk reads it             |
+| ----------------------------------------------- | -------------------------------- |
+| `203.0.113.7`, `2001:db8::1`                    | An address                       |
+| `::ffff:203.0.113.7`                            | The IPv4 address `203.0.113.7`   |
+| `203.0.113.7:443`, `[2001:db8::1]:443`          | An address only with `allowPort` |
+| `010.0.0.1`, `127.1`, `fe80::1%eth0`, `unknown` | Not an address                   |
+
+IPv6 addresses come back in their short form, so two equal addresses are also equal as text. `parseIp(text)` applies the same rules in your own code, and returns the address or `undefined`.
+
+A proxy can't report an address that no visitor can have, such as `0.0.0.0` or a multicast address. A private one is refused from `cloudflare`, and from a proxy with `edge: true`.
