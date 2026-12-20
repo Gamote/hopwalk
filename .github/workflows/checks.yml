@@ -1,8 +1,11 @@
-# `pnpm check` on every Node version that hopwalk supports. It runs only when started by hand.
+# `pnpm check` on every Node version that hopwalk supports.
 # `checks-passed` is the one name for a branch rule to require, whatever the jobs are called.
 name: Checks
 on:
   workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
 concurrency:
   group: checks-${{ github.ref }}
   cancel-in-progress: true
@@ -27,7 +30,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
   checks-passed:
+    # Without `always()` a failed check skips this job, and a skipped job doesn't block a merge.
+    if: always()
     needs: [check]
     runs-on: ubuntu-latest
     steps:
-      - run: echo "every check is green"
+      - run: test "${{ needs.check.result }}" = success
