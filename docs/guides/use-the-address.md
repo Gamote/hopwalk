@@ -1,0 +1,132 @@
+# Use the address
+
+This page shows how to limit, let in, block and log visitors by their address. Whenever your app decides something by the address, take it from `clientWith`, and choose what happens when there is none:
+
+| For           | Ask for  | When there is no address          |
+| ------------- | -------- | --------------------------------- |
+| a rate limit  | `WEAK`   | count all those requests together |
+| an allow-list | `STRONG` | refuse                            |
+| a block list  | `WEAK`   | refuse                            |
+
+Falling back to `request.ip` would skip every check that hopwalk made, so don't do that.
+
+## Limit requests
+
+```sh
+pnpm add @fastify/rate-limit
+```
+
+[`@fastify/rate-limit`](https://github.com/fastify/fastify-rate-limit) counts requests by a key, and here hopwalk chooses it:
+
+```ts
+import rateLimit, { normalizeIP } from "@fastify/rate-limit";
+import Fastify from "fastify";
+import { Assurance, Hopwalk, proxy } from "hopwalk";
+import { fastifyAdapter } from "@hopwalk/adapter-fastify";
+
+const hopwalk = new Hopwalk({
+  proxies: [proxy({ name: "load-balancer", trust: ["10.10.0.0/16"], reads: { forwardedFor: 1 } })],
+});
+const hopwalkFastify = fastifyAdapter(hopwalk);
+
+const app = Fastify();
+await app.register(hopwalkFastify);
+await app.register(rateLimit, {
+  max: 100,
+  timeWindow: "1 minute",
+  keyGenerator: (request) => {
+    const result = hopwalkFastify.resolve(request);
+    const visitor = result.clientWith({ minimumAssurance: Assurance.WEAK });
+    return visitor === undefined ? "unknown" : normalizeIP(visitor.ip, 64);
+  },
+});
+
+app.get("/", () => "hello");
+app.get("/health", { config: { rateLimit: false } }, () => "ok");
+```
+
+A home usually gets a whole `/64` network of IPv6 addresses, so one visitor can use a new address for every request. `normalizeIP(ip, 64)` gives all of them the same key, and leaves IPv4 addresses as they are.
+
+Requests without an address share one limit. If they were let through instead, going around your proxy would be a way out of the limit. The health route has no limit at all, because [health checks](frameworks.md#health-checks) have no visitor and would use up that shared one.
+
+Behind a CDN, someone with an account there may get around a limit on a `WEAK` address. If that matters to you, [make the address `STRONG`](choose-your-setup.md#make-cloudflares-address-strong) first.
+
+## Let only some addresses in
+
+Here only the office may open `/admin`:
+
+```ts
+import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
+import { Assurance, Hopwalk, ipRanges, proxy } from "hopwalk";
+import { fastifyAdapter } from "@hopwalk/adapter-fastify";
+
+const hopwalk = new Hopwalk({
+  proxies: [
+    proxy({
+      name: "load-balancer",
+      trust: ipRanges(["10.10.0.0/16"], {
+        exclusive: "the firewall lets only the load balancer in",
+      }),
+      reads: { forwardedFor: 1 },
+    }),
+  ],
+});
+const hopwalkFastify = fastifyAdapter(hopwalk);
+const office = ipRanges(["198.51.100.0/24", "2001:db8:1::/48"]);
+
+const app = Fastify();
+await app.register(hopwalkFastify);
+
+async function officeOnly(request: FastifyRequest, reply: FastifyReply) {
+  const result = hopwalkFastify.resolve(request);
+  const visitor = result.clientWith({ minimumAssurance: Assurance.STRONG });
+  if (visitor === undefined || !office.has(visitor.ip)) {
+    return reply.code(403).send({ error: "Forbidden" });
+  }
+}
+
+app.get("/", () => "open to everyone");
+app.get("/admin", { onRequest: officeOnly }, () => "only for the office");
+```
+
+To protect the whole app instead, write `app.addHook("onRequest", officeOnly)` before your routes.
+
+Ask for `STRONG` here, so that nobody can make up an address from your office. Your settings must be able to give a `STRONG` address for this to work, and `hopwalk.describeSettings()` says whether they can. If not, nobody gets in and hopwalk logs a warning.
+
+To let in everyone except a few addresses, turn the check around. Keep refusing requests without an address, or a blocked visitor could get in by going around your proxy.
+
+## Log
+
+`logFields()` returns plain values for your logger. In a Fastify route, write `request.log.info(hopwalkFastify.resolve(request).logFields())`. This example makes up a request, to show what you get:
+
+```ts
+import { Hopwalk, proxy } from "hopwalk";
+
+const hopwalk = new Hopwalk({
+  proxies: [proxy({ name: "load-balancer", trust: ["10.10.0.0/16"], reads: { forwardedFor: 1 } })],
+});
+
+const result = hopwalk.resolve({
+  connection: { kind: "TCP", address: "10.10.3.21" },
+  headers: new Headers({ "x-forwarded-for": "203.0.113.7" }),
+});
+console.log(JSON.stringify(result.logFields()));
+```
+
+```json
+{
+  "clientIp": "203.0.113.7",
+  "clientVia": "load-balancer",
+  "clientAssurance": "WEAK",
+  "fullyTrusted": true,
+  "infrastructure": false,
+  "anomalies": [],
+  "anomaliesDropped": 0
+}
+```
+
+If you pick only some of these fields, keep `fullyTrusted`. After a failed check `clientIp` can be the address of a proxy, and this field is how you tell.
+
+The `anomalies` are worth an alert. Their [codes](../reference/codes.md#anomalies) tell you when requests go around a proxy, or when a proxy changed. Scanners always cause a few, so watch for a sudden rise rather than for single ones.
+
+Remember that an IP address can be [personal data](https://commission.europa.eu/law/law-topic/data-protection/data-protection-explained_en), and keep it only as long as you need it.

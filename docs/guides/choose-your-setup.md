@@ -1,0 +1,544 @@
+# Choose your setup
+
+Find what stands in front of your app, copy the settings, and go through the points below them. [Frameworks](frameworks.md) shows how to install hopwalk and connect the settings to your app. A setup that needs another package starts with the command that adds it.
+
+| In front of your app                          | Settings                                                                                |
+| --------------------------------------------- | --------------------------------------------------------------------------------------- |
+| nothing                                       | [No proxy](#no-proxy)                                                                   |
+| a reverse proxy you run                       | [nginx, Caddy, Traefik or HAProxy](#nginx-caddy-traefik-or-haproxy)                     |
+| an ingress or a gateway                       | [Kubernetes](#kubernetes)                                                               |
+| an AWS load balancer                          | [AWS load balancer](#aws-load-balancer)                                                 |
+| a Google Cloud load balancer                  | [Google Cloud load balancer](#google-cloud-load-balancer)                               |
+| a load balancer that sends the PROXY protocol | [PROXY protocol](#proxy-protocol)                                                       |
+| Cloudflare                                    | [Cloudflare](#cloudflare)                                                               |
+| Fastly                                        | [Fastly](#fastly)                                                                       |
+| two CDNs, where each request uses one         | [Cloudflare or Fastly](#cloudflare-or-fastly)                                           |
+| CloudFront                                    | [CloudFront](#cloudfront)                                                               |
+| a platform that runs your code                | [AWS Lambda](#aws-lambda), [Vercel](#vercel), [Cloudflare Workers](#cloudflare-workers) |
+| something else                                | [Another proxy](#another-proxy)                                                         |
+
+If requests pass several proxies, list them all, starting with the one nearest to your app. For visitors who pass Cloudflare and then your load balancer, the list is `[loadBalancer, cloudflare]`.
+
+Each section says whether the address you get is `STRONG` or `WEAK`. Others may be able to fake a `WEAK` one, and [How it works](../how-it-works.md#weak-and-strong) explains when that matters.
+
+The health checks of your platform have no visitor, so [leave them out](frameworks.md#health-checks).
+
+## Find the addresses of your proxy
+
+In `trust` you list the addresses that your proxy connects to your app from, so that hopwalk can tell its requests from everyone else's. The ones on this page that start with `10.` are examples, and yours will be different.
+
+You will mostly write a range rather than a single address, because a load balancer can change its address within its network. `10.10.0.0/16` means every address that starts with `10.10.`, and `10.10.3.0/24` every one that starts with `10.10.3.`.
+
+| Your proxy                  | Where to find its addresses                      |
+| --------------------------- | ------------------------------------------------ |
+| runs on the same machine    | `specialRanges.loopback`, which is ready-made    |
+| runs on your own server     | that server's address in your network            |
+| is a cloud load balancer    | its subnets, or the ranges its section below has |
+| is a Kubernetes ingress     | the range of the cluster's pod network           |
+| is a CDN such as Cloudflare | the list that the CDN publishes                  |
+
+If you still don't know, deploy your app, send it a request through the proxy and log `result.connection.ip`. That is the address the proxy connected from. Look up which network it belongs to, and trust that network only if strangers can't connect to your app from there.
+
+If you forget a range, hopwalk doesn't recognize the proxy, and `clientWith` returns nothing. You notice that at once. A range that is too wide is the dangerous mistake, because anyone else who can connect from it can make up an address.
+
+## No proxy
+
+```ts
+import { Hopwalk } from "hopwalk";
+
+const hopwalk = new Hopwalk();
+```
+
+The visitor is whoever connects, and no header is read. The address is `STRONG`.
+
+## nginx, Caddy, Traefik or HAProxy
+
+These settings are for a proxy on the same machine as your app:
+
+```ts
+import { Hopwalk, ipRanges, proxy, specialRanges } from "hopwalk";
+
+const hopwalk = new Hopwalk({
+  proxies: [
+    proxy({
+      name: "nginx",
+      trust: ipRanges(specialRanges.loopback, {
+        exclusive: "only nginx on this machine connects to the app",
+      }),
+      reads: { forwardedFor: 1 },
+    }),
+  ],
+});
+```
+
+With `exclusive` you promise that nothing else connects from these addresses, and that makes the address `STRONG`. If you can't promise it, write `trust: specialRanges.loopback` and the address is `WEAK`.
+
+If the proxy runs on another machine, trust the address it connects from, as in `trust: ["10.0.0.5"]`. The address is then `WEAK`, or `STRONG` with `exclusive`, just as above. For a proxy that connects through a Unix socket, write `trust: exclusiveConnection("only nginx can open the socket")`, which gives you a `STRONG` one.
+
+Make sure that nobody can go around the proxy: let the app listen on `127.0.0.1`, or block its port for everyone else.
+
+The proxy also has to add the visitor's address to `X-Forwarded-For`, because otherwise hopwalk reads what the visitor wrote:
+
+| Proxy                                                                                            | What to set                                                    |
+| ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- |
+| [nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#var_proxy_add_x_forwarded_for) | `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` |
+| [HAProxy](https://docs.haproxy.org/3.2/configuration.html#4-option%20forwardfor)                 | `option forwardfor`                                            |
+| [Caddy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#defaults)                | nothing                                                        |
+| [Traefik](https://doc.traefik.io/traefik/reference/install-configuration/entrypoints/)           | nothing                                                        |
+
+## Kubernetes
+
+The ingress or gateway connects to your app from the cluster's pod network:
+
+```ts
+import { Hopwalk, proxy } from "hopwalk";
+
+const hopwalk = new Hopwalk({
+  proxies: [
+    proxy({
+      name: "ingress",
+      trust: ["10.0.0.0/16"], // your cluster's pod network
+      reads: { forwardedFor: 1 },
+    }),
+  ],
+});
+```
+
+Any pod can connect from that network, so the address is `WEAK`.
+
+If a load balancer stands in front of the ingress, it goes second in the list. The ingress then has to add to `X-Forwarded-For` instead of replacing it, which Ingress NGINX does with [`use-forwarded-headers` and `compute-full-forwarded-for`](https://github.com/kubernetes/ingress-nginx/blob/main/docs/user-guide/nginx-configuration/configmap.md#use-forwarded-headers).
+
+## AWS load balancer
+
+```sh
+pnpm add @hopwalk/proxy-aws-alb
+```
+
+This is for an Application Load Balancer:
+
+```ts
+import { Hopwalk, ipRanges } from "hopwalk";
+import { awsAlb } from "@hopwalk/proxy-aws-alb";
+
+const hopwalk = new Hopwalk({
+  proxies: [
+    awsAlb({
+      // the load balancer's subnets
+      trust: ipRanges(["10.10.1.0/24", "10.10.2.0/24"], {
+        exclusive: "the security group lets only the load balancer in",
+      }),
+    }),
+  ],
+});
+```
+
+The address is `STRONG` because of `exclusive`. If you pass the list of subnets alone, it is `WEAK`.
+
+For `exclusive` to be true, the app's security group must let in only the load balancer. AWS shows [how to set that up](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-update-security-groups.html). The load balancer must also append to `X-Forwarded-For`, which is [what it does by default](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/x-forwarded-headers.html). In `preserve` mode it passes on what the visitor wrote, and hopwalk would read that. If you turned on client port preservation, set `allowPort: true`.
+
+The load balancer's own health checks are recognized and never returned as a visitor.
+
+A Network Load Balancer that [preserves the client's address](https://docs.aws.amazon.com/elasticloadbalancing/latest/network/edit-target-group-attributes.html#client-ip-preservation) needs [no proxy](#no-proxy) in the settings. One that doesn't can send the [PROXY protocol](#proxy-protocol).
+
+## Google Cloud load balancer
+
+```ts
+import { Hopwalk, proxy } from "hopwalk";
+
+const hopwalk = new Hopwalk({
+  proxies: [
+    proxy({
+      name: "google-cloud",
+      trust: ["35.191.0.0/16", "130.211.0.0/22"],
+      reads: { forwardedFor: 2 },
+    }),
+  ],
+});
+```
+
+Google [adds two addresses](https://cloud.google.com/load-balancing/docs/https#x-forwarded-for_header), the visitor's and then the load balancer's own, and `forwardedFor: 2` reads the first of the two.
+
+The ranges above are those of a global load balancer. A regional one connects from [the proxy-only subnet](https://cloud.google.com/load-balancing/docs/https#firewall-rules) that you created, so put that range in `trust` instead. If a global one reaches your app over IPv6, add [the IPv6 range](https://cloud.google.com/load-balancing/docs/https#firewall-rules) as well.
+
+Every Google Cloud customer shares the global ranges, so the address is `WEAK`. Your firewall should let in only the ranges that you trust here.
+
+## PROXY protocol
+
+The PROXY protocol sends the visitor's address ahead of the request, outside the headers. Node doesn't read it, so let a reverse proxy do that and write the address in a header. In nginx:
+
+```nginx
+listen 80 proxy_protocol;
+proxy_set_header X-Forwarded-For $proxy_protocol_addr;
+```
+
+Let only the load balancer reach that port, since anyone else could send any address they like. Then use the settings for [nginx](#nginx-caddy-traefik-or-haproxy).
+
+If your own code reads the PROXY protocol, declare the load balancer like this and [pass the address on](frameworks.md#pass-on-a-proxy-protocol-address):
+
+```ts
+import { Hopwalk, proxy } from "hopwalk";
+
+const hopwalk = new Hopwalk({
+  proxies: [
+    proxy({
+      name: "load-balancer",
+      trust: ["10.10.0.0/20"], // the addresses the load balancer connects from
+      reads: { proxyProtocol: true },
+    }),
+  ],
+});
+```
+
+The address is `WEAK`, or `STRONG` if you can promise with `exclusive` that only the load balancer connects from there.
+
+## Cloudflare
+
+```sh
+pnpm add @hopwalk/proxy-cloudflare @hopwalk/ranges-cloudflare
+```
+
+```ts
+import { Hopwalk } from "hopwalk";
+import { cloudflare } from "@hopwalk/proxy-cloudflare";
+import { cloudflareRanges } from "@hopwalk/ranges-cloudflare";
+
+const hopwalk = new Hopwalk({
+  proxies: [cloudflare({ trust: cloudflareRanges })],
+});
+```
+
+`cloudflareRanges` is [the list of addresses that Cloudflare publishes](https://www.cloudflare.com/ips/). Requests from a range that Cloudflare added later are refused, so keep the package up to date or pass a newer list to `trust` yourself.
+
+All Cloudflare customers share these addresses, and [a Worker of another customer can send your app any address](https://developers.cloudflare.com/fundamentals/reference/http-headers/#cf-connecting-ip-in-worker-subrequests). So the address is `WEAK`.
+
+In any case, let your firewall accept traffic only from Cloudflare. [Its guide](https://developers.cloudflare.com/fundamentals/concepts/cloudflare-ip-addresses/) shows how.
+
+A few settings of your zone change [the headers that Cloudflare sends](../reference/settings.md#cloudflare). If you changed Pseudo IPv4, the True-Client-IP header or "Remove visitor IP headers", declare that in the options too.
+
+If one of your own Workers calls your app, add its zone (the domain it runs under) with `workerZones: ["example.com"]`. Cloudflare [marks every request that a Worker sends](https://developers.cloudflare.com/fundamentals/reference/http-headers/#cf-worker), and hopwalk returns no address when it doesn't know the zone.
+
+### Make Cloudflare's address `STRONG`
+
+An allow-list needs a `STRONG` address. To get one from Cloudflare, your server has to check that a request came through your own Cloudflare account:
+
+1. Make a certificate for your zone or hostname and give it to Cloudflare, which calls this [Authenticated Origin Pulls](https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/). Don't use the global certificate, because all customers share it.
+2. Set up your server, or the load balancer behind Cloudflare, to refuse every connection without that certificate. For AWS, Cloudflare has [a guide](https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/aws-alb-integration/).
+3. Tell hopwalk about it with `treatAsStrong`:
+
+```ts
+import { cloudflare } from "@hopwalk/proxy-cloudflare";
+import { cloudflareRanges } from "@hopwalk/ranges-cloudflare";
+
+const cdn = cloudflare({
+  trust: cloudflareRanges,
+  treatAsStrong: "our server requires our own certificate",
+});
+```
+
+Do the first two steps before the third. hopwalk can't check them, and takes your word for it.
+
+### Cloudflare in front of a load balancer
+
+```sh
+pnpm add @hopwalk/proxy-aws-alb @hopwalk/proxy-cloudflare @hopwalk/ranges-cloudflare
+```
+
+```ts
+import { Hopwalk, ipRanges } from "hopwalk";
+import { awsAlb } from "@hopwalk/proxy-aws-alb";
+import { cloudflare } from "@hopwalk/proxy-cloudflare";
+import { cloudflareRanges } from "@hopwalk/ranges-cloudflare";
+
+const loadBalancer = awsAlb({
+  trust: ipRanges(["10.10.0.0/16"], {
+    exclusive: "the security group lets only the load balancer in",
+  }),
+});
+const hopwalk = new Hopwalk({
+  proxies: [loadBalancer, cloudflare({ trust: cloudflareRanges })],
+});
+```
+
+The address is `WEAK`, as with Cloudflare alone. It becomes `STRONG` once the load balancer requires your certificate and you add [`treatAsStrong`](#make-cloudflares-address-strong) to `cloudflare`. The load balancer needs its `exclusive` for that too, because the weakest proxy decides.
+
+### Cloudflare for some hostnames only
+
+Normally every request must come through every proxy you list. If some hostnames skip Cloudflare, say which ones:
+
+```ts
+import { Hopwalk } from "hopwalk";
+import { cloudflare } from "@hopwalk/proxy-cloudflare";
+import { cloudflareRanges } from "@hopwalk/ranges-cloudflare";
+
+const directHosts = new Set(["direct.example.com"]);
+const hostname = (host: string | null) => (host ?? "").toLowerCase().replace(/:\d+$/, "");
+
+const hopwalk = new Hopwalk({
+  proxies: [
+    cloudflare({
+      trust: cloudflareRanges,
+      required: (input) => !directHosts.has(hostname(input.headers.get("host"))),
+    }),
+  ],
+});
+```
+
+List the hostnames that skip Cloudflare rather than the ones that use it. Visitors can write any hostname, and this way an unknown one is refused. It is safe as long as `direct.example.com` reaches only routes that are meant to be reached directly.
+
+If visitors may skip Cloudflare everywhere, write `required: false` instead. Then keep the ranges up to date with extra care, because a request from a range that isn't in the list looks like a visitor, and you get Cloudflare's own address.
+
+## Fastly
+
+```sh
+pnpm add @hopwalk/ranges-fastly
+```
+
+```ts
+import { Hopwalk, proxy } from "hopwalk";
+import { fastlyRanges } from "@hopwalk/ranges-fastly";
+
+const hopwalk = new Hopwalk({
+  proxies: [
+    proxy({
+      name: "fastly",
+      trust: fastlyRanges,
+      reads: { header: "fastly-client-ip" },
+      edge: true,
+    }),
+  ],
+});
+```
+
+Fastly [keeps a `Fastly-Client-IP` that the visitor sent](https://www.fastly.com/documentation/reference/http/http-headers/Fastly-Client-IP/) unless your VCL overwrites it, so add this to `vcl_recv`:
+
+```vcl
+if (fastly.ff.visits_this_service == 0 && req.restarts == 0) {
+  set req.http.Fastly-Client-IP = client.ip;
+}
+```
+
+`fastlyRanges` is [the list of addresses that Fastly publishes](https://api.fastly.com/public-ip-list). All Fastly customers share them, so the address is `WEAK`. Keep the package up to date, because requests from a range that Fastly added later are refused.
+
+## Cloudflare or Fastly
+
+```sh
+pnpm add @hopwalk/proxy-cloudflare @hopwalk/ranges-cloudflare @hopwalk/ranges-fastly
+```
+
+When some requests come through one CDN and the rest through the other, put both in a `oneOf`:
+
+```ts
+import { Hopwalk, oneOf, proxy } from "hopwalk";
+import { cloudflare } from "@hopwalk/proxy-cloudflare";
+import { cloudflareRanges } from "@hopwalk/ranges-cloudflare";
+import { fastlyRanges } from "@hopwalk/ranges-fastly";
+
+const fastly = proxy({
+  name: "fastly",
+  trust: fastlyRanges,
+  reads: { header: "fastly-client-ip" },
+  edge: true,
+});
+const hopwalk = new Hopwalk({
+  proxies: [
+    oneOf({
+      name: "cdn",
+      members: [cloudflare({ trust: cloudflareRanges }), fastly],
+    }),
+  ],
+});
+```
+
+The address is `WEAK`, as with each of the two alone. [Fastly](#fastly) needs its VCL here as well.
+
+## CloudFront
+
+```sh
+pnpm add @hopwalk/proxy-aws-alb @hopwalk/ranges-aws-cloudfront
+```
+
+CloudFront [adds the visitor's address](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/RequestAndResponseBehaviorCustomOrigin.html#RequestCustomIPAddresses) to `X-Forwarded-For`. Here it stands in front of a load balancer:
+
+```ts
+import { Hopwalk, ipRanges, proxy } from "hopwalk";
+import { awsAlb } from "@hopwalk/proxy-aws-alb";
+import { awsCloudfrontRanges } from "@hopwalk/ranges-aws-cloudfront";
+
+const loadBalancer = awsAlb({
+  trust: ipRanges(["10.10.0.0/16"], {
+    exclusive: "the security group lets only the load balancer in",
+  }),
+});
+const cloudFront = proxy({
+  name: "cloudfront",
+  trust: awsCloudfrontRanges,
+  reads: { forwardedFor: 1 },
+  edge: true,
+});
+const hopwalk = new Hopwalk({ proxies: [loadBalancer, cloudFront] });
+```
+
+`awsCloudfrontRanges` has the addresses from which CloudFront connects to your server. AWS publishes them in [its list](https://docs.aws.amazon.com/vpc/latest/userguide/aws-ip-ranges.html) as `CLOUDFRONT_ORIGIN_FACING` and changes them several times a year, so keep the package up to date. All CloudFront customers share them, so the address is `WEAK`.
+
+To make it `STRONG`, let CloudFront send a secret header and let the load balancer [refuse requests without it](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/restrict-access-to-load-balancer.html). Then add `treatAsStrong: "the load balancer requires our secret header"` to the CloudFront proxy.
+
+CloudFront can also send a header called `CloudFront-Viewer-Address`. You don't need it, and it carries a port as well.
+
+## AWS Lambda
+
+```sh
+pnpm add hopwalk @hopwalk/adapter-aws-lambda
+```
+
+AWS puts the visitor's address in the event, so the settings can stay empty:
+
+```ts
+import { Assurance, Hopwalk } from "hopwalk";
+import { type AwsLambdaEventLike, awsLambdaInput } from "@hopwalk/adapter-aws-lambda";
+
+const hopwalk = new Hopwalk();
+
+export async function handler(event: AwsLambdaEventLike) {
+  const result = hopwalk.resolve(awsLambdaInput(event));
+  const visitor = result.clientWith({ minimumAssurance: Assurance.WEAK });
+  return { statusCode: 200, body: visitor?.ip ?? "unknown" };
+}
+```
+
+This works for function URLs and for API Gateway. The address is `WEAK`, because hopwalk can't see who else may call your function. If only the function URL may, say so and the address is `STRONG`:
+
+```ts
+import { Hopwalk } from "hopwalk";
+import { type AwsLambdaEventLike, awsLambdaInput } from "@hopwalk/adapter-aws-lambda";
+
+const hopwalk = new Hopwalk();
+
+export function resolveEvent(event: AwsLambdaEventLike) {
+  const input = awsLambdaInput(event, { treatAsStrong: "only the function URL may invoke it" });
+  return hopwalk.resolve(input);
+}
+```
+
+With Cloudflare or CloudFront in front, add it to `proxies` as above. When Cloudflare stands in front of an edge-optimized REST API, you can see the anomaly `CLOUDFLARE_HEADERS_DISAGREE` although the address is right.
+
+### A load balancer that calls your function
+
+```sh
+pnpm add @hopwalk/proxy-aws-alb
+```
+
+The event of an Application Load Balancer doesn't name the visitor's address separately, so you add the load balancer to the settings. The address is `WEAK` here too, until you give `awsLambdaInput` a `treatAsStrong` as above:
+
+```ts
+import { exclusiveConnection, Hopwalk } from "hopwalk";
+import { awsAlb } from "@hopwalk/proxy-aws-alb";
+
+const hopwalk = new Hopwalk({
+  proxies: [
+    awsAlb({ trust: exclusiveConnection("only the load balancer may invoke the function") }),
+  ],
+});
+```
+
+If your function has both a function URL and a load balancer, use separate settings for each. With the load balancer's settings, a visitor who calls the function URL could make up an address. Choose by the event:
+
+```ts
+import { exclusiveConnection, Hopwalk } from "hopwalk";
+import { type AwsLambdaEventLike, awsLambdaInput } from "@hopwalk/adapter-aws-lambda";
+import { awsAlb } from "@hopwalk/proxy-aws-alb";
+
+const direct = new Hopwalk();
+const behindLoadBalancer = new Hopwalk({
+  proxies: [awsAlb({ trust: exclusiveConnection("used only for events of the load balancer") })],
+});
+
+export function resolveEvent(event: AwsLambdaEventLike) {
+  const hopwalk = "elb" in event.requestContext ? behindLoadBalancer : direct;
+  return hopwalk.resolve(awsLambdaInput(event));
+}
+```
+
+## Vercel
+
+```ts
+import { Assurance, ConnectionKind, exclusiveConnection, Hopwalk, proxy } from "hopwalk";
+
+const hopwalk = new Hopwalk({
+  proxies: [
+    proxy({
+      name: "vercel",
+      trust: exclusiveConnection("Vercel runs this function"),
+      reads: { forwardedFor: 1 },
+    }),
+  ],
+});
+
+export function GET(request: Request) {
+  const result = hopwalk.resolve({
+    connection: { kind: ConnectionKind.PLATFORM, name: "vercel" },
+    headers: request.headers,
+  });
+  const visitor = result.clientWith({ minimumAssurance: Assurance.WEAK });
+  return new Response(visitor?.ip ?? "unknown");
+}
+```
+
+Vercel [overwrites `X-Forwarded-For`](https://vercel.com/docs/headers/request-headers#x-forwarded-for), so a visitor can't fake it. The address is `WEAK`, as on every platform that calls your code. If you put your own proxy in front of Vercel, you get the address of that proxy.
+
+## Cloudflare Workers
+
+When your app itself runs on Workers, Cloudflare is the platform, and again the address is `WEAK`:
+
+```ts
+import { Assurance, ConnectionKind, exclusiveConnection, Hopwalk, proxy } from "hopwalk";
+
+const hopwalk = new Hopwalk({
+  proxies: [
+    proxy({
+      name: "cloudflare",
+      trust: exclusiveConnection("Cloudflare runs this Worker"),
+      reads: { header: "cf-connecting-ip" },
+    }),
+  ],
+});
+
+export default {
+  fetch(request: Request) {
+    const result = hopwalk.resolve({
+      connection: { kind: ConnectionKind.PLATFORM, name: "cloudflare-workers" },
+      headers: request.headers,
+    });
+    const visitor = result.clientWith({ minimumAssurance: Assurance.WEAK });
+    return new Response(visitor?.ip ?? "unknown");
+  },
+};
+```
+
+## Another proxy
+
+For a proxy or a host that isn't on this page, look up two things in its documentation.
+
+The first is which addresses it connects from, because they go in `trust`. If other customers share them, the result is `WEAK`. If its documentation doesn't name any, [log the address](#find-the-addresses-of-your-proxy) that requests come from.
+
+The second is how it passes on the visitor's address, which tells you what to write in `reads`:
+
+- `{ forwardedFor: 1 }` when it adds the address to the end of `X-Forwarded-For`, or `2` when it adds two
+- `{ header: "x-real-ip" }` when it writes the address to a separate header
+
+If it writes a port after the address, as in `203.0.113.7:4711`, add `allowPort: true` to the proxy. If it is the outermost one, facing the internet, add [`edge: true`](../reference/settings.md#edge), so that hopwalk refuses private addresses from it.
+
+A header is safe only if the proxy overwrites it on every request. If the documentation doesn't say so, send a made-up one and look at what arrives. A proxy that adds to `X-Forwarded-For` is best read with `forwardedFor`, even when it also sends a header like `X-Real-IP`.
+
+These hosts and CDNs say in their documentation what they send:
+
+| Host or CDN                                                                                                                                  | `reads`                          |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| [Akamai](https://techdocs.akamai.com/property-mgr/docs/origin-server)                                                                        | `{ header: "true-client-ip" }`   |
+| [DigitalOcean App Platform](https://docs.digitalocean.com/support/where-can-i-find-the-client-ip-address-of-a-request-connecting-to-my-app/) | `{ header: "do-connecting-ip" }` |
+| [Fly.io](https://fly.io/docs/networking/request-headers/)                                                                                    | `{ forwardedFor: 2 }`            |
+| [Heroku](https://devcenter.heroku.com/articles/http-routing#heroku-headers)                                                                  | `{ forwardedFor: 1 }`            |
+| [Railway](https://docs.railway.com/networking/public-networking/specs-and-limits)                                                            | `{ header: "x-real-ip" }`        |
+
+Akamai sends its header only after you turn on "Send True Client IP Header". Leave "Allow Clients To Set True Client IP Header" off, or visitors can write it themselves. DigitalOcean and Railway don't say whether they replace a header that the visitor sent, so check that with a made-up one before you rely on the address.
+
+If none of this fits, [write a proxy](write-a-proxy.md) with your own code.

@@ -1,0 +1,140 @@
+# Testing
+
+You can test your app with the real hopwalk, so there is nothing to mock. Send it a request that looks like one from your proxy, and every check runs as it does in production.
+
+## With Fastify
+
+[`app.inject`](https://fastify.dev/docs/latest/Guides/Testing/) lets you choose the address that a request comes from:
+
+```ts
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import Fastify from "fastify";
+import { Assurance, Hopwalk, proxy } from "hopwalk";
+import { fastifyAdapter } from "@hopwalk/adapter-fastify";
+
+async function createApp() {
+  const hopwalk = new Hopwalk({
+    proxies: [
+      proxy({ name: "load-balancer", trust: ["10.10.0.0/16"], reads: { forwardedFor: 1 } }),
+    ],
+  });
+  const hopwalkFastify = fastifyAdapter(hopwalk);
+  const app = Fastify();
+  await app.register(hopwalkFastify);
+  app.get("/", (request) => {
+    const result = hopwalkFastify.resolve(request);
+    return result.clientWith({ minimumAssurance: Assurance.WEAK })?.ip ?? "unknown";
+  });
+  return app;
+}
+
+test("a visitor who comes through the load balancer", async () => {
+  const app = await createApp();
+  const response = await app.inject({
+    url: "/",
+    remoteAddress: "10.10.3.21", // the load balancer
+    headers: { "x-forwarded-for": "192.0.2.1, 203.0.113.7" }, // made up, then real
+  });
+  assert.equal(response.body, "203.0.113.7");
+});
+
+test("a visitor who goes around it", async () => {
+  const app = await createApp();
+  const response = await app.inject({
+    url: "/",
+    remoteAddress: "198.51.100.4",
+    headers: { "x-forwarded-for": "192.0.2.1" },
+  });
+  assert.equal(response.body, "unknown");
+});
+```
+
+These two tests are worth having in every app: one with a made-up address in front of the real one, and one that goes around the proxy. In your own project, import the function that creates your app, and [pass hopwalk to it](frameworks.md#pass-hopwalk-to-a-function) if a test needs other settings.
+
+With more than one proxy, send what the last one sends. Behind Cloudflare and a load balancer, that is `cf-connecting-ip: 203.0.113.7` and `x-forwarded-for: 203.0.113.7, 172.68.4.9`, where the last address is one of Cloudflare's.
+
+## Your settings alone
+
+`resolve` needs no server, so you can also check your settings against a list of requests:
+
+```ts
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { Assurance, ConnectionKind, Hopwalk, proxy } from "hopwalk";
+
+const hopwalk = new Hopwalk({
+  proxies: [proxy({ name: "load-balancer", trust: ["10.10.0.0/16"], reads: { forwardedFor: 1 } })],
+});
+
+const requests = [
+  { from: "10.10.3.21", header: "203.0.113.7", visitor: "203.0.113.7" },
+  { from: "10.10.3.21", header: "192.0.2.1, 203.0.113.7", visitor: "203.0.113.7" },
+  { from: "198.51.100.4", header: "192.0.2.1", visitor: undefined },
+];
+
+for (const { from, header, visitor } of requests) {
+  test(`from ${from} with ${header}`, () => {
+    const result = hopwalk.resolve({
+      connection: { kind: ConnectionKind.TCP, address: from },
+      headers: new Headers({ "x-forwarded-for": header }),
+    });
+    const client = result.clientWith({ minimumAssurance: Assurance.WEAK });
+    assert.equal(client?.ip, visitor, result.explain());
+  });
+}
+```
+
+With `result.explain()` as the message, a failing test tells you where hopwalk stopped.
+
+## With Express
+
+Express has no `inject`. A test connects to a real server, and the request then comes from `127.0.0.1`. So let the test say where it comes from, which takes one more package:
+
+```sh
+pnpm add @hopwalk/adapter-node
+```
+
+```ts
+import express from "express";
+import { Assurance, ConnectionKind, Hopwalk, proxy } from "hopwalk";
+import { expressAdapter } from "@hopwalk/adapter-express";
+import { nodeInput } from "@hopwalk/adapter-node";
+
+const hopwalk = new Hopwalk({
+  proxies: [proxy({ name: "load-balancer", trust: ["10.10.0.0/16"], reads: { forwardedFor: 1 } })],
+});
+
+// In production, call it without an address.
+export function createApp(testAddress?: string) {
+  const hopwalkExpress = expressAdapter(hopwalk, {
+    input: (req) =>
+      testAddress === undefined
+        ? nodeInput(req)
+        : { ...nodeInput(req), connection: { kind: ConnectionKind.TCP, address: testAddress } },
+  });
+  const app = express();
+  app.use(hopwalkExpress);
+  app.get("/", (req, res) => {
+    const result = hopwalkExpress.resolve(req);
+    res.send(result.clientWith({ minimumAssurance: Assurance.WEAK })?.ip ?? "unknown");
+  });
+  return app;
+}
+```
+
+Now `createApp("10.10.3.21")` plays the load balancer, and `createApp("198.51.100.4")` a visitor who goes around it.
+
+## With a secret
+
+If your settings check a secret, give the app a different one in the tests, such as `GATEWAY_SECRET=test`, and send it in the header. Test a wrong one too.
+
+## After you deploy
+
+Tests can't show how your proxy is set up. Once the app is deployed, send it a request with a made-up address, in the header that your settings read:
+
+```sh
+curl -H "X-Forwarded-For: 192.0.2.1" https://your-app.example.com
+```
+
+The app should see your own address. If it sees `192.0.2.1`, the proxy passes on what visitors write. After that, call your server directly, around the proxy. It should refuse the connection, or at least not give you an address.

@@ -1,0 +1,116 @@
+# Troubleshooting
+
+Most questions are answered by printing two things, your settings and what happened to a request:
+
+```ts
+import { Hopwalk, proxy } from "hopwalk";
+
+const hopwalk = new Hopwalk({
+  proxies: [proxy({ name: "load-balancer", trust: ["10.10.0.0/16"], reads: { forwardedFor: 1 } })],
+});
+const result = hopwalk.resolve({
+  connection: { kind: "TCP", address: "198.51.100.4" },
+  headers: new Headers({ "x-forwarded-for": "192.0.2.1" }),
+});
+
+console.log(hopwalk.describeSettings());
+console.log(result.explain());
+```
+
+`describeSettings()` puts your settings into words. The last line says how strong an address can get, here `WEAK`:
+
+```text
+proxies, nearest the app first:
+  1. load-balancer
+       trusted by: ranges 10.10.0.0/16, shared: WEAK
+       reads: X-Forwarded-For, 1 entry
+       required
+a fully trusted client can come via: load-balancer (WEAK)
+```
+
+`explain()` follows one request from proxy to proxy:
+
+```text
+connection: TCP 198.51.100.4
+proxy load-balancer: NOT_TRUSTED
+client: 198.51.100.4 via connection, STRONG
+fully trusted: no
+stopped at: load-balancer, NOT_TRUSTED
+anomaly: REQUIRED_PROXY_NOT_TRUSTED, INTEGRITY (proxy load-balancer)
+```
+
+The `client` line names the last address that hopwalk reached, even when that isn't the visitor. Only `clientWith` gives you a checked address.
+
+The output never contains the text of a header, so it is safe to log. It does contain addresses.
+
+## I get no address
+
+The line `stopped at` in `explain()` names the proxy and the reason. Look for the reason below.
+
+If there is no such line, look at `fully trusted`. When it says `yes`, the address is `WEAK` and you asked for `STRONG`, and [What `trust` takes](../reference/settings.md#what-trust-takes) shows how to get a `STRONG` one. When it says `no`, the `anomaly` line tells you why. `FOREIGN_WORKER`, for example, means that a Cloudflare Worker sent the request. If it is yours, add its zone to [`workerZones`](../reference/settings.md#cloudflare).
+
+### `NOT_TRUSTED`
+
+The address that hopwalk had reached didn't match the proxy's `trust`. You find that address one line earlier, as the `connection` or as what the previous proxy `reported`. Whose is it?
+
+If it is your own or a stranger's, the request went around the proxy. On your own machine, [leave the proxies out](../getting-started.md#4-write-your-own-settings). In production, block that path, for example in your firewall.
+
+If it belongs to the proxy, its range is missing from `trust`, and [this section](choose-your-setup.md#find-the-addresses-of-your-proxy) shows how to find it. When `trust` also checks a secret, the secret is missing or wrong.
+
+If it belongs to another proxy, that one is missing from your list, or the order is wrong. The proxy nearest to your app comes first.
+
+It can also be a [health check](frameworks.md#health-checks) of your platform, such as a Kubernetes probe.
+
+### `REPORT_MISSING`
+
+The request came from the proxy, but the address in `reads` wasn't there. The `read` lines at the end of `explain()` tell you why:
+
+- `missing` means that the proxy didn't send the header, and [Choose your setup](choose-your-setup.md) shows how to make it
+- `1 of 2 addresses` means that `X-Forwarded-For` is shorter than your settings say, as when you wrote `forwardedFor: 2` and the proxy adds only one
+
+### `REPORT_INVALID`
+
+The proxy sent something that isn't one address. The last lines of `explain()` show how long the text was. Usually it is one of these:
+
+- a port after the address, as in `203.0.113.7:4711`, which needs `allowPort: true`
+- a header such as `X-Real-IP` that arrived twice, because the proxy passes on the visitor's own instead of overwriting it (you also see `DUPLICATE_HEADER`)
+- a private address such as `10.0.0.5` from a proxy with `edge: true`, which needs `edge: { allowPrivate: true }` if your visitors can have one
+- a word such as `unknown`, when the proxy doesn't know the address either
+
+### `STARTED_AT_PROXY`
+
+This is the proxy's own health check. There is no visitor, and nothing to fix.
+
+### `NO_CONNECTION`
+
+There was no address to start from. If the visitor had already disconnected, [register the adapter](frameworks.md) before your routes. If the request came through a Unix socket, or a load balancer called your Lambda function, [add the proxy with `exclusiveConnection`](choose-your-setup.md).
+
+### `AMBIGUOUS_PROXY`
+
+Two members of a `oneOf` are trusted at the same time. Make sure that their addresses don't overlap.
+
+### `INTERNAL_ERROR`
+
+hopwalk couldn't read the request. Give the request to your adapter, as in `hopwalkFastify.resolve(request)`. Only `hopwalk.resolve` takes an input instead, such as `nodeInput(request.raw)` in Fastify.
+
+## I get the proxy's address, or the same one for everybody
+
+Check first that you use `clientWith`. After a failed check, `result.client` holds whoever connected, and that can be a proxy.
+
+Otherwise a proxy is probably missing from the settings, so look up whose address it is and add that proxy. If the proxy is there but marked as `required: false`, its range is missing from `trust`, and hopwalk takes it for a visitor. And if the proxy adds two addresses to `X-Forwarded-For` instead of one, it needs `forwardedFor: 2`.
+
+## I get a made-up address
+
+Either the proxy passes on what the visitor wrote, as nginx does until you set [`proxy_set_header`](choose-your-setup.md#nginx-caddy-traefik-or-haproxy), or `trust` covers more than the proxy, and someone inside those ranges sends your app a header. It also happens when you read `request.ip` instead of hopwalk's result.
+
+## I see a warning
+
+hopwalk logs each warning once. To handle them yourself, pass `onWarning` in the settings.
+
+- `ASSURANCE_UNREACHABLE` means that you ask for `STRONG`, but your settings can never give it. Ask for `WEAK`, or [make the address `STRONG`](../reference/settings.md#what-trust-takes).
+- `ADAPTER_REGISTERED_LATE` goes away when you register the adapter before your routes, on the app that serves them.
+- `FRAMEWORK_TRUSTS_EVERY_PROXY` is about `trustProxy` in Fastify and `trust proxy` in Express. With this setting, visitors choose what `request.ip` and `req.ip` say, so turn it off or don't use them.
+
+## hopwalk throws when my app starts
+
+A `HopwalkConfigError` means that the settings contradict themselves. Its message says what is wrong, and [Codes](../reference/codes.md#configuration-errors) lists every case. While hopwalk handles a request, it never throws.
