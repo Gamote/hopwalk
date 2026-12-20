@@ -36,6 +36,8 @@ Please keep a pull request to one thing, and add a test for it. For a bug, write
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/), with the package as the scope: `fix(adapter-fastify): …`, or `core` for `packages/hopwalk/`.
 
+If your change affects a published package, run `pnpm change` and commit the file it writes. It asks which packages you changed and for a sentence about it, which ends up in their changelog.
+
 When you change something that people see, change its page in `docs/` too, and link to the vendor's own page for anything you say about a vendor. `pnpm check` compiles every `ts` example, and fails when a code is missing from [Codes](docs/reference/codes.md).
 
 The packages depend on nothing but each other, and we would like to keep it that way.

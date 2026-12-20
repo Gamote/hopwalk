@@ -57,7 +57,7 @@
     "@hopwalk/adapter-node": "workspace:^"
   },
   "peerDependencies": {
-    "hopwalk": "^0.1.0"
+    "hopwalk": "workspace:^"
   },
   "devDependencies": {
     "@types/express": "catalog:",

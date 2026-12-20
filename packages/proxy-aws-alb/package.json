@@ -54,7 +54,7 @@
     "typecheck": "tsc --noEmit"
   },
   "peerDependencies": {
-    "hopwalk": "^0.1.0"
+    "hopwalk": "workspace:^"
   },
   "devDependencies": {
     "hopwalk": "workspace:*",
