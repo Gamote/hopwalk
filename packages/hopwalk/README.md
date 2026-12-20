@@ -59,6 +59,10 @@ A visitor at 203.0.113.7 gets `203.0.113.7` back, even when they send a made-up 
 
 Every app needs `hopwalk`, and most need the adapter for their framework. Cloudflare and a few others have extra packages, which the guides name where you need them. All packages run on Node 22.13 or later, and none of them depends on a package from outside this project.
 
+## Contributing
+
+[CONTRIBUTING.md](https://github.com/Gamote/hopwalk/blob/main/CONTRIBUTING.md) explains how to set up the project. Please report security problems in private, as [SECURITY.md](https://github.com/Gamote/hopwalk/blob/main/SECURITY.md) describes.
+
 ## License
 
 [MIT](https://github.com/Gamote/hopwalk/blob/main/LICENSE)
