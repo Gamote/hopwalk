@@ -100,14 +100,14 @@ To let in everyone except a few addresses, turn the check around. Keep refusing 
 `logFields()` returns plain values for your logger. In a Fastify route, write `request.log.info(hopwalkFastify.resolve(request).logFields())`. This example makes up a request, to show what you get:
 
 ```ts
-import { Hopwalk, proxy } from "hopwalk";
+import { ConnectionKind, Hopwalk, proxy } from "hopwalk";
 
 const hopwalk = new Hopwalk({
   proxies: [proxy({ name: "load-balancer", trust: ["10.10.0.0/16"], reads: { forwardedFor: 1 } })],
 });
 
 const result = hopwalk.resolve({
-  connection: { kind: "TCP", address: "10.10.3.21" },
+  connection: { kind: ConnectionKind.TCP, address: "10.10.3.21" },
   headers: new Headers({ "x-forwarded-for": "203.0.113.7" }),
 });
 console.log(JSON.stringify(result.logFields()));

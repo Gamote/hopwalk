@@ -3,13 +3,13 @@
 Most questions are answered by printing two things, your settings and what happened to a request:
 
 ```ts
-import { Hopwalk, proxy } from "hopwalk";
+import { ConnectionKind, Hopwalk, proxy } from "hopwalk";
 
 const hopwalk = new Hopwalk({
   proxies: [proxy({ name: "load-balancer", trust: ["10.10.0.0/16"], reads: { forwardedFor: 1 } })],
 });
 const result = hopwalk.resolve({
-  connection: { kind: "TCP", address: "198.51.100.4" },
+  connection: { kind: ConnectionKind.TCP, address: "198.51.100.4" },
   headers: new Headers({ "x-forwarded-for": "192.0.2.1" }),
 });
 

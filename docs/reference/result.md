@@ -3,14 +3,14 @@
 `resolve` returns a result for each request. Here is one for a visitor who comes through a load balancer and sends a made-up address along:
 
 ```ts
-import { Assurance, Hopwalk, proxy } from "hopwalk";
+import { Assurance, ConnectionKind, Hopwalk, proxy } from "hopwalk";
 
 const hopwalk = new Hopwalk({
   proxies: [proxy({ name: "load-balancer", trust: ["10.10.0.0/16"], reads: { forwardedFor: 1 } })],
 });
 
 const result = hopwalk.resolve({
-  connection: { kind: "TCP", address: "10.10.3.21" },
+  connection: { kind: ConnectionKind.TCP, address: "10.10.3.21" },
   headers: new Headers({ "x-forwarded-for": "192.0.2.1, 203.0.113.7" }),
 });
 
@@ -44,7 +44,7 @@ Returns the visitor, or `undefined` when a check failed or the address isn't str
 | `minimumAssurance`    | `Assurance` | you must set it | Says how strong the address must be     |
 | `requireFullyTrusted` | boolean     | `true`          | With `false`, accepts failed checks too |
 
-`Assurance.WEAK` accepts both strengths, and `Assurance.STRONG` only an address that nobody can have made up. [How it works](../how-it-works.md#weak-and-strong) explains the difference.
+`Assurance.WEAK` accepts both strengths, and `Assurance.STRONG` only an address that nobody can have made up. [How it works](../how-it-works.md#weak-and-strong) explains the difference. The texts `"WEAK"` and `"STRONG"` work too, but prefer `Assurance`: your editor explains each value, and finds every place where you use it.
 
 Leave `requireFullyTrusted` alone if you can, because after a failed check the address may be a proxy's own.
 

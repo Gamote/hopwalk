@@ -8,46 +8,41 @@ The reference has three pages:
 
 Below are all functions by name, each with a link to the place that explains it. For a few of them, that is the guide in which you use them.
 
-## Describe your proxies
+## What most apps need
 
-| Function                                                                          | What it's for                                                   |
-| --------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| [`new Hopwalk()`](settings.md#new-hopwalksettings)                                | Takes your settings, and works out the address for each request |
-| [`proxy()`](settings.md#proxy)                                                    | Describes any proxy, such as nginx                              |
-| [`awsAlb()`](settings.md#awsalb)                                                  | Describes an AWS Application Load Balancer                      |
-| [`cloudflare()`](settings.md#cloudflare)                                          | Describes Cloudflare                                            |
-| [`oneOf()`](settings.md#oneof)                                                    | Groups alternatives, such as two CDNs                           |
-| [`defineProxy()`](../guides/write-a-proxy.md#read-the-address-with-your-own-code) | Describes a proxy with your own code                            |
-| [`describeSettings()`](settings.md#describesettings)                              | Puts your settings into words                                   |
+| Function                                                                                                       | What it's for                                                   |
+| -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| [`new Hopwalk()`](settings.md#new-hopwalksettings)                                                             | Takes your settings, and works out the address for each request |
+| [`proxy()`](settings.md#proxy)                                                                                 | Describes any proxy, such as nginx                              |
+| [`fastifyAdapter()`](../guides/frameworks.md#fastify) or [`expressAdapter()`](../guides/frameworks.md#express) | Connects hopwalk to your framework                              |
+| [`resolve()`](settings.md#resolveinput)                                                                        | Returns the result for a request                                |
+| [`clientWith()`](result.md#clientwith)                                                                         | Returns the visitor, if every check passed                      |
+| [`Assurance`](result.md#clientwith)                                                                            | Holds the two strengths that you can ask `clientWith` for       |
 
-## Recognize a proxy
+## What some setups need
 
-| Function                                                   | What it's for                                            |
-| ---------------------------------------------------------- | -------------------------------------------------------- |
-| [`ipRanges()`](settings.md#ipranges)                       | Recognizes a proxy by its addresses                      |
-| [`specialRanges`](settings.md#specialranges)               | Has ready-made sets, such as the machine's own addresses |
-| [`credential()`](settings.md#credential)                   | Recognizes a proxy by a secret or a certificate          |
-| [`exclusiveConnection()`](settings.md#exclusiveconnection) | Says that only the proxy can connect to your app         |
-| [`requestType()`](settings.md#credential)                  | Names your framework's request type for a `credential`   |
+| Function                                                                          | When you need it                                                         |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| [`awsAlb()`](settings.md#awsalb)                                                  | Your app runs behind an AWS Application Load Balancer                    |
+| [`cloudflare()`](settings.md#cloudflare)                                          | Your app runs behind Cloudflare                                          |
+| [`specialRanges`](settings.md#specialranges)                                      | The proxy runs on the same machine, or anywhere in your private network  |
+| [`ipRanges()`](settings.md#ipranges)                                              | Only the proxy can use its addresses, or you write an allow-list         |
+| [`exclusiveConnection()`](settings.md#exclusiveconnection)                        | Your app listens on a Unix socket, or a platform such as Lambda calls it |
+| [`credential()`](settings.md#credential)                                          | The proxy proves who it is with a secret or a certificate                |
+| [`requestType()`](settings.md#credential)                                         | A `credential` looks at your framework's request                         |
+| [`oneOf()`](settings.md#oneof)                                                    | Each request comes through one of several proxies, such as two CDNs      |
+| [`nodeInput()`](../guides/frameworks.md#nodes-own-server)                         | You use Node's own server, or another framework on Node                  |
+| [`awsLambdaInput()`](../guides/choose-your-setup.md#aws-lambda)                   | Your app runs on AWS Lambda                                              |
+| [`defineProxy()`](../guides/write-a-proxy.md#read-the-address-with-your-own-code) | Only your own code can read the address that a proxy sends               |
+| [`createAdapter()`](../guides/frameworks.md#write-an-adapter)                     | You write an adapter for another framework                               |
+| [`unreadableInput()`](../guides/frameworks.md#any-other-server)                   | Your own adapter gets a request that it can't read                       |
 
-## Connect your framework
-
-| Function                                                        | What it's for                                   |
-| --------------------------------------------------------------- | ----------------------------------------------- |
-| [`fastifyAdapter()`](../guides/frameworks.md#fastify)           | Fastify                                         |
-| [`expressAdapter()`](../guides/frameworks.md#express)           | Express                                         |
-| [`nodeInput()`](../guides/frameworks.md#nodes-own-server)       | Node's own server, and other frameworks on Node |
-| [`awsLambdaInput()`](../guides/choose-your-setup.md#aws-lambda) | AWS Lambda                                      |
-| [`createAdapter()`](../guides/frameworks.md#write-an-adapter)   | An adapter for another framework                |
-| [`unreadableInput()`](../guides/frameworks.md#any-other-server) | A request that your own code can't read         |
-
-## Read the result
+## What helps you look closer
 
 | Function                                             | What it's for                                   |
 | ---------------------------------------------------- | ----------------------------------------------- |
-| [`resolve()`](settings.md#resolveinput)              | Returns the result for a request                |
-| [`clientWith()`](result.md#clientwith)               | Returns the visitor, if every check passed      |
-| [`at()`](result.md#atname)                           | Returns what happened at one proxy              |
-| [`logFields()`](result.md#logfields)                 | Returns the result as plain values for a logger |
+| [`describeSettings()`](settings.md#describesettings) | Puts your settings into words                   |
 | [`explain()`](result.md#explain)                     | Returns the result as text for people           |
+| [`logFields()`](result.md#logfields)                 | Returns the result as plain values for a logger |
+| [`at()`](result.md#atname)                           | Returns what happened at one proxy              |
 | [`parseIp()`](settings.md#what-counts-as-an-address) | Reads an address in your own code               |

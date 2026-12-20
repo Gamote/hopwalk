@@ -14,7 +14,7 @@ Save this as `app.mjs`:
 
 ```ts
 import Fastify from "fastify";
-import { Assurance, Hopwalk } from "hopwalk";
+import { Hopwalk } from "hopwalk";
 import { fastifyAdapter } from "@hopwalk/adapter-fastify";
 
 const hopwalk = new Hopwalk();
@@ -25,7 +25,7 @@ await app.register(hopwalkFastify); // before the routes
 
 app.get("/", (request) => {
   const result = hopwalkFastify.resolve(request);
-  const visitor = result.clientWith({ minimumAssurance: Assurance.WEAK });
+  const visitor = result.clientWith({ minimumAssurance: "WEAK" });
   return `${visitor?.ip ?? "unknown"}\n`;
 });
 
@@ -50,7 +50,7 @@ In the code, the visitor is called the client. `clientWith` returns the client's
 Suppose nginx runs on the same machine, in front of your app. Every request now comes from nginx at `127.0.0.1`, with the visitor's address at the end of `X-Forwarded-For`. Replace the `hopwalk` import and the `new Hopwalk()` line with the following, and restart the app:
 
 ```ts
-import { Assurance, Hopwalk, proxy, specialRanges } from "hopwalk";
+import { Hopwalk, proxy, specialRanges } from "hopwalk";
 
 const hopwalk = new Hopwalk({
   proxies: [
@@ -79,7 +79,7 @@ The visitor wrote `192.0.2.1` and nginx added the real address after it. hopwalk
 Now suppose the proxy is a load balancer on other machines. Change the same lines once more and restart:
 
 ```ts
-import { Assurance, Hopwalk, proxy } from "hopwalk";
+import { Hopwalk, proxy } from "hopwalk";
 
 const hopwalk = new Hopwalk({
   proxies: [
@@ -121,7 +121,7 @@ Your settings list the proxies in front of your app, starting with the one neare
 Your own machine usually has no proxy, so leave the list empty there. This example does that only if `NODE_ENV` is `development`, so a server where you forgot to set the variable still uses the real settings:
 
 ```ts
-import { Assurance, Hopwalk, proxy } from "hopwalk";
+import { Hopwalk, proxy } from "hopwalk";
 
 const loadBalancer = proxy({
   name: "load-balancer",
@@ -132,5 +132,7 @@ const hopwalk = new Hopwalk({
   proxies: process.env.NODE_ENV === "development" ? [] : [loadBalancer],
 });
 ```
+
+The routes above ask for `"WEAK"` as text, which keeps a first try short. In your own routes, import `Assurance` from `hopwalk` and write `Assurance.WEAK`. [Result](reference/result.md#clientwith) says why.
 
 Print `hopwalk.describeSettings()` once. It puts your settings into words, so that you can check that they match what you meant.
