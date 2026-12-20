@@ -20,7 +20,7 @@
     "test:changed": "vitest run --since-last-run",
     "test:coverage": "vitest run --coverage --changed",
     "test:mutation": "pnpm --package=@stryker-mutator/core@10.2.0 --package=@stryker-mutator/vitest-runner@10.2.0 dlx stryker run --testRunner vitest --plugins @stryker-mutator/vitest-runner --reporters clear-text --mutate",
-    "check": "pnpm typecheck && pnpm format:check && pnpm lint:docs && node scripts/no-unrun-test-files.ts && pnpm test",
+    "check": "pnpm typecheck && pnpm format:check && pnpm lint:docs && node scripts/no-unrun-test-files.ts && pnpm test && node scripts/check-package.ts",
     "prepare": "lefthook install"
   },
   "devDependencies": {

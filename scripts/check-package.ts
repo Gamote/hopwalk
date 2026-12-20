@@ -1,0 +1,218 @@
+// The packages as an app installs them: each one packed (which builds it) and unpacked into a folder
+// where, as with pnpm, it finds only the packages it declares. Then an app's code is compiled against
+// them with declarations and run, the documentation's examples are compiled, its list of codes is
+// compared with the packages', and every package is loaded by import and by require.
+import { spawnSync } from "node:child_process";
+import {
+  copyFileSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+const root = path.resolve(import.meta.dirname, "..");
+/** The private package whose tests are an app's: it declares every package and framework they use. */
+const tests = path.join(root, "packages", "tests");
+const unnameable =
+  "A type the app's declarations name is not exported by any package: export it from the src/index.ts of the package it belongs to.";
+
+interface Manifest {
+  readonly name: string;
+  readonly private?: boolean;
+  readonly dependencies?: Readonly<Record<string, string>>;
+  readonly peerDependencies?: Readonly<Record<string, string>>;
+  readonly devDependencies?: Readonly<Record<string, string>>;
+}
+
+class PackageCheckError extends Error {}
+
+function run(command: string, args: readonly string[], cwd: string): string {
+  const result = spawnSync(command, args, {
+    cwd,
+    encoding: "utf8",
+    env: { ...process.env, PWD: cwd },
+  });
+  const output = `${result.stdout}${result.stderr}`.trim();
+  if (result.status !== 0)
+    throw new PackageCheckError(`${command} ${args.join(" ")} failed:\n${output}`);
+  return output;
+}
+
+/**
+ * Writes every `ts` block of the tracked Markdown files to a file of its own, on the same lines as in
+ * the page, so that a compiler error names the page and the line.
+ */
+function writeExamples(folder: string): number {
+  let count = 0;
+  for (const page of run("git", ["ls-files", "*.md"], root).split("\n")) {
+    if (lstatSync(path.join(root, page)).isSymbolicLink()) continue;
+    const text = readFileSync(path.join(root, page), "utf8");
+    for (const { 1: code = "", index } of text.matchAll(/^```ts\n(.*?)^```$/gms)) {
+      count += 1;
+      const file = path.join(folder, `${page}.${count}.ts`);
+      mkdirSync(path.dirname(file), { recursive: true });
+      const linesBefore = text.slice(0, index).split("\n").length;
+      writeFileSync(file, "\n".repeat(linesBefore) + code);
+    }
+  }
+  return count;
+}
+
+/** Compares the codes in each section of `docs/reference/codes.md` with the ones the packages export. */
+function checkCodes(app: string): void {
+  const load = createRequire(path.join(app, "package.json"));
+  const { AnomalyCode, ConfigErrorCode, StopReason, WarningCode } = load("hopwalk");
+  const { CloudflareAnomalyCode } = load("@hopwalk/proxy-cloudflare");
+  const sections: Record<string, object> = {
+    Anomalies: { ...AnomalyCode, ...CloudflareAnomalyCode },
+    "Stop reasons": StopReason,
+    Warnings: WarningCode,
+    "Configuration errors": ConfigErrorCode,
+  };
+  const page = readFileSync(path.join(root, "docs", "reference", "codes.md"), "utf8");
+  for (const [title, codes] of Object.entries(sections)) {
+    const section = page.split(/^## /m).find((text) => text.startsWith(`${title}\n`)) ?? "";
+    const listed = Array.from(section.matchAll(/^\| `([A-Z_]+)`/gm), ([, code]) => code);
+    const exported: unknown[] = Object.values(codes);
+    const missing = exported.filter((code) => !listed.includes(code as string));
+    const unknown = listed.filter((code) => !exported.includes(code));
+    if (missing.length > 0 || unknown.length > 0)
+      throw new PackageCheckError(
+        `docs/reference/codes.md, "${title}": not listed: ${missing.join(", ") || "none"}; listed, but not a code: ${unknown.join(", ") || "none"}`,
+      );
+  }
+}
+
+function manifestOf(folder: string): Manifest {
+  return JSON.parse(readFileSync(path.join(folder, "package.json"), "utf8"));
+}
+
+function link(target: string, modules: string, name: string): void {
+  const place = path.join(modules, name);
+  mkdirSync(path.dirname(place), { recursive: true });
+  symlinkSync(target, place, "junction");
+}
+
+/**
+ * Packs the published packages and installs them for the app, each in a `node_modules` folder of its
+ * own that holds, beside it, the packages it declares and no other. Returns their names.
+ */
+function install(work: string, app: string): string[] {
+  const installed = new Map<string, string>();
+  for (const folder of readdirSync(path.join(root, "packages"))) {
+    const source = path.join(root, "packages", folder);
+    const { name, private: unpublished } = manifestOf(source);
+    if (unpublished) continue;
+    const tarball = path.join(work, `${folder}.tgz`);
+    run("pnpm", ["pack", "--out", tarball], source);
+    const target = path.join(work, "packed", folder, "node_modules", name);
+    mkdirSync(target, { recursive: true });
+    run("tar", ["-xzf", tarball, "-C", target, "--strip-components=1"], work);
+    installed.set(name, target);
+  }
+  for (const [name, target] of installed) {
+    const { dependencies, peerDependencies } = manifestOf(target);
+    for (const needed of Object.keys({ ...dependencies, ...peerDependencies })) {
+      const found = installed.get(needed);
+      if (found === undefined)
+        throw new PackageCheckError(`${name} needs ${needed}, which is not a package of ours`);
+      link(found, target.slice(0, -name.length), needed);
+    }
+  }
+  for (const name of Object.keys(manifestOf(tests).devDependencies ?? {}))
+    link(
+      installed.get(name) ?? path.join(tests, "node_modules", name),
+      path.join(app, "node_modules"),
+      name,
+    );
+  return [...installed.keys()];
+}
+
+function check(work: string): { packages: number; examples: number } {
+  const app = path.join(work, "app");
+  const packages = install(work, app);
+  writeFileSync(path.join(app, "package.json"), JSON.stringify({ type: "module" }));
+  mkdirSync(path.join(app, "src"));
+  copyFileSync(path.join(tests, "test", "consumer", "app.ts"), path.join(app, "src", "app.ts"));
+  writeFileSync(
+    path.join(app, "tsconfig.json"),
+    JSON.stringify({
+      compilerOptions: {
+        target: "ES2024",
+        lib: ["ES2024"],
+        module: "NodeNext",
+        moduleResolution: "NodeNext",
+        types: ["node"],
+        strict: true,
+        declaration: true,
+        outDir: "out",
+        rootDir: "src",
+      },
+      files: ["src/app.ts"],
+    }),
+  );
+  const examples = writeExamples(path.join(app, "examples"));
+  writeFileSync(
+    path.join(app, "examples", "tsconfig.json"),
+    JSON.stringify({
+      extends: "../tsconfig.json",
+      compilerOptions: { declaration: false, noEmit: true, rootDir: "." },
+      files: [],
+      include: ["."],
+    }),
+  );
+  const tsc = path.join(root, "node_modules", "typescript", "bin", "tsc");
+  try {
+    run(process.execPath, [tsc, "-p", app], app);
+  } catch (error) {
+    if (error instanceof PackageCheckError && error.message.includes("cannot be named"))
+      throw new PackageCheckError(`${error.message}\n${unnameable}`);
+    throw error;
+  }
+  run(process.execPath, [tsc, "-p", path.join(app, "examples")], app);
+  const declarations = readFileSync(path.join(app, "out", "app.d.ts"), "utf8");
+  const deep = declarations.match(/import\("(?:\.|\/|[^"]*node_modules)[^"]*"\)\.\w+/g);
+  if (deep !== null)
+    throw new PackageCheckError(
+      `app.d.ts reaches into a package's files, which an app elsewhere cannot resolve:\n${deep.join("\n")}\n${unnameable}`,
+    );
+  run(process.execPath, [path.join(app, "out", "app.js")], app);
+
+  checkCodes(app);
+
+  writeFileSync(
+    path.join(app, "load.js"),
+    `import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+for (const name of ${JSON.stringify(packages)}) {
+  const imported = Object.keys(await import(name)).sort().join();
+  const required = Object.keys(require(name)).sort().join();
+  if (imported === "" || imported !== required)
+    throw new Error(name + " exports " + JSON.stringify(imported) + " by import and " + JSON.stringify(required) + " by require");
+}`,
+  );
+  run(process.execPath, [path.join(app, "load.js")], app);
+  return { packages: packages.length, examples };
+}
+
+const work = mkdtempSync(path.join(tmpdir(), "hopwalk-package-"));
+try {
+  const { packages, examples } = check(work);
+  console.log(
+    `package check: ${packages} packages load by import and by require; an app compiles against them with declarations and runs; ${examples} examples in the documentation compile`,
+  );
+} catch (error) {
+  if (!(error instanceof PackageCheckError)) throw error;
+  console.error(`package check: ${error.message}`);
+  process.exitCode = 1;
+} finally {
+  rmSync(work, { recursive: true, force: true });
+}
