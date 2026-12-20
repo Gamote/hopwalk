@@ -1,0 +1,6 @@
+hopwalk@0.1.1:
+  dir: packages/hopwalk
+  intents:
+    - new-trees-look
+    - sharp-eggs-wash
+    - wet-foxes-deny
