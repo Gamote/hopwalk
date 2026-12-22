@@ -77,7 +77,7 @@ export default createMiddleware([(_event, next) => refuseStrangers() ?? next()])
 
 SolidStart runs that file only when `vite.config.ts` names it, as in `solidStart({ middleware: "./src/middleware/index.ts" })`. Without that, the list does nothing, and you get no error.
 
-To close only a part, don't compare paths in the middleware. Each server function has an address of its own, `/_server`, so everyone could still call those of a protected page. Ask the list in the function that gives out the data:
+To close only a part, don't compare paths in the middleware. All server functions answer under `/_server`, so everyone could still call those of a protected page. Ask the list in the function that gives out the data:
 
 ```tsx
 // src/routes/admin.tsx

@@ -126,7 +126,7 @@ Some things stay open in any case, because Nitro answers them before it asks you
 
 ## Where to go next
 
-- [Limit requests](../guides/limit-requests.md) explains the key for a rate limit, here `context.client.rateLimitKey()`. Take it for tries to log in as well: the visitor chooses the first address in `X-Forwarded-For`.
+- [Limit requests](../guides/limit-requests.md) explains the key for a rate limit, here `context.client.rateLimitKey()`. Use it to limit logins too, and never the first address in `X-Forwarded-For`, which the visitor chooses.
 - [Log addresses](../guides/log-addresses.md) shows what to write into a log.
 - [Call another service](../guides/call-another-service.md) passes the visitor's address on.
 - [http or https](../guides/http-or-https.md) shows what your proxy has to send, so that `protocol` in the result is right.
