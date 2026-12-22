@@ -25,6 +25,21 @@ const tests = path.join(root, "packages", "tests");
 const unnameable =
   "A type the app's declarations name is not exported by any package: export it from the src/index.ts of the package it belongs to.";
 
+/**
+ * What the examples use of Next.js, which is too large to install for its types alone. It can't notice
+ * a change in Next.js.
+ */
+const notInstalled = `declare module "next/headers" {
+  export function headers(): Promise<Headers>;
+}
+declare module "next/server" {
+  export class NextRequest extends Request {}
+  export class NextResponse extends Response {
+    static next(init: { request: { headers: Headers } }): NextResponse;
+  }
+}
+`;
+
 interface Manifest {
   readonly name: string;
   readonly private?: boolean;
@@ -50,7 +65,8 @@ function run(command: string, args: readonly string[], cwd: string): string {
 /**
  * Writes every `ts` block of the tracked Markdown files to a file of its own, on the same lines as in
  * the page, so that a compiler error names the page and the line. A block that starts with its file's
- * name, as in `// hopwalk.ts`, can be imported by that name from the other blocks of the same page.
+ * name, as in `// hopwalk.ts` or `// lib/visitor.ts`, can be imported by that name from the other
+ * blocks of the same page.
  */
 function writeExamples(folder: string): number {
   let count = 0;
@@ -63,14 +79,16 @@ function writeExamples(folder: string): number {
       mkdirSync(path.dirname(file), { recursive: true });
       const linesBefore = text.slice(0, index).split("\n").length;
       writeFileSync(file, "\n".repeat(linesBefore) + code);
-      const name = /^\/\/ ([\w-]+)\.ts\n/.exec(code)?.[1];
+      const name = /^\/\/ ([\w/-]+)\.ts\n/.exec(code)?.[1];
       if (name === undefined) continue;
       const named = path.join(path.dirname(file), `${name}.ts`);
       if (existsSync(named))
         throw new PackageCheckError(
           `${page} has two examples named ${name}.ts; give one of them another name`,
         );
-      writeFileSync(named, `export * from "./${count}.js";\n`);
+      mkdirSync(path.dirname(named), { recursive: true });
+      const up = "../".repeat(name.split("/").length - 1);
+      writeFileSync(named, `export * from "./${up}${count}.js";\n`);
     }
   }
   return count;
@@ -189,11 +207,18 @@ function check(work: string): { packages: number; examples: number } {
     }),
   );
   const examples = writeExamples(path.join(app, "examples"));
+  writeFileSync(path.join(app, "examples", "not-installed.d.ts"), notInstalled);
   writeFileSync(
     path.join(app, "examples", "tsconfig.json"),
     JSON.stringify({
       extends: "../tsconfig.json",
-      compilerOptions: { declaration: false, noEmit: true, rootDir: "." },
+      compilerOptions: {
+        declaration: false,
+        noEmit: true,
+        rootDir: ".",
+        // The alias that a new Next.js app has.
+        paths: { "@/*": ["./docs/frameworks/nextjs.md/*.ts"] },
+      },
       files: [],
       include: ["."],
     }),

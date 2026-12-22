@@ -30,4 +30,18 @@ The proxy also has to add the visitor's address to `X-Forwarded-For`, because ot
 proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 ```
 
+A `location` that has a `proxy_set_header` of its own [ignores the ones outside it](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header). Repeat this line there, because nginx otherwise passes on what the visitor wrote.
+
 If your visitors use `https`, let nginx [pass that on](../guides/http-or-https.md#pass-on-https) as well.
+
+## Send a secret
+
+Some frameworks don't tell your app who connected, such as [Next.js](../frameworks/nextjs.md). hopwalk can't check nginx by its address then. Let nginx send a secret instead, a long random text that only nginx and your app know:
+
+```nginx
+proxy_set_header X-Nginx-Secret "put your own text here";
+```
+
+nginx writes it over whatever a visitor sends under this name. `openssl rand -hex 32` makes such a text, and your app gets it as an environment variable. [Next.js](../frameworks/nextjs.md) shows the settings for a framework that hides the connection, and [Check a secret](../guides/write-a-proxy.md#check-a-secret) explains the check.
+
+The secret arrives in your app beside the other headers. Keep it out of your log, and don't pass it on to another server, because whoever knows it can make up any address.
