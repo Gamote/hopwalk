@@ -1,0 +1,65 @@
+{
+  "name": "@hopwalk/proxy-azure-front-door",
+  "version": "0.1.0",
+  "description": "Azure Front Door for hopwalk.",
+  "keywords": [
+    "hopwalk",
+    "azure",
+    "front-door",
+    "cdn",
+    "client-ip",
+    "real-ip",
+    "x-forwarded-for"
+  ],
+  "homepage": "https://github.com/Gamote/hopwalk/tree/main/packages/proxy-azure-front-door#readme",
+  "bugs": {
+    "url": "https://github.com/Gamote/hopwalk/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Gamote/hopwalk.git",
+    "directory": "packages/proxy-azure-front-door"
+  },
+  "license": "MIT",
+  "author": "David Gamote",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.13"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./package.json": "./package.json"
+    }
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc",
+    "prepack": "pnpm build",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "hopwalk": "workspace:^"
+  },
+  "devDependencies": {
+    "@hopwalk/ranges-azure-front-door": "workspace:*",
+    "hopwalk": "workspace:*",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

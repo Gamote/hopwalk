@@ -4,6 +4,7 @@ import { awsLambdaInput } from "@hopwalk/adapter-aws-lambda";
 import { fastifyAdapter } from "@hopwalk/adapter-fastify";
 import { nodeInput } from "@hopwalk/adapter-node";
 import { awsAlb } from "@hopwalk/proxy-aws-alb";
+import { azureFrontDoor } from "@hopwalk/proxy-azure-front-door";
 import { CloudflareAnomalyCode, cloudflare } from "@hopwalk/proxy-cloudflare";
 import { awsCloudfrontRanges } from "@hopwalk/ranges-aws-cloudfront";
 import { azureFrontDoorRanges } from "@hopwalk/ranges-azure-front-door";
@@ -55,6 +56,7 @@ describe("every way visitors arrive", () => {
   const FAKED = "1.1.1.1";
   const EDGE = "172.68.4.9";
   const CLOUDFRONT = "130.176.4.9";
+  const FRONT_DOOR = "147.243.0.9";
 
   const straight = new Hopwalk();
   const balancer = new Hopwalk({ proxies: [awsAlb({ trust: LB })] });
@@ -96,6 +98,12 @@ describe("every way visitors arrive", () => {
       }),
     ],
   });
+  const profileId = "a0a0a0a0-bbbb-cccc-dddd-e1e1e1e1e1e1";
+  const frontDoor = azureFrontDoor({ trust: azureFrontDoorRanges, profileId });
+  const behindFrontDoor = new Hopwalk({ proxies: [frontDoor] });
+  const frontDoorAndGateway = new Hopwalk({
+    proxies: [proxy({ name: "gateway", trust: LB, reads: { forwardedFor: 1 } }), frontDoor],
+  });
   const vercel = new Hopwalk({
     proxies: [
       proxy({
@@ -133,6 +141,13 @@ describe("every way visitors arrive", () => {
     "x-real-ip": FAKED,
     "cf-connecting-ip": FAKED,
     "fastly-client-ip": FAKED,
+  };
+  const viaFrontDoor = {
+    ...allFaked,
+    "x-forwarded-for": `${FAKED}, ${VISITOR}`,
+    "x-azure-clientip": FAKED,
+    "x-azure-socketip": VISITOR,
+    "x-azure-fdid": profileId,
   };
   const viaCloudflare = {
     "x-forwarded-for": `${FAKED}, ${VISITOR}`,
@@ -245,6 +260,23 @@ describe("every way visitors arrive", () => {
       Assurance.STRONG,
     ],
     [
+      "through Azure Front Door",
+      behindFrontDoor.resolve(server(FRONT_DOOR, viaFrontDoor)),
+      "azure-front-door",
+      Assurance.WEAK,
+    ],
+    [
+      "through Azure Front Door and a gateway",
+      frontDoorAndGateway.resolve(
+        server("10.10.3.21", {
+          ...viaFrontDoor,
+          "x-forwarded-for": `${FAKED}, ${VISITOR}, ${FRONT_DOOR}`,
+        }),
+      ),
+      "azure-front-door",
+      Assurance.WEAK,
+    ],
+    [
       "to Vercel, which overwrites X-Forwarded-For",
       vercel.resolve(platform("vercel", { ...allFaked, "x-forwarded-for": VISITOR })),
       "vercel",
@@ -276,6 +308,19 @@ describe("every way visitors arrive", () => {
         server("10.10.3.21", {
           ...allFaked,
           "x-forwarded-for": `${FAKED}, ${CLOUDFRONT}, ${VISITOR}`,
+        }),
+      ),
+    ],
+    [
+      "the server behind Azure Front Door, knowing its ID",
+      behindFrontDoor.resolve(server(VISITOR, { ...viaFrontDoor, "x-forwarded-for": FAKED })),
+    ],
+    [
+      "the gateway behind Azure Front Door, knowing its ID",
+      frontDoorAndGateway.resolve(
+        server("10.10.3.21", {
+          ...viaFrontDoor,
+          "x-forwarded-for": `${FAKED}, ${FRONT_DOOR}, ${VISITOR}`,
         }),
       ),
     ],

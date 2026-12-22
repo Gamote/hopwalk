@@ -14,3 +14,5 @@ for (const range of azureFrontDoorRanges) console.log(range);
 ```
 
 Microsoft changes these ranges several times a year, so keep this package up to date, or let your app [fetch the list while it runs](https://github.com/Gamote/hopwalk/blob/main/docs/guides/keep-a-list-up-to-date.md). hopwalk treats a request from a range that is missing here as one that didn't come through Front Door.
+
+[The page on Azure Front Door](https://github.com/Gamote/hopwalk/blob/main/docs/setups/azure-front-door.md) shows how to use the list with hopwalk.

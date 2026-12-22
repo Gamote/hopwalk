@@ -14,6 +14,7 @@
     "@hopwalk/adapter-koa": "workspace:*",
     "@hopwalk/adapter-node": "workspace:*",
     "@hopwalk/proxy-aws-alb": "workspace:*",
+    "@hopwalk/proxy-azure-front-door": "workspace:*",
     "@hopwalk/proxy-cloudflare": "workspace:*",
     "@hopwalk/ranges-aws-cloudfront": "workspace:*",
     "@hopwalk/ranges-azure-front-door": "workspace:*",

@@ -391,6 +391,21 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@26.6.12))
 
+  packages/proxy-azure-front-door:
+    devDependencies:
+      '@hopwalk/ranges-azure-front-door':
+        specifier: workspace:*
+        version: link:../ranges-azure-front-door
+      hopwalk:
+        specifier: workspace:*
+        version: link:../hopwalk
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@26.6.12))
+
   packages/proxy-cloudflare:
     devDependencies:
       '@hopwalk/ranges-cloudflare':
@@ -489,6 +504,9 @@ importers:
       '@hopwalk/proxy-aws-alb':
         specifier: workspace:*
         version: link:../proxy-aws-alb
+      '@hopwalk/proxy-azure-front-door':
+        specifier: workspace:*
+        version: link:../proxy-azure-front-door
       '@hopwalk/proxy-cloudflare':
         specifier: workspace:*
         version: link:../proxy-cloudflare

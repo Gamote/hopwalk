@@ -16,6 +16,7 @@ Find what stands in front of your app, copy the settings, and go through the poi
 | two CDNs, where each request uses one         | [Cloudflare or Fastly](several-ways.md#cloudflare-or-fastly)                                                     |
 | something else for some of the requests       | [Two ways to your app](several-ways.md#two-ways-to-your-app)                                                     |
 | CloudFront                                    | [CloudFront](cloudfront.md)                                                                                      |
+| Azure Front Door                              | [Azure Front Door](azure-front-door.md)                                                                          |
 | a platform that runs your code                | [AWS Lambda](aws-lambda.md), [Vercel](vercel.md), [Cloudflare Workers](cloudflare-workers.md)                    |
 | your own server, which calls your API         | [A frontend server that calls your API](../guides/call-another-service.md#a-frontend-server-that-calls-your-api) |
 | something else                                | [Another proxy](another-proxy.md)                                                                                |
@@ -81,7 +82,7 @@ const hopwalk = new Hopwalk({
 
 Every container in the network can connect to your app, so the address is `WEAK`. Give only the proxy a `ports` entry, and not the app. Docker [passes some requests on itself](https://coolify.io/docs/troubleshoot/applications/wrong-client-ip), and they come from the address that the host has in this network, its gateway address. It is in the subnet too, so a visitor who reached the app's own port could make up an address. The gateway address can also take the place of a visitor who comes to your proxy over IPv6. With `edge: true` you then get no address instead of this one. The page behind the link shows how to turn on IPv6 for the network, which gives it a second subnet to add to `trust`. For the same reason, [`repeats`](../reference/settings.md#repeats) isn't safe with the whole subnet.
 
-If a CDN stands in front of your proxy, it goes second in the list, and `edge: true` moves to it. `cloudflare` has it built in.
+If a CDN stands in front of your proxy, it goes second in the list, and `edge: true` moves to it. `azureFrontDoor` and `cloudflare` have it built in.
 
 The addresses of a CDN come with its list, so update that package regularly. And if your proxy moves to a network that you don't trust yet, there is no visitor until you add it. [Troubleshooting](../guides/troubleshooting.md#not_trusted) shows how to find the address.
 

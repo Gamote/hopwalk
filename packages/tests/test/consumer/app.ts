@@ -9,7 +9,9 @@ import { honoAdapter } from "@hopwalk/adapter-hono";
 import { koaAdapter } from "@hopwalk/adapter-koa";
 import { nodeInput } from "@hopwalk/adapter-node";
 import { awsAlb } from "@hopwalk/proxy-aws-alb";
+import { azureFrontDoor } from "@hopwalk/proxy-azure-front-door";
 import { cloudflare } from "@hopwalk/proxy-cloudflare";
+import { azureFrontDoorRanges } from "@hopwalk/ranges-azure-front-door";
 import { cloudflareRanges } from "@hopwalk/ranges-cloudflare";
 import express from "express";
 import Fastify from "fastify";
@@ -43,6 +45,8 @@ import Koa from "koa";
 const lb = ipRanges(["10.10.0.0/16"], { exclusive: "only the load balancer" });
 export const alb = awsAlb({ trust: lb });
 export const cf = cloudflare({ trust: cloudflareRanges });
+const profileId = "a0a0a0a0-bbbb-cccc-dddd-e1e1e1e1e1e1";
+export const frontDoor = azureFrontDoor({ trust: azureFrontDoorRanges, profileId });
 export const token = credential("token", () => true);
 export const gateway = defineProxy({
   name: "gateway",
@@ -53,6 +57,8 @@ export const gateway = defineProxy({
   view: (at) => ({ seen: at.report }),
 });
 export const cdn = oneOf({ name: "cdn", members: [cf, gateway] });
+export const frontDoorReason = new Hopwalk({ proxies: [frontDoor] }).resolve(unreadableInput())
+  .stoppedAt?.reason;
 export const nginx = proxy({ name: "nginx", trust: lb, reads: { forwardedFor: 1 } });
 const office = proxy({ name: "office", trust: ["10.50.0.0/16"], reads: { forwardedFor: 1 } });
 export const wayIn = oneOf({ name: "way-in", members: [[nginx, cf], office] });
@@ -100,6 +106,7 @@ export const atFn = result.at.bind(result);
 export const { rateLimitKey } = result;
 export const makeCloudflare = cloudflare;
 export const makeAlb = awsAlb;
+export const makeFrontDoor = azureFrontDoor;
 export function resolveAgain(input: Parameters<typeof hopwalk.resolve>[0]) {
   return hopwalk.resolve(input);
 }
@@ -172,5 +179,7 @@ export const viaHeader = <C extends Trust, N extends string>(name: N, trust: C &
   proxy({ name, trust, reads: { header: "x-client" } });
 export const viaAlb = <C extends Trust>(trust: C & CheckTrust<C>) => awsAlb({ trust });
 export const viaCloudflare = <C extends Trust>(trust: C & CheckTrust<C>) => cloudflare({ trust });
+export const viaFrontDoor = <C extends Trust>(trust: C & CheckTrust<C>) =>
+  azureFrontDoor({ trust, profileId });
 export const eitherOf = <C extends Trust>(trust: C & CheckTrust<C>) =>
   oneOf({ name: "either", members: [viaHeader("a", trust), viaHeader("b", trust)] });

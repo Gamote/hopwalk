@@ -77,6 +77,8 @@ A stop reason says why hopwalk couldn't follow the request to its end. [Troubles
 | `AMBIGUOUS_PROXY`  | Two members of a `oneOf` are trusted at the same time. |
 | `INTERNAL_ERROR`   | hopwalk couldn't read the request.                     |
 
+`azureFrontDoor` has one more, `OTHER_PROFILE`: the request didn't come with the ID of [your own Front Door](../setups/azure-front-door.md).
+
 ## Warnings
 
 A warning tells you about a mistake in your code or your settings. You get each one once, or once for each function, proxy or size that its message names. Only `MOST_REQUESTS_WITHOUT_ADDRESS` comes again for as long as it is true, and [Troubleshooting](../guides/troubleshooting.md#i-see-a-warning) says how to fix it.

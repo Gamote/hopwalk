@@ -27,6 +27,7 @@ You probably don't have to write yours from scratch, because [Choose your setup]
   - [Options of every proxy](#options-of-every-proxy)
   - [`proxy`](#proxy)
   - [`awsAlb`](#awsalb)
+  - [`azureFrontDoor`](#azurefrontdoor)
   - [`cloudflare`](#cloudflare)
   - [`oneOf`](#oneof)
 - Recognize a proxy
@@ -75,14 +76,14 @@ Returns your settings in words: how hopwalk recognizes each proxy, what it reads
 
 ## Options of every proxy
 
-`proxy`, `awsAlb` and `cloudflare` all take these:
+`proxy`, `awsAlb`, `azureFrontDoor` and `cloudflare` all take these:
 
-| Option          | Type                           | Default                                  | What it does                                 |
-| --------------- | ------------------------------ | ---------------------------------------- | -------------------------------------------- |
-| `trust`         | [see below](#what-trust-takes) | you must set it                          | Says how to recognize the proxy              |
-| `name`          | text                           | `"proxy"`, `"aws-alb"` or `"cloudflare"` | Names the proxy in the result                |
-| `required`      | boolean or function            | `true`                                   | Says whether every request comes through it  |
-| `treatAsStrong` | text                           | none                                     | Makes the address `STRONG`, with your reason |
+| Option          | Type                           | Default                                                        | What it does                                 |
+| --------------- | ------------------------------ | -------------------------------------------------------------- | -------------------------------------------- |
+| `trust`         | [see below](#what-trust-takes) | you must set it                                                | Says how to recognize the proxy              |
+| `name`          | text                           | `"proxy"`, `"aws-alb"`, `"azure-front-door"` or `"cloudflare"` | Names the proxy in the result                |
+| `required`      | boolean or function            | `true`                                                         | Says whether every request comes through it  |
+| `treatAsStrong` | text                           | none                                                           | Makes the address `STRONG`, with your reason |
 
 Without `trust`, your app doesn't start. Two proxies can't have the same `name`.
 
@@ -144,7 +145,7 @@ Give it the exact `User-Agent` that your proxy's health checks send, as in `{ us
 
 ### `edge`
 
-Set `edge: true` on the outermost proxy, the last one in your list, which visitors connect to from the internet. Visitors from the internet never have a private address, so hopwalk then refuses one from this proxy. If your visitors can have one, as in a company network, write `edge: { allowPrivate: true }`. `cloudflare` always counts as the edge.
+Set `edge: true` on the outermost proxy, the last one in your list, which visitors connect to from the internet. Visitors from the internet never have a private address, so hopwalk then refuses one from this proxy. If your visitors can have one, as in a company network, write `edge: { allowPrivate: true }`. `azureFrontDoor` and `cloudflare` always count as the edge.
 
 ### `repeats`
 
@@ -189,6 +190,26 @@ export const loadBalancer = awsAlb({
 ```
 
 It reads the last address of `X-Forwarded-For`, takes the visitor's [`protocol`](result.md#protocol) from `X-Forwarded-Proto`, and recognizes the load balancer's health checks. Besides the [options of every proxy](#options-of-every-proxy), it takes [`allowPort`](#allowport), [`edge`](#edge) and [`repeats`](#repeats), for requests that pass several load balancers in the same subnets.
+
+## `azureFrontDoor`
+
+Describes Azure Front Door. It comes from `@hopwalk/proxy-azure-front-door`, and the list of Front Door's addresses from `@hopwalk/ranges-azure-front-door`.
+
+```ts
+import { azureFrontDoor } from "@hopwalk/proxy-azure-front-door";
+import { azureFrontDoorRanges } from "@hopwalk/ranges-azure-front-door";
+
+export const frontDoor = azureFrontDoor({
+  trust: azureFrontDoorRanges,
+  profileId: "a0a0a0a0-bbbb-cccc-dddd-e1e1e1e1e1e1",
+});
+```
+
+It reads the last address of `X-Forwarded-For`, takes the visitor's [`protocol`](result.md#protocol) from `X-Forwarded-Proto`, and knows the `User-Agent` of Front Door's health checks. Besides the [options of every proxy](#options-of-every-proxy), it needs your `profileId`.
+
+That is the Front Door ID of your profile, which [the Azure portal shows](../setups/azure-front-door.md). A request with another ID or with none gives no address, and the stop reason is `OTHER_PROFILE`. If the text isn't such an ID, your app doesn't start.
+
+`azureFrontDoorRangesAsOf` is the day on which the list of addresses was taken.
 
 ## `cloudflare`
 
@@ -276,7 +297,7 @@ In the result, `result.at(name).view?.chosen` is the name of the proxy that the 
 
 The word `"why"` stands for your own reason. In these places you promise something that hopwalk can't check, so write down why it holds. [How it works](../how-it-works.md#weak-and-strong) explains `WEAK` and `STRONG`.
 
-`cloudflareRanges`, `awsCloudfrontRanges` and `fastlyRanges` are plain lists. To combine one with a secret, make it a set first: `[ipRanges(cloudflareRanges), credential("name", check)]`.
+`cloudflareRanges`, `awsCloudfrontRanges`, `azureFrontDoorRanges` and `fastlyRanges` are plain lists. To combine one with a secret, make it a set first: `[ipRanges(cloudflareRanges), credential("name", check)]`.
 
 ### `ipRanges`
 
@@ -376,4 +397,4 @@ It works only for the first proxy, and never on a normal network connection, whe
 
 IPv6 addresses come back in their short form, so two equal addresses are also equal as text. `parseIp(text)` applies the same rules in your own code, and returns the address or `undefined`.
 
-A proxy can't report an address that no visitor can have, such as `0.0.0.0` or a multicast address. A private one is refused from `cloudflare`, and from a proxy with `edge: true`. That includes an IPv6 address that is made from a private IPv4 address (6to4 or Teredo), such as `2002:7f00:1::`, which holds `127.0.0.1`.
+A proxy can't report an address that no visitor can have, such as `0.0.0.0` or a multicast address. A private one is refused from `azureFrontDoor` and `cloudflare`, and from a proxy with `edge: true`. That includes an IPv6 address that is made from a private IPv4 address (6to4 or Teredo), such as `2002:7f00:1::`, which holds `127.0.0.1`.

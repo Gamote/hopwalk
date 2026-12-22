@@ -26,7 +26,7 @@ app.addHook("onRequest", async (request, reply) => {
 });
 ```
 
-`awsAlb` and `cloudflare` know their header, so with them you write nothing. nginx and HAProxy write it only [when you tell them to](#pass-on-https). Packages that ask for `request.protocol`, such as [`@fastify/session`](https://github.com/fastify/session) and [`express-session`](https://github.com/expressjs/session), get the right answer without a setting of their own. In Express, `req.secure` is right as well. In Koa it is `ctx.protocol` and `ctx.secure`, and [`koa-session`](https://github.com/koajs/session) needs no setting for it either. Hono has no such property, so ask `hopwalkHono.resolve(c).protocol` there.
+`awsAlb`, `azureFrontDoor` and `cloudflare` know their header, so with them you write nothing. nginx and HAProxy write it only [when you tell them to](#pass-on-https). Packages that ask for `request.protocol`, such as [`@fastify/session`](https://github.com/fastify/session) and [`express-session`](https://github.com/expressjs/session), get the right answer without a setting of their own. In Express, `req.secure` is right as well. In Koa it is `ctx.protocol` and `ctx.secure`, and [`koa-session`](https://github.com/koajs/session) needs no setting for it either. Hono has no such property, so ask `hopwalkHono.resolve(c).protocol` there.
 
 The answer comes from the proxy that the visitor connected to. For someone who went around it, it comes from the connection to your app. When hopwalk doesn't know, `request.protocol` stays what your framework says, or what your app put there before. If the header is missing, or a second proxy has overwritten it, the warning [`PROTOCOL_MISSING`](troubleshooting.md#i-see-a-warning) tells you which proxy to change. A Network Load Balancer on AWS that has the certificate writes no header at all, so there [you say it yourself](../setups/aws-load-balancer.md#network-load-balancer).
 
@@ -51,4 +51,4 @@ If your visitors use `https`, let the proxy write that down as well. Then name t
 
 Without that line, nginx and HAProxy pass on what the visitor wrote, so visitors can choose the protocol of their own request. For everyone else there is no header, and hopwalk warns with [`PROTOCOL_MISSING`](troubleshooting.md#i-see-a-warning).
 
-When another proxy stands in front, it is the one that visitors connect to. So write `protocol` in its entry and not in this one, and let this proxy pass the header on, as the last column says. `awsAlb` and `cloudflare` have `protocol` built in.
+When another proxy stands in front, it is the one that visitors connect to. So write `protocol` in its entry and not in this one, and let this proxy pass the header on, as the last column says. `awsAlb`, `azureFrontDoor` and `cloudflare` have `protocol` built in.

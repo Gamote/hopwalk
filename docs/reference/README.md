@@ -25,6 +25,7 @@ Below is everything by name, each with a link to the place that explains it. For
 | Function                                                                            | When you need it                                                         |
 | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
 | [`awsAlb()`](settings.md#awsalb)                                                    | Your app runs behind an AWS Application Load Balancer                    |
+| [`azureFrontDoor()`](settings.md#azurefrontdoor)                                    | Your app runs behind Azure Front Door                                    |
 | [`cloudflare()`](settings.md#cloudflare)                                            | Your app runs behind Cloudflare                                          |
 | [`replaceableRanges()`](settings.md#replaceableranges)                              | Your app fetches a CDN's list of addresses while it runs                 |
 | [`specialRanges`](settings.md#specialranges)                                        | The proxy runs on the same machine, or anywhere in your private network  |

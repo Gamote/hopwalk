@@ -23,7 +23,7 @@ Copy the settings for what stands in front of your app:
 
 - Your own proxy: [nginx](setups/nginx.md), [Caddy](setups/caddy.md), [Traefik](setups/traefik.md), [HAProxy](setups/haproxy.md), [Kubernetes](setups/kubernetes.md)
 - A load balancer: [AWS](setups/aws-load-balancer.md), [Google Cloud](setups/google-cloud.md), [one that sends the PROXY protocol](setups/proxy-protocol.md)
-- A CDN: [Cloudflare](setups/cloudflare.md), [CloudFront](setups/cloudfront.md), [Fastly](setups/fastly.md)
+- A CDN: [Cloudflare](setups/cloudflare.md), [CloudFront](setups/cloudfront.md), [Azure Front Door](setups/azure-front-door.md), [Fastly](setups/fastly.md)
 - A platform that runs your code: [AWS Lambda](setups/aws-lambda.md), [Vercel](setups/vercel.md), [Cloudflare Workers](setups/cloudflare-workers.md)
 - [Several ways to your app](setups/several-ways.md), [another proxy](setups/another-proxy.md), or [no proxy at all](setups/README.md#no-proxy)
 
@@ -62,6 +62,7 @@ Install `hopwalk` in every app, and add the packages that your setup needs. The 
 | [`@hopwalk/adapter-node`](../packages/adapter-node)                       | Node's own server, and other frameworks on Node |
 | [`@hopwalk/adapter-aws-lambda`](../packages/adapter-aws-lambda)           | AWS Lambda                                      |
 | [`@hopwalk/proxy-aws-alb`](../packages/proxy-aws-alb)                     | AWS's Application Load Balancer                 |
+| [`@hopwalk/proxy-azure-front-door`](../packages/proxy-azure-front-door)   | Azure Front Door                                |
 | [`@hopwalk/proxy-cloudflare`](../packages/proxy-cloudflare)               | Cloudflare                                      |
 | [`@hopwalk/ranges-aws-cloudfront`](../packages/ranges-aws-cloudfront)     | CloudFront's list of addresses                  |
 | [`@hopwalk/ranges-azure-front-door`](../packages/ranges-azure-front-door) | Azure Front Door's list of addresses            |
