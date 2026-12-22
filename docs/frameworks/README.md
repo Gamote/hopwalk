@@ -20,6 +20,10 @@ A website:
 - [TanStack Start](tanstack-start.md)
 - [SolidStart](solidstart.md)
 
+GraphQL or tRPC:
+
+- [GraphQL](graphql.md)
+
 Live connections:
 
 - [`ws`](ws.md)

@@ -64,6 +64,7 @@ declare const Deno: {
  */
 const untypedPages = [
   "astro",
+  "graphql",
   "nuxt",
   "react-router",
   "socket-io",
@@ -88,6 +89,18 @@ declare module "*+types/home" {
     type ComponentProps = any;
   }
 }
+declare module "*/hopwalk.js" {
+  export const hopwalk: import("hopwalk").Hopwalk;
+  export const hopwalkFastify: any;
+}
+declare module "@apollo/server" {
+  export class ApolloServer<Context> {
+    constructor(options: any);
+    readonly context?: Context;
+  }
+}
+declare module "@apollo/server/standalone";
+declare module "@nestjs/graphql";
 declare module "@react-router/express";
 declare module "@solidjs/router";
 declare module "@solidjs/start";
@@ -107,11 +120,13 @@ declare module "astro" {
   export type APIRoute = any;
   export type MiddlewareHandler = any;
 }
+declare module "graphql";
 declare module "h3" {
   export type H3Event = any;
   export const createError: any;
   export const defineEventHandler: any;
 }
+declare module "rate-limiter-flexible";
 declare module "react-router" {
   export type MiddlewareFunction<T> = any;
   export const Outlet: any;

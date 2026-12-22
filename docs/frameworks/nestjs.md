@@ -163,6 +163,7 @@ A guard on a gateway is asked for its messages and not when somebody connects. A
 
 ## Where to go next
 
+- [GraphQL](graphql.md#in-nestjs) has the decorator for a resolver.
 - [Choose your setup](../setups/README.md) has the settings for what stands in front of your app.
 - [http or https](../guides/http-or-https.md) makes `request.protocol` right behind a proxy with the certificate.
 - [Log addresses](../guides/log-addresses.md) shows what to write into a log.
