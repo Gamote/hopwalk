@@ -328,6 +328,23 @@ describe("explain()", () => {
     },
   );
 
+  it.each([
+    ["for=203.0.113.7", "invalid, 15 characters"],
+    ["for=203.0.113.7, for=10.10.3.21", "duplicate, 31 characters"],
+    ["203.0.113.7", undefined],
+  ])("says that the parts of a Forwarded header can't be read: %s", (forwarded, read) => {
+    const nginx = proxy({ name: "nginx", trust: LB, reads: { header: "forwarded" } });
+    const who = new Hopwalk({ proxies: [nginx] }).resolve({
+      connection: tcp("10.10.3.21"),
+      headers: headersOf({ forwarded }),
+    });
+    expect(who.explain().split("\n").at(-1)).toBe(
+      read === undefined
+        ? "read forwarded: address, 11 characters, 203.0.113.7"
+        : `read forwarded: ${read}. hopwalk reads a single address there, not for=...`,
+    );
+  });
+
   it("counts the addresses that nearer proxies read", () => {
     const behind = proxy({
       name: "behind",

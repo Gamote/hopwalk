@@ -1,7 +1,7 @@
 import type { Anomaly, AnomalyClass, AnomalyData } from "./anomalies.js";
 import { Assurance, isAtLeast } from "./assurance.js";
 import { stopReasonLink } from "./docs-links.js";
-import type { RequestHeaders, SingleRead } from "./headers.js";
+import type { RequestHeaders } from "./headers.js";
 import { ConnectionKind } from "./input.js";
 import { formatAddress, type IpBytes } from "./ip-parse.js";
 import type { ReadLog } from "./request-state.js";
@@ -332,7 +332,7 @@ function explain(
     lines.push(`anomaly: ${anomaly.code}, ${anomaly.class} (${concern.join("")})`);
   }
   if (data.anomaliesDropped > 0) lines.push(`anomalies dropped: ${data.anomaliesDropped}`);
-  const reads = data.reads.map(({ header, read }) => `read ${header}: ${describeRead(read)}`);
+  const reads = data.reads.map((entry) => `read ${entry.header}: ${describeRead(entry)}`);
   lines.push(...new Set(reads));
   const unread = present(unreadHeaders, data.headers);
   if (unread.length > 0)
@@ -351,11 +351,14 @@ function present(names: readonly string[], headers: RequestHeaders | undefined):
   }
 }
 
-function describeRead(read: SingleRead): string {
+function describeRead({ header, read }: ReadLog): string {
   if (read.kind === "missing")
     return read.entries === undefined
       ? "missing"
       : `${read.entries.found} of ${read.entries.needed} addresses`;
-  const address = read.kind === "address" ? `, ${formatAddress(read.ip)}` : "";
-  return `${read.kind}, ${read.length} characters${address}`;
+  const text = `${read.kind}, ${read.length} characters`;
+  if (read.kind === "address") return `${text}, ${formatAddress(read.ip)}`;
+  return header === "forwarded"
+    ? `${text}. hopwalk reads a single address there, not for=...`
+    : text;
 }
