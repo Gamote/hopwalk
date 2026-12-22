@@ -603,6 +603,39 @@ describe("deployments", () => {
     ]);
   });
 
+  // A proxy at 10.30.0.9 that isn't in the settings and doesn't add the visitor to X-Forwarded-For.
+  it.each<[string, readonly AnyProxy[], string | undefined, readonly string[]]>([
+    [
+      "Cloudflare optional: its address, strong",
+      [awsAlb({ trust: LB }), cloudflare({ trust: cloudflareRanges, required: false })],
+      "10.30.0.9",
+      [],
+    ],
+    [
+      "Cloudflare required: nobody",
+      [awsAlb({ trust: LB }), cloudflare({ trust: cloudflareRanges })],
+      undefined,
+      ["REQUIRED_PROXY_NOT_TRUSTED"],
+    ],
+    ["the load balancer alone: its address, strong", [awsAlb({ trust: LB })], "10.30.0.9", []],
+    [
+      "the load balancer alone, as the edge: nobody",
+      [awsAlb({ trust: LB, edge: true })],
+      undefined,
+      ["REPORT_INVALID"],
+    ],
+  ])("a forgotten proxy that hides the visitor, %s", (_, proxies, ip, anomalies) => {
+    const onWarning = vi.fn();
+    const who = new Hopwalk({ proxies, onWarning }).resolve({
+      connection: tcp("10.10.3.21"),
+      headers: new Headers({ "x-forwarded-for": "10.30.0.9" }),
+    });
+    const client = who.clientWith({ minimumAssurance: Assurance.WEAK });
+    expect([client?.ip, client?.assurance]).toEqual([ip, ip && "STRONG"]);
+    expect(codes(who)).toEqual(anomalies);
+    expect(onWarning).not.toHaveBeenCalled();
+  });
+
   it("forwardedFor higher than what the proxy adds: an honest visitor causes a warning, before anyone sends a made-up address", () => {
     const onWarning = vi.fn();
     const hopwalk = new Hopwalk({

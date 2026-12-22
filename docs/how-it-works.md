@@ -43,6 +43,13 @@ If you forget a proxy, every visitor seems to have its address. An allow-list fo
 
 hopwalk can often tell. When the address it ends at is private, and a public one comes before it in `X-Forwarded-For`, a visitor from outside probably came through a proxy that you didn't name, or through several. On the app's own machine, at `127.0.0.1`, any address of another machine is enough. You still get the address, but only as `WEAK`, and hopwalk warns you once with `PROXY_NOT_IN_SETTINGS`. [Troubleshooting](guides/troubleshooting.md#i-get-the-proxys-address-or-the-same-one-for-everybody) shows how to find the proxy. A server of yours that [calls your API for a visitor](guides/choose-your-setup.md#a-frontend-server-that-calls-your-api) looks the same, and so does an office whose computers have public addresses and reach you through its own proxy.
 
+It can't tell when the forgotten proxy doesn't add the visitor to `X-Forwarded-For`. The proxy's own private address then stands there alone, as if a colleague at that address had opened your app. You get it as the visitor's, even as `STRONG` and without a warning, and an allow-list for your own network lets everybody in. Two settings prevent this:
+
+- Keep the outermost proxy required, as it is unless you write `required: false`. A request that didn't come through it gives no address, with `REQUIRED_PROXY_NOT_TRUSTED`.
+- Write [`edge: true`](reference/settings.md#edge) on the outermost proxy that every request comes through, such as a load balancer with nothing in front of it. When it reports a private address, you get none, with `REPORT_INVALID`.
+
+If visitors may skip Cloudflare, you can use neither: Cloudflare is then `required: false`, and your app doesn't start with `edge: true` on the load balancer behind it. Make sure there that each of your proxies adds the address it sees to `X-Forwarded-For`, so that hopwalk can tell.
+
 ## Fully trusted
 
 A result holds the address in two places. `clientWith` returns the visitor only if every check passed, so use it for decisions.
