@@ -24,11 +24,7 @@ If the proxy runs on another machine, trust the address it connects from, as in 
 
 Make sure that nobody can go around the proxy: let the app listen on `127.0.0.1`, or block its port for everyone else.
 
-The proxy also has to add the visitor's address to `X-Forwarded-For`, because otherwise hopwalk reads what the visitor wrote:
-
-| Proxy                                                                                  | What to set | Behind another proxy, also set                                                                               |
-| -------------------------------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------ |
-| [Traefik](https://doc.traefik.io/traefik/reference/install-configuration/entrypoints/) | nothing     | [`forwardedHeaders.trustedIPs`](https://doc.traefik.io/traefik/reference/install-configuration/entrypoints/) |
+The proxy also has to add the visitor's address to `X-Forwarded-For`, because otherwise hopwalk reads what the visitor wrote. Traefik [does that by itself](https://doc.traefik.io/traefik/reference/install-configuration/entrypoints/). Behind another proxy, also set [`forwardedHeaders.trustedIPs`](https://doc.traefik.io/traefik/reference/install-configuration/entrypoints/).
 
 Traefik drops the `X-Forwarded-For` that it receives, unless it comes from an address you told it to trust. That is right while visitors connect to it directly. When a CDN or another proxy stands in front, its entry is dropped too. hopwalk then finds no address for it, or reports [`CLOUDFLARE_HEADERS_DISAGREE`](../reference/codes.md#anomalies) if it is Cloudflare. So give Traefik the addresses of that proxy, and add the proxy as the second one in `proxies`.
 

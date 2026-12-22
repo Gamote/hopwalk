@@ -24,11 +24,7 @@ If the proxy runs on another machine, trust the address it connects from, as in 
 
 Make sure that nobody can go around the proxy: let the app listen on `127.0.0.1`, or block its port for everyone else.
 
-The proxy also has to add the visitor's address to `X-Forwarded-For`, because otherwise hopwalk reads what the visitor wrote:
-
-| Proxy                                                                             | What to set | Behind another proxy, also set                                                      |
-| --------------------------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------------------- |
-| [Caddy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#defaults) | nothing     | [`trusted_proxies`](https://caddyserver.com/docs/caddyfile/options#trusted-proxies) |
+The proxy also has to add the visitor's address to `X-Forwarded-For`, because otherwise hopwalk reads what the visitor wrote. Caddy [does that by itself](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#defaults). Behind another proxy, also set [`trusted_proxies`](https://caddyserver.com/docs/caddyfile/options#trusted-proxies).
 
 Caddy drops the `X-Forwarded-For` that it receives, unless it comes from an address you told it to trust. That is right while visitors connect to it directly. When a CDN or another proxy stands in front, its entry is dropped too. hopwalk then finds no address for it, or reports [`CLOUDFLARE_HEADERS_DISAGREE`](../reference/codes.md#anomalies) if it is Cloudflare. So give Caddy the addresses of that proxy, and add the proxy as the second one in `proxies`.
 

@@ -24,12 +24,12 @@ If the proxy runs on another machine, trust the address it connects from, as in 
 
 Make sure that nobody can go around the proxy: let the app listen on `127.0.0.1`, or block its port for everyone else.
 
-The proxy also has to add the visitor's address to `X-Forwarded-For`, because otherwise hopwalk reads what the visitor wrote:
+The proxy also has to add the visitor's address to `X-Forwarded-For`, because otherwise hopwalk reads what the visitor wrote. In HAProxy, [this line](https://docs.haproxy.org/3.2/configuration.html#4-option%20forwardfor) does it, also behind another proxy:
 
-| Proxy                                                                            | What to set         | Behind another proxy, also set |
-| -------------------------------------------------------------------------------- | ------------------- | ------------------------------ |
-| [HAProxy](https://docs.haproxy.org/3.2/configuration.html#4-option%20forwardfor) | `option forwardfor` | nothing                        |
+```haproxy
+option forwardfor
+```
 
-In HAProxy, write that line without `if-none` and `except`. With `if-none`, HAProxy [adds nothing when the header is already there](https://docs.haproxy.org/3.2/configuration.html#4-option%20forwardfor), and with `except` it adds nothing for the networks you name. Either way, hopwalk would read what the visitor wrote.
+Write it without `if-none` and `except`. With `if-none`, HAProxy [adds nothing when the header is already there](https://docs.haproxy.org/3.2/configuration.html#4-option%20forwardfor), and with `except` it adds nothing for the networks you name. Either way, hopwalk would read what the visitor wrote.
 
 If your visitors use `https`, let HAProxy [pass that on](../guides/http-or-https.md#pass-on-https) as well.

@@ -24,10 +24,10 @@ If the proxy runs on another machine, trust the address it connects from, as in 
 
 Make sure that nobody can go around the proxy: let the app listen on `127.0.0.1`, or block its port for everyone else.
 
-The proxy also has to add the visitor's address to `X-Forwarded-For`, because otherwise hopwalk reads what the visitor wrote:
+The proxy also has to add the visitor's address to `X-Forwarded-For`, because otherwise hopwalk reads what the visitor wrote. In nginx, [this line](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#var_proxy_add_x_forwarded_for) does it, also behind another proxy:
 
-| Proxy                                                                                            | What to set                                                    | Behind another proxy, also set |
-| ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- | ------------------------------ |
-| [nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#var_proxy_add_x_forwarded_for) | `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` | nothing                        |
+```nginx
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+```
 
 If your visitors use `https`, let nginx [pass that on](../guides/http-or-https.md#pass-on-https) as well.
