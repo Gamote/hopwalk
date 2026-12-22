@@ -122,7 +122,7 @@ Either the proxy passes on what the visitor wrote, as nginx does until you set [
 
 ## I see a warning
 
-hopwalk logs each warning once, or once for each proxy or function that it names. To handle them yourself, pass `onWarning` in the settings.
+hopwalk logs a warning once, or once for each proxy or function that it names. Only `MOST_REQUESTS_WITHOUT_ADDRESS` comes again. To handle them yourself, pass `onWarning` in the settings.
 
 - `ASSURANCE_UNREACHABLE` means that you ask for `STRONG`, but your settings can't give it, or not to visitors who come through the proxy that the message names. [Make the address `STRONG`](../reference/settings.md#what-trust-takes), or ask for `WEAK` where [that is enough](../how-it-works.md#weak-and-strong). If you want to refuse those visitors, change nothing.
 - `ADAPTER_REGISTERED_LATE` goes away when you register the adapter before your routes, on the app that serves them.
@@ -130,6 +130,7 @@ hopwalk logs each warning once, or once for each proxy or function that it names
 - `FRAMEWORK_COUNTS_PROXIES` is about a number in the same two settings. Express then takes that many addresses on trust and never checks who connects, so a visitor who finds a shorter way to your app chooses what `req.ip` says. An older Fastify does the same. A newer one trusts nobody when it is given a number, and `request.ip` is your proxy's address. Turn the setting off or don't use them.
 - `PROXY_NOT_IN_SETTINGS` names a private address that came with an address from outside before it in `X-Forwarded-For`. If a proxy of yours has it, add that proxy to `proxies`. If a server of yours has it, [see what your API needs](choose-your-setup.md#a-frontend-server-that-calls-your-api). If neither does, something replaced the visitor's address, and [this section](#i-get-the-proxys-address-or-the-same-one-for-everybody) names what it can be.
 - `FORWARDED_FOR_TOO_HIGH` names a proxy that adds fewer addresses to `X-Forwarded-For` than you wrote in `forwardedFor`. [`reads`](../reference/settings.md#reads) shows how to find the right number. If it is right for most requests, some of them take a shorter way to your app, and on that way anyone can make up an address.
+- `MOST_REQUESTS_WITHOUT_ADDRESS` names the proxy and [the reason](#i-get-no-address) why most requests end there. Often the proxy got new addresses. If the message names private ones and [they belong to your proxy](choose-your-setup.md#find-the-addresses-of-your-proxy), add their network to its `trust`. Don't add them if they are [Docker's gateway](choose-your-setup.md#do-i-have-to-change-the-settings-when-my-proxys-address-changes) or something else that replaced the visitor's address. When the message names none, most requests go around your proxy, or its public addresses changed. hopwalk repeats this at most every 10 minutes, until it is no longer true.
 - `UNEXPECTED_ERROR` means that a function you gave hopwalk failed, such as the `read` of your own proxy. The message names the function, and `error` in `onWarning` says why. The console doesn't show the error, because its text can contain parts of a request.
 
 ## hopwalk throws when my app starts

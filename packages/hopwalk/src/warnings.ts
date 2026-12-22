@@ -38,12 +38,15 @@ export const WarningCode = {
    * writes the header can choose the address that is read.
    */
   FORWARDED_FOR_TOO_HIGH: "FORWARDED_FOR_TOO_HIGH",
+  /** More than half of the requests that named a visitor in a header ended without an address. */
+  MOST_REQUESTS_WITHOUT_ADDRESS: "MOST_REQUESTS_WITHOUT_ADDRESS",
 } as const;
 export type WarningCode = (typeof WarningCode)[keyof typeof WarningCode];
 
 /**
  * A warning, through `onWarning`, or `console.warn` without it: once per code per instance, or once for
- * each function or proxy that the message names.
+ * each function or proxy that the message names. `MOST_REQUESTS_WITHOUT_ADDRESS` comes again, at most every
+ * ten minutes, for as long as it is true.
  */
 export interface HopwalkWarning {
   readonly code: WarningCode;
@@ -53,7 +56,7 @@ export interface HopwalkWarning {
   readonly error?: unknown;
 }
 
-/** Sends each warning once, through `onWarning` or `console.warn`. */
+/** Sends warnings through `onWarning` or `console.warn`, and remembers those that come once. */
 export class Warnings {
   private readonly seen = new Set<string>();
   private readonly onWarning: ((warning: HopwalkWarning) => void) | undefined;
@@ -82,6 +85,11 @@ export class Warnings {
   private once(key: string, warning: HopwalkWarning): void {
     if (this.seen.has(key)) return;
     this.seen.add(key);
+    this.send(warning);
+  }
+
+  /** Sends a warning every time. */
+  send(warning: HopwalkWarning): void {
     try {
       if (this.onWarning === undefined) {
         console.warn(`${warning.message} (${warning.code})`);

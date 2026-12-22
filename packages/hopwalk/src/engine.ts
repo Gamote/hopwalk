@@ -10,6 +10,7 @@ import { describeSettings } from "./describe-settings.js";
 import { ADDRESS_HEADERS, FORWARDED_FOR } from "./headers.js";
 import { CONNECTION, ConnectionKind, type StartConnection } from "./input.js";
 import { formatAddress, type IpBytes } from "./ip-parse.js";
+import { MostRequests } from "./most-requests.js";
 import {
   computeReachability,
   type Reachability,
@@ -66,6 +67,7 @@ export function registerEngine(holder: object, engine: Engine): void {
 export class Engine {
   private readonly hooks: ResultHooks;
   private readonly reachability: Reachability;
+  private readonly mostRequests: MostRequests;
   readonly settings: Settings;
   readonly warnings: Warnings;
 
@@ -73,6 +75,7 @@ export class Engine {
     this.settings = settings;
     this.warnings = warnings;
     this.reachability = computeReachability(settings.positions);
+    this.mostRequests = new MostRequests(settings.positions, warnings);
     this.hooks = {
       warnings: this.warnings,
       strongReachable: strongIsReachable(this.reachability),
@@ -93,6 +96,7 @@ export class Engine {
   private resolveRequest(input: unknown): ClientAddress {
     const state = new RequestState(input, this.warnings);
     const walked = walk(this.settings.positions, state);
+    this.mostRequests.count(state, walked);
     const { caller, stoppedAt } = walked;
     const { anomalies, dropped } = state.anomalies.capped();
     return makeClientAddress(

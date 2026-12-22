@@ -9,7 +9,7 @@ hopwalk uses short codes to say what happened, so that you can search for them i
 | [Warnings](#warnings)                         | `onWarning`, or the console    | `WarningCode`     |
 | [Configuration errors](#configuration-errors) | the error when your app starts | `ConfigErrorCode` |
 
-The message of a warning or an error ends with a link to its line on this page. For a stop reason, `explain()` links to Troubleshooting.
+The message of a warning or an error ends with a link to its line on this page. For a stop reason, `explain()` links to Troubleshooting, and so does `MOST_REQUESTS_WITHOUT_ADDRESS`.
 
 The last column names the constants that `hopwalk` exports. Compare with `StopReason.NOT_TRUSTED` instead of the text, and a typo won't compile.
 
@@ -78,23 +78,26 @@ A stop reason says why hopwalk couldn't follow the request to its end. [Troubles
 
 ## Warnings
 
-A warning tells you about a mistake in your code or your settings. You get each one once, or once for each function or proxy that its message names, and [Troubleshooting](../guides/troubleshooting.md#i-see-a-warning) says how to fix it.
+A warning tells you about a mistake in your code or your settings. You get each one once, or once for each function or proxy that its message names. Only `MOST_REQUESTS_WITHOUT_ADDRESS` comes again for as long as it is true, and [Troubleshooting](../guides/troubleshooting.md#i-see-a-warning) says how to fix it.
 
-| Code                                                                       | What it means                                                      |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `ASSURANCE_UNREACHABLE` <a name="assurance_unreachable"></a>               | You ask for a `STRONG` address where your settings can't give one. |
-| `ADAPTER_REGISTERED_LATE` <a name="adapter_registered_late"></a>           | A request came that the adapter didn't see arrive.                 |
-| `FRAMEWORK_TRUSTS_EVERY_PROXY` <a name="framework_trusts_every_proxy"></a> | Your framework's own `request.ip` is whatever the visitor writes.  |
-| `FRAMEWORK_COUNTS_PROXIES` <a name="framework_counts_proxies"></a>         | Your framework trusts a number of proxies, whoever connects.       |
-| `UNEXPECTED_ERROR` <a name="unexpected_error"></a>                         | A function you gave hopwalk failed, and the warning has its error. |
-| `PROXY_NOT_IN_SETTINGS` <a name="proxy_not_in_settings"></a>               | A proxy seems to be missing from your settings.                    |
-| `FORWARDED_FOR_TOO_HIGH` <a name="forwarded_for_too_high"></a>             | A proxy adds fewer addresses than its `forwardedFor` says.         |
+| Code                                                                         | What it means                                                      |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `ASSURANCE_UNREACHABLE` <a name="assurance_unreachable"></a>                 | You ask for a `STRONG` address where your settings can't give one. |
+| `ADAPTER_REGISTERED_LATE` <a name="adapter_registered_late"></a>             | A request came that the adapter didn't see arrive.                 |
+| `FRAMEWORK_TRUSTS_EVERY_PROXY` <a name="framework_trusts_every_proxy"></a>   | Your framework's own `request.ip` is whatever the visitor writes.  |
+| `FRAMEWORK_COUNTS_PROXIES` <a name="framework_counts_proxies"></a>           | Your framework trusts a number of proxies, whoever connects.       |
+| `UNEXPECTED_ERROR` <a name="unexpected_error"></a>                           | A function you gave hopwalk failed, and the warning has its error. |
+| `PROXY_NOT_IN_SETTINGS` <a name="proxy_not_in_settings"></a>                 | A proxy seems to be missing from your settings.                    |
+| `FORWARDED_FOR_TOO_HIGH` <a name="forwarded_for_too_high"></a>               | A proxy adds fewer addresses than its `forwardedFor` says.         |
+| `MOST_REQUESTS_WITHOUT_ADDRESS` <a name="most_requests_without_address"></a> | More than half of the requests end without an address.             |
 
 `ASSURANCE_UNREACHABLE` is about every visitor, or only about those who come through the proxy that the message names. If you want to refuse those, change nothing. Otherwise [the guide](../guides/choose-your-setup.md#make-cloudflares-address-strong) shows how a CDN's address becomes `STRONG`.
 
 `PROXY_NOT_IN_SETTINGS` also comes when a server of yours calls your API for a visitor. [A frontend server that calls your API](../guides/choose-your-setup.md#a-frontend-server-that-calls-your-api) shows the settings for it. In both cases the address is only `WEAK`.
 
 Correct the number soon after `FORWARDED_FOR_TOO_HIGH`, because a visitor can [choose their address](settings.md#reads) until then.
+
+`MOST_REQUESTS_WITHOUT_ADDRESS` comes at most every 10 minutes, and only once 20 requests were counted. hopwalk counts those that have `X-Forwarded-For` or a header that your settings read, because health checks usually have neither. So it doesn't notice a proxy that sends no such header at all, but each of its requests has `REPORT_MISSING`. An app without proxies in its settings never gets this warning.
 
 ## Configuration errors
 

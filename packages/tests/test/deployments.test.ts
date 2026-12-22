@@ -432,6 +432,37 @@ describe("deployments", () => {
       });
   });
 
+  it("a load balancer that got new addresses: one warning after ten minutes, which names them", () => {
+    vi.useFakeTimers();
+    try {
+      const onWarning = vi.fn();
+      const hopwalk = new Hopwalk({
+        proxies: [proxy({ name: "load-balancer", trust: LB, reads: { forwardedFor: 1 } })],
+        onWarning,
+      });
+      for (let second = 0; second <= 600; second++) {
+        const who = hopwalk.resolve({
+          connection: tcp("10.20.0.9"),
+          headers: new Headers({ "x-forwarded-for": "203.0.113.7" }),
+        });
+        expect(who.clientWith({ minimumAssurance: Assurance.WEAK })).toBeUndefined();
+        vi.advanceTimersByTime(1000);
+      }
+      expect(onWarning.mock.calls).toEqual([
+        [
+          {
+            code: "MOST_REQUESTS_WITHOUT_ADDRESS",
+            message: expect.stringContaining(
+              'most often with NOT_TRUSTED at "load-balancer". Some came from 10.20.0.9.',
+            ),
+          },
+        ],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("a frontend server that calls the API for a visitor: named as a proxy, the visitor; without the header, its own address", () => {
     const frontend = {
       name: "frontend",
