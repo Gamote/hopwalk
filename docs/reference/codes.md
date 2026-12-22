@@ -1,13 +1,14 @@
 # Codes
 
-hopwalk uses short codes to say what happened, so that you can search for them in your logs. There are four kinds:
+hopwalk uses short codes to say what happened, so that you can search for them in your logs. These are the kinds:
 
-| Kind                                          | Where you see it               | In your code      |
-| --------------------------------------------- | ------------------------------ | ----------------- |
-| [Anomalies](#anomalies)                       | `result.anomalies`             | `AnomalyCode`     |
-| [Stop reasons](#stop-reasons)                 | `result.stoppedAt`             | `StopReason`      |
-| [Warnings](#warnings)                         | `onWarning`, or the console    | `WarningCode`     |
-| [Configuration errors](#configuration-errors) | the error when your app starts | `ConfigErrorCode` |
+| Kind                                          | Where you see it               | In your code          |
+| --------------------------------------------- | ------------------------------ | --------------------- |
+| [Anomalies](#anomalies)                       | `result.anomalies`             | `AnomalyCode`         |
+| [Stop reasons](#stop-reasons)                 | `result.stoppedAt`             | `StopReason`          |
+| [Warnings](#warnings)                         | `onWarning`, or the console    | `WarningCode`         |
+| [Refused requests](#refused-requests)         | the error in your log          | `AccessRefusedReason` |
+| [Configuration errors](#configuration-errors) | the error when your app starts | `ConfigErrorCode`     |
 
 The message of a warning or an error ends with a link to its line on this page. For a stop reason, `explain()` links to Troubleshooting, and so does `MOST_REQUESTS_WITHOUT_ADDRESS`.
 
@@ -101,6 +102,21 @@ Correct the number soon after `FORWARDED_FOR_TOO_HIGH`, because a visitor can [c
 
 `MOST_REQUESTS_WITHOUT_ADDRESS` comes at most every 10 minutes, and only once 20 requests were counted. hopwalk counts those that have `X-Forwarded-For` or a header that your settings read, because health checks usually have neither. So it doesn't notice a proxy that sends no such header at all, but each of its requests has `REPORT_MISSING`. An app without proxies in its settings never gets this warning.
 
+## Refused requests
+
+When [a list of addresses](../guides/use-the-address.md#let-only-some-addresses-in) refuses a request, the request ends with an `AccessRefusedError`. Its `statusCode` is 403, and its `reason` is one of these:
+
+| Code          | Why the request was refused                                            |
+| ------------- | ---------------------------------------------------------------------- |
+| `NO_VISITOR`  | A check failed on the way, so hopwalk doesn't know who the visitor is. |
+| `TOO_WEAK`    | The address is only `WEAK`, and the list asks for `STRONG`.            |
+| `NOT_IN_LIST` | The address isn't in the list of `allowOnly`.                          |
+| `BLOCKED`     | The address is in the list of `allowAllExcept`.                        |
+
+After `NO_VISITOR`, [`explain()`](../guides/troubleshooting.md#i-get-no-address) says which check failed. It is also what a health check gets, because it has no visitor. `TOO_WEAK` comes when only some of your visitors can have a `STRONG` address, such as those who don't come through an optional CDN.
+
+The error also has the address, as `clientIp`. After `NO_VISITOR` it is the last one that hopwalk could believe, which can be a proxy's, and it is empty when there is none or when a proxy [objected](../guides/write-a-proxy.md#read-the-address-with-your-own-code) to it. A `WEAK` one can be made up, so don't block an address only because you see it here.
+
 ## Configuration errors
 
 hopwalk throws a `HopwalkConfigError` when your app starts with settings that can't work. Its message names the mistake, and its `code` is one of these.
@@ -111,7 +127,7 @@ In a list of addresses:
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------- |
 | `INVALID_RANGE` <a name="invalid_range"></a>                 | A range can't be read, or doesn't begin at its first address, as `10.0.0.5/24`. |
 | `RANGE_TOO_WIDE` <a name="range_too_wide"></a>               | The set has more public addresses than an IPv4 `/8` or an IPv6 `/16`.           |
-| `EMPTY_RANGES` <a name="empty_ranges"></a>                   | The list given to `ipRanges` is empty.                                          |
+| `EMPTY_RANGES` <a name="empty_ranges"></a>                   | The list for `ipRanges`, `allowOnly` or `allowAllExcept` is empty.              |
 | `EXCLUSIVE_NOT_PRIVATE` <a name="exclusive_not_private"></a> | `exclusive` is used for public ranges, which others can have.                   |
 
 In `trust`:
@@ -153,9 +169,9 @@ Everywhere else:
 | `INVALID_REASON` <a name="invalid_reason"></a>                               | A reason is empty, or an address stands in its place.                 |
 | `CODE_CONFLICT` <a name="code_conflict"></a>                                 | Your own proxy uses a code that hopwalk or another proxy already has. |
 | `INVALID_OPTION` <a name="invalid_option"></a>                               | Another option has the wrong type, or can never work.                 |
-| `MINIMUM_ASSURANCE_UNREACHABLE` <a name="minimum_assurance_unreachable"></a> | `minimumAssurance` is `STRONG`, and your settings can't give that.    |
+| `MINIMUM_ASSURANCE_UNREACHABLE` <a name="minimum_assurance_unreachable"></a> | You ask for `STRONG`, and your settings can't give that.              |
 
-After `MINIMUM_ASSURANCE_UNREACHABLE`, look at the proxies that the message names. Write `Assurance.WEAK` if [that is enough](../how-it-works.md#weak-and-strong), or [make their addresses `STRONG`](settings.md#what-trust-takes).
+`MINIMUM_ASSURANCE_UNREACHABLE` comes when `minimumAssurance` in your settings is `STRONG`, or from `allowOnly`, which asks for `STRONG` by itself. Look at the proxies that the message names. Write `minimumAssurance: Assurance.WEAK` there if [that is enough](../how-it-works.md#weak-and-strong), or [make their addresses `STRONG`](settings.md#what-trust-takes).
 
 After `ONE_OF_MEMBER_UNREACHABLE`, look for a range that is too wide or that you wrote twice, in the members that the message names. If these proxies really connect from the same addresses, tell them apart by [a secret of each](settings.md#oneof). A secret for only one of them isn't enough, because the others are still trusted by their addresses. If the message names two members with `exclusiveConnection`, let one member stand for both, or tell them apart with [a `trust` function](../guides/write-a-proxy.md#decide-who-to-trust-with-your-own-code) in each. Two Unix sockets look the same to hopwalk, so if they need different settings, run an app for each.
 

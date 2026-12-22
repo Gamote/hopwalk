@@ -350,6 +350,25 @@ export async function hopwalkKoa(ctx: KoaContext, next: () => Promise<void>) {
 }
 ```
 
+`adapter.allowOnly(list)` and `adapter.allowAllExcept(list)` give you a function for [a list of addresses](use-the-address.md#let-only-some-addresses-in). It takes the request, and returns the error that a refused one ends with:
+
+```ts
+import type { AccessRefusedError } from "hopwalk";
+
+type Refuse<Context> = (ctx: Context) => AccessRefusedError | undefined;
+
+// A middleware for one list, as in listed(adapter.allowOnly(["198.51.100.0/24"])).
+export function listed<Context>(refuse: Refuse<Context>) {
+  return async (ctx: Context, next: () => Promise<void>) => {
+    const error = refuse(ctx);
+    if (error !== undefined) throw error;
+    await next();
+  };
+}
+```
+
+Koa answers such an error by its `statusCode`, 403. If your framework doesn't do that, answer with the 403 yourself.
+
 If your framework has a proxy setting of its own, let hopwalk warn people about it. Two more functions of `createAdapter` answer how it is set: `trustsEveryProxy` returns `true` when the framework believes everyone, and `countsProxies` when it trusts a number of proxies without checking who connects. Both get the first request.
 
 ### Pass on a PROXY protocol address

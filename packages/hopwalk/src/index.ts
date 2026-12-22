@@ -1,3 +1,8 @@
+export {
+  AccessRefusedError,
+  AccessRefusedReason,
+  type AllowOnlyOptions,
+} from "./access-refused.js";
 export { createAdapter } from "./adapter.js";
 export type { Anomaly, Concern } from "./anomalies.js";
 export { AnomalyClass, AnomalyCode } from "./anomalies.js";

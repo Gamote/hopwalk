@@ -14,6 +14,7 @@ import {
   type ClientAddress,
   ConfigErrorCode,
   ConnectionKind,
+  createAdapter,
   credential,
   defineProxy,
   exclusiveConnection,
@@ -842,6 +843,123 @@ describe("the key of a rate limit, for every anomaly that a proxy can raise", ()
   it("leaves no code out", () => {
     const all = Object.values({ ...AnomalyCode, ...CloudflareAnomalyCode });
     expect(new Set(cases.flatMap(([raised]) => raised))).toEqual(new Set(all));
+  });
+});
+
+describe("an allow-list and a block list in every set-up", () => {
+  const LISTED = "198.51.100.7";
+  const OTHER = "203.0.113.7";
+  const LIST = ["198.51.100.0/24"];
+  const EDGE = "172.68.4.9";
+  const balancer = awsAlb({ trust: LB, edge: true });
+  const tcpInput = (from: string, headers: Record<string, string>): HopwalkInput => ({
+    connection: tcp(from),
+    headers: new Headers(headers),
+  });
+  const forwarded = (from: string) => (visitor: string) =>
+    tcpInput(from, { "x-forwarded-for": `192.0.2.1, ${visitor}` });
+
+  /** Settings, whether they can give STRONG, how a visitor comes, and how somebody goes around it. */
+  it.each<
+    [
+      string,
+      readonly AnyProxy[],
+      boolean,
+      (visitor: string) => HopwalkInput,
+      ((sender: string) => HopwalkInput)?,
+    ]
+  >([
+    ["no proxy", [], true, (visitor) => tcpInput(visitor, { "x-forwarded-for": LISTED })],
+    [
+      "nginx on the same machine",
+      [
+        proxy({
+          name: "nginx",
+          trust: ipRanges(specialRanges.loopback, { exclusive: "only nginx connects" }),
+          reads: { forwardedFor: 1 },
+          edge: true,
+        }),
+      ],
+      true,
+      forwarded("127.0.0.1"),
+      (sender) => tcpInput(sender, { "x-forwarded-for": LISTED }),
+    ],
+    [
+      "an AWS load balancer",
+      [balancer],
+      true,
+      forwarded("10.10.3.21"),
+      (sender) => tcpInput(sender, { "x-forwarded-for": LISTED }),
+    ],
+    [
+      "Cloudflare and a load balancer",
+      [awsAlb({ trust: LB }), cloudflare({ trust: cloudflareRanges })],
+      false,
+      (visitor) =>
+        tcpInput("10.10.3.21", {
+          "x-forwarded-for": `${visitor}, ${EDGE}`,
+          "cf-connecting-ip": visitor,
+        }),
+      (sender) =>
+        tcpInput("10.10.3.21", {
+          "x-forwarded-for": `${LISTED}, ${sender}`,
+          "cf-connecting-ip": LISTED,
+        }),
+    ],
+    [
+      "Kubernetes",
+      [proxy({ name: "ingress", trust: ["10.0.0.0/16"], reads: { forwardedFor: 1 }, edge: true })],
+      false,
+      forwarded("10.0.4.9"),
+      (sender) => tcpInput(sender, { "x-forwarded-for": LISTED }),
+    ],
+    [
+      "AWS Lambda with a reason for STRONG",
+      [],
+      true,
+      (sourceIp) =>
+        awsLambdaInput(
+          { requestContext: { http: { sourceIp } }, headers: { "x-forwarded-for": LISTED } },
+          { treatAsStrong: "only this function's own URL can invoke it" },
+        ),
+    ],
+  ])("%s", (_, proxies, canBeStrong, from, around) => {
+    const adapter = createAdapter(new Hopwalk({ proxies }), {
+      name: "custom",
+      input: (request: { readonly input: HopwalkInput }) => request.input,
+    });
+    const problem = () => {
+      try {
+        adapter.allowOnly(LIST);
+        return undefined;
+      } catch (error) {
+        return (error as { code?: unknown }).code;
+      }
+    };
+    expect(problem()).toBe(canBeStrong ? undefined : ConfigErrorCode.MINIMUM_ASSURANCE_UNREACHABLE);
+    const minimumAssurance = canBeStrong ? Assurance.STRONG : Assurance.WEAK;
+    const only = adapter.allowOnly(LIST, { minimumAssurance });
+    const except = adapter.allowAllExcept(LIST);
+    const ask = (input: HopwalkInput) => {
+      const request = { input };
+      adapter.capture(request);
+      return [only(request)?.reason, except(request)?.reason];
+    };
+    expect(ask(from(LISTED))).toEqual([undefined, "BLOCKED"]);
+    expect(ask(from(OTHER))).toEqual(["NOT_IN_LIST", undefined]);
+    for (const sender of around === undefined ? [] : [LISTED, OTHER])
+      expect(ask(around?.(sender) ?? unreadableInput())).toEqual(["NO_VISITOR", "NO_VISITOR"]);
+  });
+
+  it("nobody gets in through a proxy missing from the settings, when the outermost one has edge: true", () => {
+    const adapter = createAdapter(new Hopwalk({ proxies: [balancer] }), {
+      name: "custom",
+      input: () => forwarded("10.10.3.21")("10.20.0.7"),
+    });
+    const request = {};
+    adapter.capture(request);
+    expect(adapter.allowOnly(["10.0.0.0/8"])(request)?.reason).toBe("NO_VISITOR");
+    expect(adapter.allowAllExcept(LIST)(request)?.reason).toBe("NO_VISITOR");
   });
 });
 

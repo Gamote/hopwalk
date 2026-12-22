@@ -1,9 +1,11 @@
 import { type NodeRequestLike, nodeInput } from "@hopwalk/adapter-node";
 import {
+  type AllowOnlyOptions,
   type AnyProxy,
   createAdapter,
   type Hopwalk,
   type HopwalkInput,
+  type IpRanges,
   type ResultOfTypes,
 } from "hopwalk";
 
@@ -25,11 +27,28 @@ export interface ExpressAdapterOptions<Req> {
   readonly input?: ((req: ExpressAdapterRequest<Req>) => HopwalkInput) | undefined;
 }
 
-/** An Express middleware for `app.use`, with `resolve` for a request's result. */
+/** An Express middleware for `app.use`, with `resolve` for a request's result, and more for lists of addresses. */
 export interface ExpressAdapter<Proxies extends readonly AnyProxy[], Req> {
   (req: NodeRequestLike, res: unknown, next: (error?: unknown) => void): void;
   /** The result for this request: resolved on the first call and the same after; never throws. */
   resolve(req: ExpressAdapterRequest<Req>): ResultOfTypes<Proxies>;
+  /**
+   * A middleware that lets in only visitors with an address in the list, and ends every other request with
+   * `AccessRefusedError`, a 403. It goes before the routes that it protects. The address has to be `STRONG`,
+   * whatever the settings say, unless the options say `WEAK`. When the settings can't give a `STRONG` one,
+   * this throws, so the app doesn't start.
+   */
+  allowOnly(
+    ranges: readonly (string | IpRanges)[] | IpRanges,
+    options?: AllowOnlyOptions,
+  ): (req: NodeRequestLike, res: unknown, next: (error?: unknown) => void) => void;
+  /**
+   * A middleware that refuses visitors with an address in the list in the same way, and also every request
+   * without a visitor, such as a health check. A `WEAK` address is enough.
+   */
+  allowAllExcept(
+    ranges: readonly (string | IpRanges)[] | IpRanges,
+  ): (req: NodeRequestLike, res: unknown, next: (error?: unknown) => void) => void;
 }
 
 /** The requests whose `protocol` is an adapter's answer. */
@@ -82,7 +101,14 @@ export function expressAdapter<Proxies extends readonly AnyProxy[], Req>(
     }
     next();
   };
+  const guard =
+    (refuse: (req: NodeRequestLike) => Error | undefined) =>
+    (req: NodeRequestLike, _res: unknown, next: (error?: unknown) => void) =>
+      next(refuse(req));
   return Object.assign(middleware, {
     resolve: (req: ExpressAdapterRequest<Req>) => adapter.resolve(req),
+    allowOnly: (...list: Parameters<typeof adapter.allowOnly>) => guard(adapter.allowOnly(...list)),
+    allowAllExcept: (...list: Parameters<typeof adapter.allowAllExcept>) =>
+      guard(adapter.allowAllExcept(...list)),
   });
 }

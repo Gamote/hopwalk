@@ -1,9 +1,11 @@
 import { type NodeRequestLike, nodeInput } from "@hopwalk/adapter-node";
 import {
+  type AllowOnlyOptions,
   type AnyProxy,
   createAdapter,
   type Hopwalk,
   type HopwalkInput,
+  type IpRanges,
   type ResultOfTypes,
 } from "hopwalk";
 
@@ -36,11 +38,27 @@ export interface FastifyAdapterOptions {
   readonly input?: ((req: NodeRequestLike) => HopwalkInput) | undefined;
 }
 
-/** A Fastify plugin for `register`, with `resolve` for a request's result. */
+/** A Fastify plugin for `register`, with `resolve` for a request's result, and hooks for lists of addresses. */
 export interface FastifyAdapter<Proxies extends readonly AnyProxy[], Req> {
   (instance: FastifyLike, options: unknown, done: (error?: Error) => void): void;
   /** The result for this request: resolved on the first call and the same after; never throws. */
   resolve(request: FastifyAdapterRequest<Req>): ResultOfTypes<Proxies>;
+  /**
+   * An `onRequest` hook that lets in only visitors with an address in the list, and ends every other request
+   * with `AccessRefusedError`, a 403. The address has to be `STRONG`, whatever the settings say, unless the
+   * options say `WEAK`. When the settings can't give a `STRONG` one, this throws, so the app doesn't start.
+   */
+  allowOnly(
+    ranges: readonly (string | IpRanges)[] | IpRanges,
+    options?: AllowOnlyOptions,
+  ): (request: FastifyRequestLike, reply: unknown, done: (error?: Error) => void) => void;
+  /**
+   * An `onRequest` hook that refuses visitors with an address in the list in the same way, and also every
+   * request without a visitor, such as a health check. A `WEAK` address is enough.
+   */
+  allowAllExcept(
+    ranges: readonly (string | IpRanges)[] | IpRanges,
+  ): (request: FastifyRequestLike, reply: unknown, done: (error?: Error) => void) => void;
 }
 
 // Fastify reads this symbol to apply a plugin to the instance that registers it rather than to a
@@ -107,8 +125,15 @@ export function fastifyAdapter<Proxies extends readonly AnyProxy[], Req>(
     });
     done();
   };
+  const hook =
+    (refuse: (request: FastifyRequestLike) => Error | undefined) =>
+    (request: FastifyRequestLike, _reply: unknown, done: (error?: Error) => void) =>
+      done(refuse(request));
   return Object.assign(plugin, {
     resolve: (request: FastifyAdapterRequest<Req>) => adapter.resolve(request),
+    allowOnly: (...list: Parameters<typeof adapter.allowOnly>) => hook(adapter.allowOnly(...list)),
+    allowAllExcept: (...list: Parameters<typeof adapter.allowAllExcept>) =>
+      hook(adapter.allowAllExcept(...list)),
     [SKIP_OVERRIDE]: true,
   });
 }

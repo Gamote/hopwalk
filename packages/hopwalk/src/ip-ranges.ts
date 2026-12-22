@@ -311,6 +311,6 @@ function tooWide(cidrs: readonly Cidr[]): HopwalkConfigError {
   const shown = cidrs.slice(0, 4).map(cidrText).join(", ");
   return new HopwalkConfigError(
     ConfigErrorCode.RANGE_TOO_WIDE,
-    `the ranges ${shown}${cidrs.length > 4 ? " and more" : ""} hold more global addresses than a /8 (IPv4) or a /16 (IPv6); a set that wide trusts almost anyone`,
+    `the ranges ${shown}${cidrs.length > 4 ? " and more" : ""} hold more global addresses than a /8 (IPv4) or a /16 (IPv6); a set that wide would trust, let in or refuse almost anyone`,
   );
 }

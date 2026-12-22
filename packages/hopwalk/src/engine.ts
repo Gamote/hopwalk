@@ -83,18 +83,11 @@ export class Engine {
     this.warnings = warnings;
     this.reachability = computeReachability(settings.positions);
     this.mostRequests = new MostRequests(settings.positions, warnings);
-    const strongReachable = strongIsReachable(this.reachability);
-    const weak = weakProxies(settings.positions);
-    if (settings.minimumAssurance === Assurance.STRONG && !strongReachable)
-      throw new HopwalkConfigError(
-        ConfigErrorCode.MINIMUM_ASSURANCE_UNREACHABLE,
-        `minimumAssurance is STRONG, but no visitor can have a STRONG address with these settings, because of the trust of ${[...weak].join(", ")}. If WEAK is enough, as for logs and ordinary rate limits, write Assurance.WEAK. Otherwise give each of them a trust that makes the address STRONG`,
-      );
     this.hooks = {
       warnings: this.warnings,
       minimumAssurance: settings.minimumAssurance ?? Assurance.STRONG,
-      strongReachable,
-      weakProxies: weak,
+      strongReachable: strongIsReachable(this.reachability),
+      weakProxies: weakProxies(settings.positions),
       unreadHeaders: unreadHeaders(settings.positions),
       readHeaders: new Set(
         proxyDefs(settings.positions).flatMap(({ reads }) =>
@@ -102,6 +95,21 @@ export class Engine {
         ),
       ),
     };
+    if (settings.minimumAssurance === Assurance.STRONG)
+      this.requireStrong(
+        "minimumAssurance is STRONG",
+        "If WEAK is enough, as for logs and ordinary rate limits, write Assurance.WEAK",
+      );
+  }
+
+  /** Stops the app at start when no visitor can have the `STRONG` address that something asks for. */
+  requireStrong(asked: string, settle: string): void {
+    const { strongReachable, weakProxies: weak } = this.hooks;
+    if (strongReachable) return;
+    throw new HopwalkConfigError(
+      ConfigErrorCode.MINIMUM_ASSURANCE_UNREACHABLE,
+      `${asked}, but no visitor can have a STRONG address with these settings, because of the trust of ${[...weak].join(", ")}. ${settle}. Otherwise give each of them a trust that makes the address STRONG`,
+    );
   }
 
   /** With `isHeld`, something else keeps the input for as long as the request lives, so the result doesn't. */

@@ -4,6 +4,7 @@ import { nodeInput } from "@hopwalk/adapter-node";
 import StableFastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import NextFastify from "fastify-next";
 import {
+  AccessRefusedError,
   ConnectionKind,
   credential,
   Hopwalk,
@@ -172,6 +173,67 @@ describe.each<[string, typeof StableFastify]>([
       const inside = await app.inject({ url: "/inside", headers });
       await app.close();
       expect([outside.body, inside.body]).toEqual(["https", expected]);
+    });
+  });
+
+  describe("allowOnly and allowAllExcept", () => {
+    const strong = (onWarning?: () => void) =>
+      fastifyAdapter(new Hopwalk({ proxies: [loadBalancer], onWarning }), {
+        input: fromLoadBalancer,
+      });
+    const from = (ip: string) => ({ "x-forwarded-for": ip });
+    const FORBIDDEN = { statusCode: 403, error: "Forbidden", message: "Forbidden" };
+
+    it("end a request before the route with a 403, and log why and whom", async () => {
+      const onWarning = vi.fn();
+      const logged: { err?: { reason: string; clientIp?: string } }[] = [];
+      const stream = { write: (line: string) => void logged.push(JSON.parse(line)) };
+      const app = Fastify({ logger: { stream } });
+      const adapter = strong(onWarning);
+      const route = vi.fn(async () => "in");
+      await app.register(adapter);
+      app.get("/health", route);
+      await app.register(async (site) => {
+        site.addHook("onRequest", adapter.allowAllExcept(["203.0.113.0/24"]));
+        site.get("/", route);
+        site.get("/admin", { onRequest: adapter.allowOnly(["198.51.100.0/24"]) }, route);
+      });
+      const ask = async (url: string, headers: Record<string, string>) => {
+        const response = await app.inject({ url, headers });
+        return response.statusCode === 200 ? response.body : response.json();
+      };
+      expect(await ask("/admin", from("198.51.100.7"))).toBe("in");
+      expect(await ask("/", from("192.0.2.1"))).toBe("in");
+      expect(await ask("/health", {})).toBe("in");
+      expect(route).toHaveBeenCalledTimes(3);
+      expect(await ask("/admin", from("192.0.2.1"))).toEqual(FORBIDDEN);
+      expect(await ask("/", from("203.0.113.7"))).toEqual(FORBIDDEN);
+      expect(await ask("/", {})).toEqual(FORBIDDEN);
+      expect(route).toHaveBeenCalledTimes(3);
+      await app.close();
+      expect(
+        logged.flatMap(({ err }) => (err === undefined ? [] : [[err.reason, err.clientIp]])),
+      ).toEqual([
+        ["NOT_IN_LIST", "192.0.2.1"],
+        ["BLOCKED", "203.0.113.7"],
+        ["NO_VISITOR", undefined],
+      ]);
+      expect(onWarning).not.toHaveBeenCalled();
+    });
+
+    it("leave the answer to the app's own error handler", async () => {
+      const app = Fastify();
+      const adapter = strong();
+      await app.register(adapter);
+      app.setErrorHandler(async (error, _request, reply) =>
+        error instanceof AccessRefusedError
+          ? reply.code(404).send({ reason: error.reason })
+          : reply.code(500).send(),
+      );
+      app.get("/", { onRequest: adapter.allowOnly(["198.51.100.0/24"]) }, async () => "in");
+      const response = await app.inject({ url: "/", headers: from("192.0.2.1") });
+      await app.close();
+      expect([response.statusCode, response.json()]).toEqual([404, { reason: "NOT_IN_LIST" }]);
     });
   });
 

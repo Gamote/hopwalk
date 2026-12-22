@@ -289,7 +289,7 @@ const office = ipRanges(["198.51.100.0/24", "2001:db8:1::/48"]);
 console.log(office.has("198.51.100.7")); // true
 ```
 
-With `.has(ip)` you can use a set for your own allow-lists too.
+[`allowOnly` and `allowAllExcept`](../guides/use-the-address.md#let-only-some-addresses-in) take such a set too, or a list like the one above. With `.has(ip)` you ask it in your own code.
 
 As a second argument it takes `{ exclusive: "why" }`, your promise that only the proxy can reach your app from these addresses. That is possible only for private ranges, because anyone might get a public address.
 

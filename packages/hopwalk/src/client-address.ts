@@ -255,6 +255,14 @@ const VISITOR: Wording = {
   settle: "write minimumAssurance: Assurance.WEAK in the settings",
 };
 
+/** The results with a `client` that a proxy objected to. */
+const objectedTo = new WeakSet<object>();
+
+/** The address in `client`, unless a proxy objected to it, because a stranger may have chosen it then. */
+export function vouchedIp(result: Pick<ClientAddress, "client">): string | undefined {
+  return objectedTo.has(result) ? undefined : result.client?.ip;
+}
+
 /** Builds the result object `resolve` returns. Nothing in a request makes one of its methods throw. */
 export function makeClientAddress(data: ResultData, hooks: ResultHooks): ClientAddress {
   const client = located(data.client);
@@ -371,7 +379,7 @@ export function makeClientAddress(data: ResultData, hooks: ResultHooks): ClientA
       }
     },
     rateLimitKey(sizes?: Partial<NetworkSizes>) {
-      const ip = (data.objected ? undefined : client?.ip) ?? data.connection.ip;
+      const ip = vouchedIp(result) ?? data.connection.ip;
       return ipNetwork(ip, rateLimitSizes(sizes, hooks.warnings)) ?? "unknown";
     },
     logFields,
@@ -389,6 +397,7 @@ export function makeClientAddress(data: ResultData, hooks: ResultHooks): ClientA
     visitor: { enumerable: false },
     protocol: { enumerable: false },
   });
+  if (data.objected) objectedTo.add(result);
   return Object.freeze(result) as unknown as ClientAddress;
 }
 

@@ -1,7 +1,15 @@
+import {
+  type AccessRefusedError,
+  type AllowOnlyOptions,
+  allowAllExcept,
+  allowOnly,
+} from "./access-refused.js";
+import type { ClientAddress } from "./client-address.js";
 import type { AnyProxy } from "./define-proxy.js";
 import { type Engine, findEngine } from "./engine.js";
 import type { Hopwalk, ResultOfTypes } from "./hopwalk.js";
 import { type HopwalkInput, unreadableInput } from "./input.js";
+import type { IpRanges } from "./ip-ranges.js";
 import { WarningCode } from "./warnings.js";
 
 /**
@@ -11,7 +19,10 @@ import { WarningCode } from "./warnings.js";
  * declare a `requestType`, the request is also passed as `input.request`. `trustsEveryProxy` and
  * `countsProxies`, when given, are asked on the first request how the framework trusts proxies, and a
  * yes warns once.
- * Neither method throws: an `input` that throws gives the unreadable input, and a request `resolve`
+ * `allowOnly` and `allowAllExcept` give a function for a list of addresses, which returns the error that a
+ * refused request ends with, or undefined for one that may go on. They check the list right away, and a
+ * mistake in it throws `HopwalkConfigError`.
+ * `capture` and `resolve` never throw: an `input` that throws gives the unreadable input, and a request `resolve`
  * sees before `capture` is captured late, with one warning.
  */
 export function createAdapter<Proxies extends readonly AnyProxy[], Req, R extends object>(
@@ -36,6 +47,15 @@ export function createAdapter<Proxies extends readonly AnyProxy[], Req, R extend
 ): {
   capture(request: R): void;
   resolve(request: R): ResultOfTypes<Proxies>;
+  /** Refuses every request but those of visitors in the list, whose address has to be `STRONG` by default. */
+  allowOnly(
+    ranges: readonly (string | IpRanges)[] | IpRanges,
+    options?: AllowOnlyOptions,
+  ): (request: R) => AccessRefusedError | undefined;
+  /** Refuses visitors in the list, and requests without a visitor. */
+  allowAllExcept(
+    ranges: readonly (string | IpRanges)[] | IpRanges,
+  ): (request: R) => AccessRefusedError | undefined;
 } {
   const engine: Engine | undefined = findEngine(hopwalk);
   if (engine === undefined) throw new TypeError("hopwalk: createAdapter takes a Hopwalk instance");
@@ -83,7 +103,7 @@ export function createAdapter<Proxies extends readonly AnyProxy[], Req, R extend
       );
   };
 
-  return Object.freeze({
+  const adapter = Object.freeze({
     capture(request: R): void {
       try {
         firstRequest(request);
@@ -110,5 +130,15 @@ export function createAdapter<Proxies extends readonly AnyProxy[], Req, R extend
       results.set(request, result);
       return result;
     },
+    allowOnly(ranges: readonly (string | IpRanges)[] | IpRanges, options?: AllowOnlyOptions) {
+      return checked(allowOnly(engine, ranges, options));
+    },
+    allowAllExcept(ranges: readonly (string | IpRanges)[] | IpRanges) {
+      return checked(allowAllExcept(ranges));
+    },
   });
+  const checked =
+    (check: (result: ClientAddress) => AccessRefusedError | undefined) => (request: R) =>
+      check(adapter.resolve(request) as unknown as ClientAddress);
+  return adapter;
 }

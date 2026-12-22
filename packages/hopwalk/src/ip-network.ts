@@ -13,7 +13,7 @@ export interface NetworkSizes {
 const NAT64 = cidrOrThrow("64:ff9b::/96");
 
 /** The IPv4 address that an address of `64:ff9b::/96` stands for; any other address as it is. */
-export function withoutNat64(ip: IpBytes): IpBytes {
+function withoutNat64(ip: IpBytes): IpBytes {
   return cidrContains(NAT64, ip) ? { version: 4, bytes: ip.bytes.slice(12) } : ip;
 }
 

@@ -124,6 +124,12 @@ When `trust` checks a secret instead of addresses, the secret was missing or wro
 
 Either the proxy passes on what the visitor wrote, as nginx does until you set [`proxy_set_header`](choose-your-setup.md#nginx-caddy-traefik-or-haproxy), or `trust` covers more than the proxy, and someone inside those ranges sends your app a header. A [`forwardedFor` that is too high](../reference/settings.md#reads) has the same effect. It also happens when you read `request.ip` instead of hopwalk's result.
 
+## A list refuses the wrong visitor
+
+Look in your log for the `reason` of the `AccessRefusedError`. [Codes](../reference/codes.md#refused-requests) says what each one means. With `NOT_IN_LIST` or `BLOCKED`, `clientIp` is the address that hopwalk compared with your list. If that is your proxy's address, [this section](#i-get-the-proxys-address-or-the-same-one-for-everybody) helps.
+
+Fastify writes to a log only if you turn it on, as in `Fastify({ logger: true })`. Express prints the error to the console.
+
 ## I see a warning
 
 hopwalk logs a warning once, or once for each proxy, function or size that it names. Only `MOST_REQUESTS_WITHOUT_ADDRESS` comes again. To handle them yourself, pass `onWarning` in the settings.
@@ -141,4 +147,4 @@ hopwalk logs a warning once, or once for each proxy, function or size that it na
 
 ## hopwalk throws when my app starts
 
-A `HopwalkConfigError` means that the settings contradict themselves. Its message says what is wrong, and [Codes](../reference/codes.md#configuration-errors) lists every case. While hopwalk handles a request, it never throws.
+A `HopwalkConfigError` means that the settings contradict themselves, or can't give what a part of your app asks for. Its message says what is wrong, and [Codes](../reference/codes.md#configuration-errors) lists every case. While hopwalk handles a request, it never throws.

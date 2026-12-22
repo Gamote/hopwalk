@@ -27,7 +27,7 @@ Below is everything by name, each with a link to the place that explains it. For
 | [`awsAlb()`](settings.md#awsalb)                                                  | Your app runs behind an AWS Application Load Balancer                    |
 | [`cloudflare()`](settings.md#cloudflare)                                          | Your app runs behind Cloudflare                                          |
 | [`specialRanges`](settings.md#specialranges)                                      | The proxy runs on the same machine, or anywhere in your private network  |
-| [`ipRanges()`](settings.md#ipranges)                                              | Only the proxy can use its addresses, or you write an allow-list         |
+| [`ipRanges()`](settings.md#ipranges)                                              | Only the proxy can use its addresses, or several lists share some        |
 | [`exclusiveConnection()`](settings.md#exclusiveconnection)                        | Your app listens on a Unix socket, or a platform such as Lambda calls it |
 | [`credential()`](settings.md#credential)                                          | The proxy proves who it is with a secret or a certificate                |
 | [`requestType()`](settings.md#credential)                                         | A `credential` looks at your framework's request                         |
@@ -35,6 +35,8 @@ Below is everything by name, each with a link to the place that explains it. For
 | [`nodeInput()`](../guides/frameworks.md#nodes-own-server)                         | You use Node's own server, or another framework on Node                  |
 | [`awsLambdaInput()`](../guides/choose-your-setup.md#aws-lambda)                   | Your app runs on AWS Lambda                                              |
 | [`rateLimitKey()`](result.md#ratelimitkey)                                        | You limit how many requests one visitor can send                         |
+| [`allowOnly()`](../guides/use-the-address.md#let-only-some-addresses-in)          | Only some addresses may open your app, or a part of it                   |
+| [`allowAllExcept()`](../guides/use-the-address.md#keep-some-addresses-out)        | Some addresses may not open your app                                     |
 | [`ipNetwork()`](../guides/use-the-address.md#log)                                 | Your log should hold only a part of each address                         |
 | [`protocol`](result.md#protocol)                                                  | Your app has to know whether a visitor used `http` or `https`            |
 | [`headersForNextService()`](result.md#headersfornextservice)                      | Your app calls another service of yours, or passes requests on to it     |

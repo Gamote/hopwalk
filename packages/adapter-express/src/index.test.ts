@@ -238,6 +238,73 @@ it("leaves req.protocol open to the app, which can put its own there", async () 
   expect(body).toBe("true");
 });
 
+describe("allowOnly and allowAllExcept", () => {
+  const settings = (onWarning?: () => void) =>
+    expressAdapter(new Hopwalk({ proxies: [loadBalancer], onWarning }), {
+      input: fromLoadBalancer,
+    });
+  const from = (ip: string) => [`X-Forwarded-For: ${ip}`];
+
+  it.each<[string, (reason: string) => string]>([
+    ["production", () => "Forbidden"],
+    ["development", (reason) => `AccessRefusedError: Forbidden (${reason})`],
+  ])(
+    "end a request before the route with a 403 in %s, which never names the address",
+    async (env, page) => {
+      const onWarning = vi.fn();
+      const printed = vi.spyOn(console, "error").mockImplementation(() => {});
+      const app = express();
+      app.set("env", env);
+      const adapter = settings(onWarning);
+      app.use(adapter, adapter.allowAllExcept(["203.0.113.0/24"]));
+      app.use("/admin", adapter.allowOnly(["198.51.100.0/24"]));
+      app.use((_req, res) => {
+        res.send("in");
+      });
+      const server = await listen(app);
+      const ask = async (path: string, ip: string) => {
+        const response = await fetch(`http://127.0.0.1:${server.port}${path}`, {
+          headers: { "x-forwarded-for": ip },
+        });
+        return [response.status, await response.text()];
+      };
+      const inside = [await ask("/admin", "198.51.100.7"), await ask("/", "192.0.2.1")];
+      const refused = [await ask("/admin", "192.0.2.1"), await ask("/", "203.0.113.7")];
+      await server.close();
+      // Express prints an error after it has answered.
+      await vi.waitFor(() => expect(printed).toHaveBeenCalledTimes(2));
+      const errors = printed.mock.calls.map(([error]) => error);
+      printed.mockRestore();
+      expect(inside).toEqual([
+        [200, "in"],
+        [200, "in"],
+      ]);
+      expect(refused.map(([status]) => status)).toEqual([403, 403]);
+      for (const [index, reason] of ["NOT_IN_LIST", "BLOCKED"].entries())
+        expect(refused[index]?.[1]).toContain(`<pre>${page(reason)}</pre>`);
+      expect(refused.join()).not.toMatch(/192\.0\.2\.1|203\.0\.113\.7/);
+      expect(errors).toMatchObject([
+        { reason: "NOT_IN_LIST", clientIp: "192.0.2.1" },
+        { reason: "BLOCKED", clientIp: "203.0.113.7" },
+      ]);
+      expect(onWarning).not.toHaveBeenCalled();
+    },
+  );
+
+  it("give the app's own error handler the status and the reason", async () => {
+    const app = express();
+    const adapter = settings();
+    app.use(adapter, adapter.allowOnly(["198.51.100.0/24"]));
+    app.use(((error, _req, res, _next) => {
+      res.json([error.statusCode, error.reason]);
+    }) satisfies express.ErrorRequestHandler);
+    const server = await listen(app);
+    const [body] = await rawRequests(server.port, [from("192.0.2.1")]);
+    await server.close();
+    expect(body).toBe('[403,"NOT_IN_LIST"]');
+  });
+});
+
 describe("expressAdapter registered after the routes", () => {
   it("builds the results late and warns once", async () => {
     const onWarning = vi.fn();

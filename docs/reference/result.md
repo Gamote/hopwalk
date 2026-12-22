@@ -47,7 +47,7 @@ It has the same fields as [`client`](#client), and is never a health check. The 
 
 ## `clientWith`
 
-Returns the visitor as well, for a place that needs another strength than your settings ask for, such as an allow-list.
+Returns the visitor as well, for a place that needs another strength than your settings ask for, such as an allow-list on AWS Lambda. With an adapter, [`allowOnly`](../guides/use-the-address.md#let-only-some-addresses-in) does that for you.
 
 | Option                | Type        | Default         | What it does                            |
 | --------------------- | ----------- | --------------- | --------------------------------------- |

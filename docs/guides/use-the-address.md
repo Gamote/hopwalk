@@ -68,8 +68,8 @@ Behind a CDN, someone with an account there may get around a limit on a `WEAK` a
 Here only the office may open `/admin`:
 
 ```ts
-import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
-import { Assurance, Hopwalk, ipRanges, proxy } from "hopwalk";
+import Fastify from "fastify";
+import { Hopwalk, ipRanges, proxy } from "hopwalk";
 import { fastifyAdapter } from "@hopwalk/adapter-fastify";
 
 const hopwalk = new Hopwalk({
@@ -80,32 +80,102 @@ const hopwalk = new Hopwalk({
         exclusive: "the firewall lets only the load balancer in",
       }),
       reads: { forwardedFor: 1 },
+      edge: true,
     }),
   ],
 });
 const hopwalkFastify = fastifyAdapter(hopwalk);
-const office = ipRanges(["198.51.100.0/24", "2001:db8:1::/48"]);
+const officeOnly = hopwalkFastify.allowOnly(["198.51.100.0/24", "2001:db8:1::/48"]);
 
-const app = Fastify();
+const app = Fastify({ logger: true });
 await app.register(hopwalkFastify);
 
-async function officeOnly(request: FastifyRequest, reply: FastifyReply) {
-  const result = hopwalkFastify.resolve(request);
-  const visitor = result.clientWith({ minimumAssurance: Assurance.STRONG });
-  if (visitor === undefined || !office.has(visitor.ip)) {
-    return reply.code(403).send({ error: "Forbidden" });
-  }
-}
-
-app.get("/", () => "open to everyone");
+app.get("/", (request) => {
+  const { visitor } = hopwalkFastify.resolve(request);
+  return `hello ${visitor?.ip ?? "stranger"}`;
+});
 app.get("/admin", { onRequest: officeOnly }, () => "only for the office");
 ```
 
-To protect the whole app instead, write `app.addHook("onRequest", officeOnly)` before your routes.
+Everybody else gets the status 403 and the word "Forbidden". Your log gets an `AccessRefusedError` with [the reason](../reference/codes.md#refused-requests) and the address, so you can tell a stranger from a mistake in your settings. To protect the whole app, write `app.addHook("onRequest", officeOnly)` instead.
 
-Ask for `STRONG` here, so that nobody can make up an address from your office. `clientWith` asks for it on the spot, whatever `minimumAssurance` in your settings says. So this check stays safe when somebody writes `WEAK` there for a rate limit. Your settings must be able to give a `STRONG` address for this to work, and `hopwalk.describeSettings()` says whether they can. If not, nobody gets in and hopwalk logs a warning.
+In Express, `allowOnly` gives you a middleware. Put it before the routes that it protects, as in `app.use("/admin", hopwalkExpress.allowOnly(["198.51.100.0/24"]))`, because Express goes through them in order. Outside production, Express also shows the reason to the visitor.
 
-To let in everyone except a few addresses, turn the check around. Keep refusing requests without an address, or a blocked visitor could get in by going around your proxy.
+`allowOnly` lets in only a `STRONG` address, whatever `minimumAssurance` in your settings says, because somebody may have made up a `WEAK` one. If your settings can't give a `STRONG` address, your app doesn't start, and the error names the proxies that are the cause. You can then [make their addresses `STRONG`](../reference/settings.md#what-trust-takes). If the list protects nothing important, you can also accept the risk and write `allowOnly(list, { minimumAssurance: Assurance.WEAK })`.
+
+Two mistakes with a proxy can open such a list to the wrong people, and hopwalk can't always see them:
+
+- You forgot a proxy in your settings, so every visitor seems to have its private address. `edge: true` on the outermost proxy [refuses that address](../how-it-works.md#a-proxy-missing-from-your-settings).
+- The proxy passes on the header that the visitor sent. [One request with a made-up address](testing.md#after-you-deploy) shows whether yours does.
+
+Without an adapter, as on AWS Lambda, ask for the visitor with `clientWith({ minimumAssurance: Assurance.STRONG })`. Refuse the request when there is none, or when the address isn't in [your set](../reference/settings.md#ipranges).
+
+## Keep some addresses out
+
+`allowAllExcept` works the other way round. It refuses the addresses in the list, and also every request without a visitor. Otherwise somebody you blocked could get in by going around your proxy.
+
+A health check has no visitor either, so keep its route out of reach of the list. In Fastify, a hook inside `register` counts only for the routes in there:
+
+```ts
+import Fastify from "fastify";
+import { Assurance, Hopwalk, proxy } from "hopwalk";
+import { fastifyAdapter } from "@hopwalk/adapter-fastify";
+
+const hopwalk = new Hopwalk({
+  proxies: [
+    proxy({
+      name: "load-balancer",
+      trust: ["10.10.0.0/16"],
+      reads: { forwardedFor: 1 },
+      edge: true,
+    }),
+  ],
+  minimumAssurance: Assurance.WEAK,
+});
+const hopwalkFastify = fastifyAdapter(hopwalk);
+
+const app = Fastify({ logger: true });
+await app.register(hopwalkFastify);
+
+app.get("/health", () => "ok");
+await app.register(async (site) => {
+  site.addHook("onRequest", hopwalkFastify.allowAllExcept(["203.0.113.0/24"]));
+  site.get("/", (request) => {
+    const { visitor } = hopwalkFastify.resolve(request);
+    return `hello ${visitor?.ip ?? "stranger"}`;
+  });
+});
+```
+
+In Express, put the health route before `app.use(hopwalkExpress.allowAllExcept(["203.0.113.0/24"]))`.
+
+A `WEAK` address is enough to refuse somebody. Behind a CDN, though, someone with an account there may be able to choose an address that isn't in your list, as with [a rate limit](#limit-requests).
+
+An IPv4 address that arrives inside an IPv6 one, as in `64:ff9b::203.0.113.7`, counts as that IPv4 address in both lists.
+
+These lists stay as they are while your app runs. If your app decides itself whom to block, keep the addresses in a `Set` and ask it in a hook of your own. This one imports the adapter from [a file of its own](frameworks.md#routes-in-several-files):
+
+```ts
+import type { FastifyReply, FastifyRequest } from "fastify";
+import { ipNetwork } from "hopwalk";
+import { hopwalkFastify } from "./hopwalk.js";
+
+const sizes = { ipv4: 32, ipv6: 64 };
+const blocked = new Set<string | undefined>();
+
+export function block(ip: string) {
+  blocked.add(ipNetwork(ip, sizes));
+}
+
+export async function notBlocked(request: FastifyRequest, reply: FastifyReply) {
+  const { visitor } = hopwalkFastify.resolve(request);
+  if (visitor === undefined || blocked.has(ipNetwork(visitor.ip, sizes))) {
+    return reply.code(403).send({ error: "Forbidden" });
+  }
+}
+```
+
+`ipNetwork` makes one entry out of all the IPv6 addresses that [one visitor can use](#limit-requests). Take the addresses that you block from `visitor`, and never from a log.
 
 ## Log
 
@@ -154,4 +224,4 @@ export function shortLogFields(result: ClientAddress) {
 
 `203.0.113.7` becomes `203.0.113.0/24`, and `2001:db8:1:2::7` becomes `2001:db8:1::/48`. If a size comes from outside your code, such as an environment variable, call `ipNetwork` with it once when your app starts, so that a mistake stops the app there and no visitor sees an error.
 
-Look at what else your app logs then. Fastify's own line for each request has the whole address of the connection as `remoteAddress`, and its [`logController`](https://fastify.dev/docs/latest/Reference/Server/#logcontroller) turns that line off. [`explain()`](../reference/result.md#explain) has whole addresses too, so use it to find a mistake and not for every request.
+Look at what else your app logs then. Fastify's own line for each request has the whole address of the connection as `remoteAddress`, and its [`logController`](https://fastify.dev/docs/latest/Reference/Server/#logcontroller) turns that line off. The line about a request that a list refused has the whole address too. So has [`explain()`](../reference/result.md#explain), so use it to find a mistake and not for every request.
