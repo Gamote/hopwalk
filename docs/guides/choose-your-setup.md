@@ -76,7 +76,7 @@ const hopwalk = new Hopwalk({
 });
 ```
 
-Every container in the network can connect to your app, so the address is `WEAK`. Give only the proxy a `ports` entry, and not the app. Docker [passes some requests on itself](https://coolify.io/docs/troubleshoot/applications/wrong-client-ip), and they come from the address that the host has in this network, its gateway address. It is in the subnet too, so a visitor who reached the app's own port could make up an address. The gateway address can also take the place of a visitor who comes to your proxy over IPv6. With `edge: true` you then get no address instead of this one. The page behind the link shows how to turn on IPv6 for the network, which gives it a second subnet to add to `trust`.
+Every container in the network can connect to your app, so the address is `WEAK`. Give only the proxy a `ports` entry, and not the app. Docker [passes some requests on itself](https://coolify.io/docs/troubleshoot/applications/wrong-client-ip), and they come from the address that the host has in this network, its gateway address. It is in the subnet too, so a visitor who reached the app's own port could make up an address. The gateway address can also take the place of a visitor who comes to your proxy over IPv6. With `edge: true` you then get no address instead of this one. The page behind the link shows how to turn on IPv6 for the network, which gives it a second subnet to add to `trust`. Don't use [`repeats`](../reference/settings.md#repeats) with the whole subnet, because the gateway's address would then count as one more proxy, and a visitor behind it could make up an address.
 
 If a CDN stands in front of your proxy, it goes second in the list, and `edge: true` moves to it. `cloudflare` has it built in.
 
@@ -164,6 +164,32 @@ By default, Kubernetes [replaces the visitor's address](https://kubernetes.io/do
 Istio's guide [names the load balancers of each kind](https://istio.io/latest/docs/tasks/security/authorization/authz-ingress/). For a Network Load Balancer on AWS, [two more things](#network-load-balancer) have to be true. Cilium's own ingress [keeps the address with either policy](https://docs.cilium.io/en/stable/network/servicemesh/ingress/).
 
 With `edge: true`, hopwalk refuses a private address from the ingress, so a node's private address ends in `REPORT_INVALID` and not in a wrong visitor. A public one still gets through, and so does every one if you write [`edge: { allowPrivate: true }`](../reference/settings.md#edge) for people in your own network. So open the app from a device whose address you know, and check that hopwalk gives you exactly this one. That two visitors get two different addresses proves nothing, since each can have come through another node.
+
+### Several proxies in the cluster
+
+If some requests pass a second proxy in the cluster, such as a gateway behind the ingress, or if you can't say how many they pass, add `repeats: true`:
+
+```ts
+import { Hopwalk, proxy } from "hopwalk";
+
+const hopwalk = new Hopwalk({
+  proxies: [
+    proxy({
+      name: "cluster",
+      trust: ["10.0.0.0/16"], // the network of the pods, without the nodes
+      reads: { forwardedFor: 1 },
+      repeats: true,
+      edge: true,
+    }),
+  ],
+});
+```
+
+hopwalk then goes on from proxy to proxy until it finds an address outside this network, and that is the visitor's. The address is `WEAK`, as with one proxy.
+
+Do this only after the [section above](#keep-the-visitors-address-on-the-way-in), and leave the nodes out of `trust`. If a node still takes the visitor's place and its address is in `trust`, hopwalk counts it as one more proxy, and `edge: true` doesn't refuse it. A visitor who makes up an `X-Forwarded-For` then chooses their address. The same goes for several entries in `proxies` with the same range.
+
+On Amazon EKS, pods and nodes [share their subnets](https://docs.aws.amazon.com/eks/latest/userguide/cni-custom-network.html) unless you change that, so you can't leave the nodes out. Use `repeats` there only once the ingress sees the visitor's own address, and check that as described above.
 
 ### A proxy in front of the ingress
 

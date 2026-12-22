@@ -289,6 +289,32 @@ describe("explain()", () => {
       ],
     ],
     [
+      "a proxy that repeats",
+      () =>
+        new Hopwalk({
+          proxies: [
+            proxy({
+              name: "cluster",
+              trust: ["10.0.0.0/16"],
+              reads: { forwardedFor: 1 },
+              repeats: true,
+            }),
+          ],
+        }).resolve({
+          connection: tcp("10.0.9.9"),
+          headers: headersOf({ "x-forwarded-for": "203.0.113.7, 10.0.5.2, 10.0.5.1" }),
+        }),
+      [
+        "connection: TCP 10.0.9.9",
+        "proxy cluster: TRUSTED, WEAK, 3 in a row, reported 203.0.113.7",
+        "client: 203.0.113.7 via cluster, WEAK",
+        "fully trusted: yes",
+        "read x-forwarded-for: address, 9 characters, 10.0.5.1",
+        "read x-forwarded-for: address, 9 characters, 10.0.5.2",
+        "read x-forwarded-for: address, 11 characters, 203.0.113.7",
+      ],
+    ],
+    [
       "a platform start",
       () =>
         new Hopwalk().resolve({

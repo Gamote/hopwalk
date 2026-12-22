@@ -139,6 +139,14 @@ test("a check is the context's: no trust, no hand-made result, no header text", 
     read: (at) => at.header("x-a"),
   });
   defineProxy({
+    name: "x",
+    reads: { forwardedFor: 1 },
+    // @ts-expect-error only a proxy with a trust list repeats, since hopwalk has to know its ranges
+    trust: (at) => at.inRanges(lb),
+    repeats: true,
+    read: (at) => at.forwardedFor(1),
+  });
+  defineProxy({
     ...gw,
     // @ts-expect-error a hand-made check result
     trust: () => ({ passed: true }),

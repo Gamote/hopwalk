@@ -70,7 +70,7 @@ A request from another profile gives no address, and `result.stoppedAt.reason` i
 
 Front Door also sends a header called `X-Azure-ClientIP`, which looks like the obvious choice. Don't read it, because [a visitor can overwrite it](https://learn.microsoft.com/en-us/azure/frontdoor/front-door-http-headers-protocol#from-the-front-door-to-the-backend).
 
-`defineProxy` takes `name`, `trust`, `required`, `treatAsStrong`, `edge` and `healthCheck`, [as `proxy` does](../reference/settings.md#options-of-every-proxy). The other options are its own:
+`defineProxy` takes `name`, `trust`, `required`, `treatAsStrong`, `edge`, `healthCheck` and `repeats`, [as `proxy` does](../reference/settings.md#options-of-every-proxy). The other options are its own:
 
 - `reads` declares everything your code reads: `headers` that hold an address, `values` with other text, `forwardedFor: n`, or `proxyProtocol: true`. Reading anything else is a compile error.
 - `read` returns the visitor's address.
@@ -127,6 +127,6 @@ You can also look at `at.address`, `at.connection`, and `at.isFirst`, which says
 
 hopwalk doesn't wait for promises, so return the answer itself. A promise counts as a failed check, and so does anything but `true` from a credential.
 
-Your functions run on every request that you resolve, at most once each, so keep them fast. If one throws, your app keeps running: the check counts as failed, and the result has the anomaly `TRUST_CHECK_ERROR`. You get the error through [`onWarning`](../reference/settings.md), as the warning `UNEXPECTED_ERROR`.
+Your functions run on every request that you resolve, at most once each, so keep them fast. Only the `read` of a proxy with [`repeats`](../reference/settings.md#repeats) runs once for each proxy that the request came through. If one throws, your app keeps running: the check counts as failed, and the result has the anomaly `TRUST_CHECK_ERROR`. You get the error through [`onWarning`](../reference/settings.md), as the warning `UNEXPECTED_ERROR`.
 
 Then [test the proxy](testing.md), above all with a request that should be refused.

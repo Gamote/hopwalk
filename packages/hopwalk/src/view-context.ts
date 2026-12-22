@@ -12,7 +12,7 @@ export interface ViewContext<H extends string, V extends string> {
   passedForwardedFor(): readonly string[];
 }
 
-/** Runs a proxy's view on its report: the view, or `{ failed }` when the function threw or returned a promise. */
+/** Runs a proxy's view on its report, once the walk moved the cursor past what it read: the view, or `{ failed }` when the function threw or returned a promise. */
 export function runView(
   env: ProxyEnv,
   reported: IpBytes,
@@ -21,6 +21,7 @@ export function runView(
   const { state, def } = env;
   if (def.view === undefined) return { value: undefined };
   const call = new Call(env, "view");
+  const cursorAfter = state.cursor;
   const context: ViewContext<string, string> = {
     report: formatAddress(reported),
     value(name: string): string | undefined {
@@ -32,8 +33,8 @@ export function runView(
     },
     passedForwardedFor(): readonly string[] {
       const passed: string[] = [];
-      for (let i = 0; i < def.reads.forwardedFor; i++) {
-        const read = state.forwardedFor().read(cursorBefore + i);
+      for (let index = cursorBefore; index < cursorAfter; index++) {
+        const read = state.forwardedFor().read(index);
         if (read.kind === "address") passed.push(formatAddress(read.ip));
       }
       return Object.freeze(passed);

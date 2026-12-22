@@ -1,6 +1,6 @@
 import type { ProxyDef } from "./define-proxy.js";
-import { CONNECTION } from "./input.js";
 import { formatAddress, type IpBytes, sameAddress } from "./ip-parse.js";
+import { setContains } from "./ip-ranges.js";
 import {
   AddressSource,
   allowedFrom,
@@ -8,6 +8,7 @@ import {
   ipCategory,
   PRIVATE_CATEGORIES,
 } from "./ip-special.js";
+import { repeatRanges } from "./proxy-spec.js";
 import type { RequestState } from "./request-state.js";
 
 // What a request can show about a mistake in the settings, and what the warning then says. With right
@@ -48,15 +49,25 @@ export function proxyIsMissing(
   return false;
 }
 
+/** Whether an address is in the ranges of the proxy that reported it, and `repeats` would be allowed there. */
+function couldRepeat({ trust, reads }: ProxyDef, ip: IpBytes): boolean {
+  const ranges = repeatRanges(trust, reads);
+  return typeof ranges !== "string" && setContains(ranges, ip);
+}
+
 /**
- * The text of `PROXY_NOT_IN_SETTINGS`. It names only a private address, never a visitor's, and it says
- * when to add nothing, since a stranger can cause it where their address was replaced.
+ * The text of `PROXY_NOT_IN_SETTINGS`, for an address that `reporter` reported, or that connected when
+ * there is none. It names only a private address, never a visitor's, and it says when to add nothing,
+ * since a stranger can cause it where their address was replaced.
  */
-export function missingProxyMessage(ip: IpBytes, via: string): string {
+export function missingProxyMessage(ip: IpBytes, reporter: ProxyDef | undefined): string {
   const address = formatAddress(ip);
-  return via === CONNECTION
-    ? `hopwalk: a request came from ${address} with an X-Forwarded-For header, but not through a proxy that your settings name. If a proxy stands in front of your app, every visitor now gets that address, so add the proxy to your settings, or correct its trust if it is there already. A server of yours that calls your API for a visitor is such a proxy too. Until then the address is only WEAK. If nothing of yours stands there, don't add it, because the sender wrote the header`
-    : `hopwalk: "${via}" reports the private address ${address}, and X-Forwarded-For has another address before it. If ${address} is a proxy of yours, or a server that calls your API for a visitor, every visitor now gets its address, so add it to your settings after "${via}", or correct its trust if it is there already. Until then the address is only WEAK. If it is neither, as with Docker's gateway or a Kubernetes node, don't add it, because the sender wrote the header`;
+  if (reporter === undefined)
+    return `hopwalk: a request came from ${address} with an X-Forwarded-For header, but not through a proxy that your settings name. If a proxy stands in front of your app, every visitor now gets that address, so add the proxy to your settings, or correct its trust if it is there already. A server of yours that calls your API for a visitor is such a proxy too. Until then the address is only WEAK. If nothing of yours stands there, don't add it, because the sender wrote the header`;
+  const via = reporter.name;
+  if (couldRepeat(reporter, ip))
+    return `hopwalk: "${via}" reports the private address ${address}, which is in the ranges of its own trust, and X-Forwarded-For has another address before it. If ${address} is one more proxy of yours, or a server that calls your API for a visitor, every visitor now gets its address, so set repeats: true on "${via}". Until then the address is only WEAK. If it is neither, as with Docker's gateway or a Kubernetes node, don't set it, because the sender wrote the header`;
+  return `hopwalk: "${via}" reports the private address ${address}, and X-Forwarded-For has another address before it. If ${address} is a proxy of yours, or a server that calls your API for a visitor, every visitor now gets its address, so add it to your settings after "${via}", or correct its trust if it is there already. Until then the address is only WEAK. If it is neither, as with Docker's gateway or a Kubernetes node, don't add it, because the sender wrote the header`;
 }
 
 /**

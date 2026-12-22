@@ -28,7 +28,10 @@ interface Machine {
   readonly address: string;
   /** A header of its own, which it overwrites; without one it adds to X-Forwarded-For. */
   readonly header: string | undefined;
+  /** Whether the app says that nothing else has these addresses. */
   readonly exclusive: boolean;
+  /** How many of them the request passes, one behind the other; undefined for one that doesn't repeat. */
+  readonly repeats: number | undefined;
 }
 interface Place {
   /** One machine, or for a `oneOf` those of each member, nearest the app first. */
@@ -46,11 +49,13 @@ function randomPlaces(random: ReturnType<typeof numbers>): readonly Place[] {
     const members = Array.from({ length: isGroup ? 2 : 1 }, (_unused, member) =>
       Array.from({ length: isGroup ? 1 + random.below(3) : 1 }, (_none, step) => {
         const name = `p${index}${member}${step}`;
+        const repeats = random.chance(0.25) ? 1 + random.below(4) : undefined;
         return {
           name,
           address: `10.${index}.${member * 10 + step}.${1 + random.below(250)}`,
-          header: random.chance(0.4) ? `x-${name}` : undefined,
+          header: repeats === undefined && random.chance(0.4) ? `x-${name}` : undefined,
           exclusive: random.chance(0.5),
+          repeats,
         };
       }),
     );
@@ -64,12 +69,16 @@ function randomPlaces(random: ReturnType<typeof numbers>): readonly Place[] {
 }
 
 function settingsFor(places: readonly Place[]): readonly AnyProxy[] {
-  const options = ({ name, address, header, exclusive }: Machine) => ({
+  const options = ({ name, address, header, exclusive, repeats }: Machine) => ({
     name,
     trust: ipRanges(
       [`${address.split(".").slice(0, 3).join(".")}.0/24`],
-      exclusive ? { exclusive: "only it connects" } : {},
+      exclusive && repeats === undefined ? { exclusive: "only it connects" } : {},
     ),
+    ...(repeats === undefined ? {} : { repeats: true }),
+    ...(exclusive && repeats !== undefined
+      ? { treatAsStrong: "only these proxies have an address there" }
+      : {}),
     reads:
       header === undefined
         ? { forwardedFor: 1 as const }
@@ -97,9 +106,11 @@ function send(places: readonly Place[], random: ReturnType<typeof numbers>) {
     if (header !== undefined) headers.set(header, FAKED);
   let address = VISITOR;
   for (const machine of places.flatMap(({ used }) => used).reverse()) {
-    if (machine.header === undefined) headers.append("x-forwarded-for", address);
-    else headers.set(machine.header, address);
-    address = machine.address;
+    for (let time = 0; time < (machine.repeats ?? 1); time++) {
+      if (machine.header === undefined) headers.append("x-forwarded-for", address);
+      else headers.set(machine.header, address);
+      address = machine.address;
+    }
   }
   return { connection: { kind: ConnectionKind.TCP, address }, headers };
 }

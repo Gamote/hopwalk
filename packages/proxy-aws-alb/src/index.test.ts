@@ -61,6 +61,16 @@ describe("awsAlb", () => {
     );
   });
 
+  it("goes on through several of them that repeat, and stops at the first without it", () => {
+    const trust = ["10.10.0.0/16"];
+    const headers = { "x-forwarded-for": "192.0.2.1, 203.0.113.7, 10.10.0.8, 10.10.0.9" };
+    expect(through(awsAlb({ trust, repeats: true }), headers).client).toMatchObject({
+      ip: "203.0.113.7",
+      assurance: "WEAK",
+    });
+    expect(through(awsAlb({ trust }), headers).client?.ip).toBe("10.10.0.9");
+  });
+
   it("needs a trust", () => {
     const withoutTrust = () => awsAlb({} as never);
     expect(withoutTrust).toThrow(HopwalkConfigError);

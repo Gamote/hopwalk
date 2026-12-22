@@ -152,4 +152,4 @@ Everywhere else:
 
 After `ONE_OF_MEMBER_UNREACHABLE`, look for a range that is too wide or that you wrote twice. If the two proxies really connect from the same addresses, tell them apart by [a secret of each](settings.md#oneof).
 
-You also get `DUPLICATE_NAME` for a proxy named `connection`, because hopwalk uses that name itself. `INVALID_NAME` can also be about `workerZones`, when an entry isn't a host name.
+You also get `INVALID_OPTION` when `repeats` stands on a proxy [that can't have it](settings.md#repeats), and `DUPLICATE_NAME` for a proxy named `connection`, because hopwalk uses that name itself. `INVALID_NAME` can also be about `workerZones`, when an entry isn't a host name.

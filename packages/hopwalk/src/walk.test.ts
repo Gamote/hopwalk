@@ -830,6 +830,224 @@ describe("a list of proxies as a member of a oneOf", () => {
   });
 });
 
+describe("a proxy that repeats", () => {
+  const VISITOR = "203.0.113.7";
+  const FAKED = "192.0.2.1";
+  const STRANGER = "198.51.100.4";
+  const CDN = "172.68.4.9";
+  const reads = { forwardedFor: 1 } as const;
+  const pods = {
+    name: "cluster",
+    trust: ["10.0.0.0/16"],
+    reads,
+    repeats: true,
+    edge: true,
+  } as const;
+  const cluster = proxy(pods);
+  const balancers = proxy({ name: "balancers", trust: ["10.10.0.0/16"], reads, repeats: true });
+  const cdn = proxy({ name: "cdn", trust: ["172.64.0.0/13"], reads: { header: "x-cdn-client" } });
+  const gateway = proxy({
+    name: "gateway",
+    trust: credential("secret", (input) => input.headers.get("x-secret") === "right"),
+    reads,
+  });
+  const inner = proxy({ ...pods, name: "inner", required: false });
+  const missing = (proxies: readonly unknown[], from: string, forwarded?: string) => ({
+    proxies,
+    from,
+    forwarded,
+    stopped: { proxy: "cluster", reason: "REPORT_MISSING" },
+    codes: ["REPORT_MISSING"],
+  });
+
+  interface Case {
+    readonly proxies: readonly unknown[];
+    readonly from: string;
+    readonly forwarded?: string | undefined;
+    readonly headers?: Record<string, string>;
+    readonly caller?: object;
+    readonly stopped?: object;
+    readonly codes?: readonly string[];
+  }
+  it.each<[string, Case]>([
+    ...[1, 2, 3, 5].map((count): [string, Case] => [
+      `${count} in a row`,
+      {
+        proxies: [cluster],
+        from: "10.0.9.9",
+        forwarded: [
+          FAKED,
+          VISITOR,
+          ...Array.from({ length: count - 1 }, (_, index) => `10.0.5.${index}`),
+        ].join(", "),
+        caller: { ip: VISITOR, via: "cluster", assurance: "WEAK" },
+      },
+    ]),
+    [
+      "two on this machine",
+      {
+        proxies: [proxy({ ...pods, trust: ["127.0.0.0/8", "::1"] })],
+        from: "127.0.0.1",
+        forwarded: `${FAKED}, ${VISITOR}, ::1`,
+        caller: { ip: VISITOR },
+      },
+    ],
+    [
+      "around all of them",
+      {
+        proxies: [cluster],
+        from: STRANGER,
+        forwarded: `${FAKED}, 10.0.5.1`,
+        caller: { ip: STRANGER, via: "connection" },
+        stopped: { proxy: "cluster", reason: "NOT_TRUSTED" },
+        codes: ["REQUIRED_PROXY_NOT_TRUSTED"],
+      },
+    ],
+    ["a machine in the ranges that calls the app", missing([cluster], "10.0.7.7")],
+    ["the same, through one of them", missing([cluster], "10.0.9.9", "10.0.7.7")],
+    [
+      "another private proxy, which an edge refuses",
+      {
+        proxies: [cluster],
+        from: "10.0.9.9",
+        forwarded: `${VISITOR}, 10.20.0.9, 10.0.5.1`,
+        stopped: { proxy: "cluster", reason: "REPORT_INVALID" },
+        codes: ["REPORT_INVALID"],
+      },
+    ],
+    [
+      "an entry that is no address",
+      {
+        proxies: [cluster],
+        from: "10.0.9.9",
+        forwarded: `${VISITOR}, unknown, 10.0.5.1`,
+        stopped: { proxy: "cluster", reason: "REPORT_INVALID" },
+        codes: ["REPORT_INVALID"],
+      },
+    ],
+    ...["", ", 10.10.0.9", ", 10.10.0.9, 10.10.0.8"].map((between): [string, Case] => [
+      `a CDN in front of ${between.split(",").length}`,
+      {
+        proxies: [balancers, cdn],
+        from: "10.10.3.21",
+        forwarded: `${FAKED}, ${VISITOR}, ${CDN}${between}`,
+        caller: { ip: VISITOR, via: "cdn" },
+      },
+    ]),
+    [
+      "around that CDN",
+      {
+        proxies: [balancers, cdn],
+        from: "10.10.3.21",
+        forwarded: `${FAKED}, ${STRANGER}, 10.10.0.9`,
+        caller: { ip: STRANGER, via: "balancers" },
+        stopped: { proxy: "cdn", reason: "NOT_TRUSTED" },
+        codes: ["REQUIRED_PROXY_NOT_TRUSTED"],
+      },
+    ],
+    [
+      "behind a gateway with a secret",
+      {
+        proxies: [gateway, inner],
+        from: "10.0.9.9",
+        headers: { "x-secret": "right" },
+        forwarded: `${VISITOR}, 10.0.5.2, 10.0.5.1`,
+        caller: { ip: VISITOR, via: "inner" },
+      },
+    ],
+    [
+      "that gateway alone",
+      {
+        proxies: [gateway, inner],
+        from: "10.0.9.9",
+        headers: { "x-secret": "right" },
+        forwarded: `${FAKED}, ${VISITOR}`,
+        caller: { ip: VISITOR, via: "gateway", assurance: "STRONG" },
+        stopped: { proxy: "inner", reason: "NOT_TRUSTED" },
+      },
+    ],
+    [
+      "in a list of a oneOf",
+      {
+        proxies: [oneOf({ name: "way-in", members: [[balancers, cdn], cluster] })],
+        from: "10.10.3.21",
+        forwarded: `${VISITOR}, ${CDN}, 10.10.0.9`,
+        caller: { ip: VISITOR, via: "cdn" },
+      },
+    ],
+    [
+      "its own health check",
+      {
+        proxies: [
+          proxy({ ...pods, edge: undefined, healthCheck: { userAgent: "Health-Check/1" } }),
+        ],
+        from: "10.0.9.9",
+        headers: { "user-agent": "Health-Check/1" },
+        caller: { ip: "10.0.9.9", infrastructure: true },
+        stopped: { proxy: "cluster", reason: "STARTED_AT_PROXY" },
+        codes: ["STARTED_AT_PROXY"],
+      },
+    ],
+  ])("%s", (_, { proxies, from, forwarded, headers, ...expected }) => {
+    const result = walkThrough(proxies, {
+      connection: tcp(from),
+      headers: {
+        "x-cdn-client": VISITOR,
+        ...(forwarded === undefined ? {} : { "x-forwarded-for": forwarded }),
+        ...headers,
+      },
+    });
+    expect(result.caller).toEqual(expected.caller && expect.objectContaining(expected.caller));
+    expect(result.stoppedAt).toEqual(expected.stopped);
+    expect(result.codes).toEqual(expected.codes ?? []);
+  });
+
+  it("is strong only when the app says that nothing else has an address there", () => {
+    const strong = proxy({ ...pods, treatAsStrong: "only our proxies are in this network" });
+    const input = {
+      connection: tcp("10.0.9.9"),
+      headers: { "x-forwarded-for": `${VISITOR}, 10.0.5.1` },
+    };
+    expect(walkThrough([cluster], input).caller?.assurance).toBe("WEAK");
+    expect(walkThrough([strong], input).caller?.assurance).toBe("STRONG");
+  });
+
+  it("counts what its read says about each of them, and views what they all added", () => {
+    const watched = defineProxy({
+      name: "cluster",
+      trust: ["10.0.0.0/16"],
+      reads: { forwardedFor: 1 },
+      repeats: true,
+      anomalies: { OLD_PROXY: AnomalyClass.INTEGRITY, SLOW_PROXY: AnomalyClass.INFO },
+      read: (at) => {
+        const report = at.forwardedFor(1);
+        if (report.address === "10.0.5.1") at.notFullyTrusted("OLD_PROXY");
+        if (report.address === "10.0.5.2") at.anomaly("SLOW_PROXY");
+        return report;
+      },
+      view: (at) => ({ report: at.report, passed: at.passedForwardedFor() }),
+    });
+    const through = (forwarded: string) =>
+      walkThrough([watched], {
+        connection: tcp("10.0.9.9"),
+        headers: { "x-forwarded-for": forwarded },
+      });
+    const objected = through(`${FAKED}, ${VISITOR}, 10.0.5.2, 10.0.5.1`);
+    expect(objected.fullyTrusted).toBe(false);
+    expect(objected.codes).toEqual(["OLD_PROXY", "SLOW_PROXY"]);
+    expect(objected.records["cluster"]).toMatchObject({ reported: VISITOR, times: 3 });
+    expect(objected.views["cluster"]).toEqual({
+      report: VISITOR,
+      passed: ["10.0.5.1", "10.0.5.2", VISITOR],
+    });
+    expect(objected.cursor).toBe(3);
+    expect(through(`${VISITOR}, 10.0.5.2`)).toMatchObject({
+      fullyTrusted: true,
+      codes: ["SLOW_PROXY"],
+    });
+  });
+});
+
 describe("an anomaly a proxy's check raises", () => {
   const watchful = (passes: boolean) =>
     defineProxy({

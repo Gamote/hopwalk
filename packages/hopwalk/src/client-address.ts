@@ -315,9 +315,11 @@ function explain(
     `connection: ${start.filter(Boolean).join(" ")}${data.treatAsStrong === undefined ? "" : `, treated as strong: ${data.treatAsStrong}`}`,
   );
   for (const { name, status, assurance, reported, reason } of proxies) {
+    const times = data.records.get(name)?.times ?? 1;
     const parts = [
       status,
       assurance,
+      times > 1 && `${times} in a row`,
       reported && `reported ${reported}`,
       reason !== status && reason && `reason ${reason}`,
     ];

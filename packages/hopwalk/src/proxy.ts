@@ -78,6 +78,15 @@ export function proxy<
      */
     readonly required?: RequiredOption | undefined;
     /**
+     * One or more of these proxies, one behind the other: an address it reports that is in the ranges of
+     * `trust` is one more of them, and the first one outside is the client's or that of the next proxy.
+     * Only with a `trust` of ranges alone and `forwardedFor: 1`. The client is `WEAK`, unless
+     * `treatAsStrong` says that nothing but these proxies has an address there. The outermost of them has
+     * to see the client's own address: with a node's address in its place, and the nodes in `trust`, the
+     * client can make one up.
+     */
+    readonly repeats?: boolean | undefined;
+    /**
      * The app's declaration that this proxy is `STRONG`, with the reason `describeSettings()` prints. For
      * proof hopwalk cannot see, such as a client certificate checked before the request reaches the app.
      * When nothing else can use the proxy's private ranges, declare it on them instead:
@@ -94,6 +103,7 @@ export function proxy<
     healthCheck,
     edge,
     required,
+    repeats,
     treatAsStrong,
   } = options;
   if (typeof allowPort !== "boolean")
@@ -123,6 +133,7 @@ export function proxy<
     healthCheck,
     edge,
     required,
+    repeats,
     reads: {
       headers: header === undefined ? [] : [header],
       forwardedFor,

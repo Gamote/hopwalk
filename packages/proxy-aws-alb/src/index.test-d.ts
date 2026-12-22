@@ -14,7 +14,7 @@ test("every option compiles", () => {
     treatAsStrong: "security groups admit only the load balancer",
     name: "alb",
   });
-  awsAlb({ trust: albSubnets, edge: { allowPrivate: true } });
+  awsAlb({ trust: albSubnets, edge: { allowPrivate: true }, repeats: true });
   awsAlb({ trust: exclusiveConnection("only the load balancer may invoke the function") });
 });
 

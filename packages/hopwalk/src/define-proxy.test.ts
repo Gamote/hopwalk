@@ -187,6 +187,53 @@ describe("defineProxy checks its declarations when it is called", () => {
     ).toBeUndefined();
   });
 
+  describe("repeats", () => {
+    const set = ipRanges(["10.0.0.0/16"]);
+    const exclusive = ipRanges(["10.0.0.0/16"], { exclusive: "only the ingress connects" });
+    const secret = credential("secret", () => true);
+    const repeating = {
+      name: "cluster",
+      trust: set,
+      reads: { forwardedFor: 1 },
+      repeats: true,
+      read: (at: { forwardedFor(entries: number): never }) => at.forwardedFor(1),
+    };
+    const make = (spec: Record<string, unknown>) =>
+      defineProxy({ ...repeating, ...spec } as unknown as Spec);
+    const RANGES_ALONE = "its trust has to be ranges and nothing else";
+    const ONE_EACH = "it has to read one address for each proxy";
+
+    it.each<[string, Record<string, unknown>, string]>([
+      ["exclusive ranges", { trust: exclusive }, "exclusive isn't enough for it"],
+      [
+        "exclusive ranges and treatAsStrong",
+        { trust: exclusive, treatAsStrong: "only our proxies are there" },
+        "exclusive isn't enough for it",
+      ],
+      ["a secret", { trust: secret }, RANGES_ALONE],
+      ["ranges and a secret", { trust: [set, secret] }, RANGES_ALONE],
+      ["a connection", { trust: exclusiveConnection("only nginx has the socket") }, RANGES_ALONE],
+      ["a trust function", { trust: base.trust }, RANGES_ALONE],
+      ["two addresses for each", { reads: { forwardedFor: 2 } }, ONE_EACH],
+      ["a header", { reads: { headers: ["x-real-ip"] } }, ONE_EACH],
+      ["a header as well", { reads: { headers: ["x-real-ip"], forwardedFor: 1 } }, ONE_EACH],
+      ["the PROXY protocol", { reads: { proxyProtocol: true } }, ONE_EACH],
+      ["the PROXY protocol as well", { reads: { proxyProtocol: true, forwardedFor: 1 } }, ONE_EACH],
+      ["a value that is no boolean", { repeats: "true" }, "repeats of cluster must be a boolean"],
+    ])("is refused with %s", (_, spec, message) => {
+      expect(configErrorCode(() => make(spec))).toBe(ConfigErrorCode.INVALID_OPTION);
+      expect(() => make(spec)).toThrow(message);
+    });
+
+    it.each<[string, Record<string, unknown>]>([
+      ["ranges and treatAsStrong", { treatAsStrong: "only our proxies are there" }],
+      ["text to read beside the address", { reads: { forwardedFor: 1, values: ["x-id"] } }],
+      ["repeats: false, whatever the rest", { repeats: false, trust: secret }],
+    ])("is accepted with %s", (_, spec) => {
+      expect(configErrorCode(() => make(spec))).toBeUndefined();
+    });
+  });
+
   it("refuses a treatAsStrong reason that is empty or an address", () => {
     expect(configErrorCode(() => loose({ trust: gatewayRanges, treatAsStrong: "" }))).toBe(
       ConfigErrorCode.INVALID_REASON,

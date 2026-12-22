@@ -3,6 +3,7 @@ import { Call, callUser, type Pending, type ProxyEnv } from "./call-user.js";
 import { FORWARDED_FOR, readSingle, type SingleRead } from "./headers.js";
 import { ConnectionKind } from "./input.js";
 import { formatAddress, type IpBytes, parseAddress } from "./ip-parse.js";
+import { setContains } from "./ip-ranges.js";
 import { AddressSource, allowedFrom } from "./ip-special.js";
 import { StopReason } from "./stop-reason.js";
 
@@ -57,7 +58,12 @@ export interface ReadContext<
 }
 
 type ReportInfo =
-  | { readonly kind: "address"; readonly ip: IpBytes; readonly infrastructure: boolean }
+  | {
+      readonly kind: "address";
+      readonly ip: IpBytes;
+      readonly infrastructure: boolean;
+      readonly isOneMore: boolean;
+    }
   | { readonly kind: "stop"; readonly reason: string };
 
 export type ProxyReading =
@@ -66,6 +72,8 @@ export type ProxyReading =
       readonly ip: IpBytes;
       readonly infrastructure: boolean;
       readonly notFullyTrusted: boolean;
+      /** The address is that of one more proxy of the same kind, since this one repeats. */
+      readonly isOneMore: boolean;
       readonly pending: readonly Pending[];
     }
   | { readonly kind: "stopped"; readonly reason: string; readonly pending: readonly Pending[] }
@@ -87,10 +95,13 @@ export function runRead(env: ProxyEnv): ProxyReading {
     reports.set(made, info);
     return made;
   };
-  const addressReport = (ip: IpBytes): ShownReport =>
-    allowedFrom(ip, source)
-      ? report({ kind: "address", ip, infrastructure: false }, ip)
+  const addressReport = (ip: IpBytes): ShownReport => {
+    const isOneMore = def.repeats !== undefined && setContains(def.repeats, ip);
+    // What an edge may not report is the visitor's address, not that of the next proxy.
+    return allowedFrom(ip, isOneMore ? AddressSource.PROXY : source)
+      ? report({ kind: "address", ip, infrastructure: false, isOneMore }, ip)
       : report({ kind: "stop", reason: StopReason.REPORT_INVALID }, ip);
+  };
   const fromRead = (read: SingleRead, header: string): ShownReport => {
     state.logRead(header, read);
     switch (read.kind) {
@@ -163,7 +174,7 @@ export function runRead(env: ProxyEnv): ProxyReading {
         return call.violate("infrastructure takes a report made by this read");
       if (info.kind !== "address") return shown;
       const tagged = Object.freeze({ address: shown.address }) as ShownReport;
-      reports.set(tagged, { kind: "address", ip: info.ip, infrastructure: true });
+      reports.set(tagged, { ...info, infrastructure: true });
       return tagged;
     },
     notFullyTrusted(code: string): void {
@@ -203,6 +214,7 @@ export function runRead(env: ProxyEnv): ProxyReading {
     ip: info.ip,
     infrastructure: info.infrastructure,
     notFullyTrusted,
+    isOneMore: info.isOneMore,
     pending: call.pending,
   };
 }

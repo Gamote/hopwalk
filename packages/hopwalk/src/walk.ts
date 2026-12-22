@@ -6,7 +6,7 @@ import { FORWARDED_FOR, SHARED_ADDRESS_HEADERS } from "./headers.js";
 import { CONNECTION, ConnectionKind } from "./input.js";
 import type { IpBytes } from "./ip-parse.js";
 import type { RequiredOption } from "./proxy-spec.js";
-import { runRead } from "./read-context.js";
+import { type ProxyReading, runRead } from "./read-context.js";
 import type { RequestState } from "./request-state.js";
 import { proxyDefs } from "./settings.js";
 import { StopReason } from "./stop-reason.js";
@@ -60,6 +60,8 @@ export interface ProxyRecordData {
   readonly assurance?: Assurance;
   readonly reported?: IpBytes;
   readonly reason?: string;
+  /** How many of them the request came through: more than one only for a proxy that repeats. */
+  readonly times?: number;
 }
 
 export interface WalkSummary {
@@ -106,10 +108,10 @@ function ownHeaderCame(proxy: ProxyDef, others: readonly ProxyDef[], state: Requ
 /**
  * Walks outward from the connection through the proxies, nearest the app first: each proxy is checked,
  * then read, and its report becomes the current address. A proxy that isn't required and fails its check
- * wasn't used, and the next one is checked with the same address. Any other failed check stops the walk
- * with the current address as the caller; a trusted proxy without a valid report leaves no caller; a
- * request that a proxy started itself, its health check, makes its address the caller, as
- * infrastructure. Never throws.
+ * wasn't used, and the next one is checked with the same address. One that repeats is read again while it
+ * reports an address of its own ranges. Any other failed check stops the walk with the current address as
+ * the caller; a trusted proxy without a valid report leaves no caller; a request that a proxy started
+ * itself, its health check, makes its address the caller, as infrastructure. Never throws.
  */
 export function walk(positions: readonly Position[], state: RequestState): WalkSummary {
   const records = new Map<string, ProxyRecordData>();
@@ -173,6 +175,8 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
     };
     /** The connection's address, and each one that a proxy reported. */
     const known: IpBytes[] = startIp === undefined ? [] : [startIp];
+    /** The proxy that reported the current address. */
+    let reporter: ProxyDef | undefined;
     let path: Assurance = startAssurance;
     /** Whether no proxy was used yet, so that the current address is the connection's. */
     let isFirst = true;
@@ -184,7 +188,7 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
       const isProxy = !infrastructure && !notFullyTrusted && proxyIsMissing(ip, known, state);
       if (isProxy)
         state.warnings.warnAt(via, WarningCode.PROXY_NOT_IN_SETTINGS, () =>
-          missingProxyMessage(ip, via),
+          missingProxyMessage(ip, reporter),
         );
       return { ip, via, assurance: isProxy ? Assurance.WEAK : path, infrastructure };
     };
@@ -314,9 +318,22 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
 
       const env = { state, def: proxy, address: current.ip, isFirst };
       const cursorBefore = state.cursor;
-      const read = runRead(env);
-      for (const anomaly of read.pending)
-        state.raiseWith(anomaly.code, anomaly.class, { proxy: proxy.name });
+      const readNext = (): ProxyReading => {
+        const next = runRead(env);
+        for (const anomaly of next.pending)
+          state.raiseWith(anomaly.code, anomaly.class, { proxy: proxy.name });
+        if (next.kind !== "report") return next;
+        if (next.notFullyTrusted) notFullyTrusted = true;
+        state.cursor += proxy.reads.forwardedFor;
+        known.push(next.ip);
+        return next;
+      };
+      let read = readNext();
+      let times = 1;
+      while (read.kind === "report" && read.isOneMore) {
+        read = readNext();
+        times += 1;
+      }
       if (read.kind !== "report") {
         const reason = read.kind === "stopped" ? read.reason : StopReason.REPORT_INVALID;
         if (read.kind === "failed")
@@ -333,14 +350,12 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
           state.warnings.warnAt(proxy.name, WarningCode.FORWARDED_FOR_TOO_HIGH, () =>
             forwardedForTooHighMessage(proxy, sent),
           );
-        setRecord({ status: ProxyStatus.REPORT_FAILED, assurance, reason });
+        setRecord({ status: ProxyStatus.REPORT_FAILED, assurance, reason, times });
         return result(undefined, { proxy: proxy.name, reason });
       }
-      if (read.notFullyTrusted) notFullyTrusted = true;
-      state.cursor = cursorBefore + proxy.reads.forwardedFor;
-      setRecord({ status: ProxyStatus.TRUSTED, assurance, reported: read.ip });
+      setRecord({ status: ProxyStatus.TRUSTED, assurance, reported: read.ip, times });
       current = { ip: read.ip, via: proxy.name, infrastructure: read.infrastructure };
-      known.push(read.ip);
+      reporter = proxy;
       isFirst = false;
       const view = runView(env, read.ip, cursorBefore);
       if ("failed" in view) state.raise(AnomalyCode.TRUST_CHECK_ERROR, { proxy: proxy.name });

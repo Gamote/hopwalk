@@ -154,6 +154,32 @@ describe("MOST_REQUESTS_WITHOUT_ADDRESS", () => {
       `most often with REPORT_MISSING at "cdn". See ${DOCS}/guides/troubleshooting.md#report_missing`,
     ],
     [
+      "one that repeats, which takes a node for one more proxy",
+      [
+        proxy({
+          name: "cluster",
+          trust: ["10.0.0.0/16"],
+          reads: { forwardedFor: 1 },
+          repeats: true,
+        }),
+      ],
+      [{ from: "10.0.9.9", headers: { "x-forwarded-for": "10.0.1.5" } }],
+      `most often with REPORT_MISSING at "cluster". "cluster" repeats, so every address in its trust counts as one more proxy. If a Kubernetes node or Docker's gateway takes the visitor's place there, a visitor can make up an address, so leave that one out of its trust. See ${DOCS}/guides/troubleshooting.md#report_missing`,
+    ],
+    [
+      "the same proxy, when nothing reached it",
+      [
+        proxy({
+          name: "cluster",
+          trust: ["10.0.0.0/16"],
+          reads: { forwardedFor: 1 },
+          repeats: true,
+        }),
+      ],
+      [stranger],
+      `most often with NOT_TRUSTED at "cluster". ${notTrusted}`,
+    ],
+    [
       "a reason of the app's own proxy",
       [two],
       [{ from: "10.10.3.21", headers: { "x-gateway-client": "203.0.113.7" } }],

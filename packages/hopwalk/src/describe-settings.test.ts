@@ -122,6 +122,11 @@ describe("describeSettings()", () => {
     expect(new Hopwalk({ proxies: [alb(), cdn] }).describeSettings()).not.toContain(
       "appendsForwardedFor",
     );
+    const pods = { trust: ["10.0.0.0/16"], reads: { forwardedFor: 1 } } as const;
+    const described = (repeats: boolean) =>
+      lines(new Hopwalk({ proxies: [proxy({ ...pods, repeats })] }).describeSettings());
+    expect(described(true)).toContain("repeats: one or more of them, one behind the other");
+    expect(described(false).join()).not.toContain("repeats");
     const probed = proxy({
       name: "ingress",
       trust: ["10.0.0.0/8"],

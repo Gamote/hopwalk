@@ -105,6 +105,7 @@ Besides the [options of every proxy](#options-of-every-proxy), it takes these:
 | `allowPort`   | boolean                            | `false`         | Accepts a port after the address         |
 | `healthCheck` | `{ userAgent }`                    | none            | Recognizes the proxy's own health checks |
 | `edge`        | `true` or `{ allowPrivate: true }` | none            | Marks the outermost proxy                |
+| `repeats`     | boolean                            | `false`         | Allows several of them in a row          |
 
 ### `reads`
 
@@ -132,6 +133,34 @@ Give it the exact `User-Agent` that your proxy's health checks send, as in `{ us
 
 Set `edge: true` on the outermost proxy, the last one in your list, which visitors connect to from the internet. Visitors from the internet never have a private address, so hopwalk then refuses one from this proxy. If your visitors can have one, as in a company network, write `edge: { allowPrivate: true }`. `cloudflare` always counts as the edge.
 
+### `repeats`
+
+Set `repeats: true` when requests pass one or more of your proxies in the same network and you can't say how many, as in a [Kubernetes cluster](../guides/choose-your-setup.md#several-proxies-in-the-cluster):
+
+```ts
+import { proxy } from "hopwalk";
+
+export const cluster = proxy({
+  name: "cluster",
+  trust: ["10.0.0.0/16"], // the network of the pods, without the nodes
+  reads: { forwardedFor: 1 },
+  repeats: true,
+  edge: true,
+});
+```
+
+As long as the address that the proxy reports is in its own `trust`, hopwalk takes it for one more of these proxies and reads the next one. The first address outside is the visitor's, or belongs to the next proxy in your list. In the result all of them are one proxy, and `explain()` says how many there were.
+
+Use it only if the outermost of them sees the visitor's own address. In a cluster, a node often puts its address there instead, and so does Docker's gateway. When that address is in `trust` as well, hopwalk takes it for one more proxy and reads on, in what the visitor wrote. Honest visitors then get no address, but one who makes up an `X-Forwarded-For` chooses theirs. The same happens when you list several proxies with the same range instead.
+
+Every machine in these ranges can make up a visitor, so the address is `WEAK`. `exclusive` isn't accepted here, because it only says who connects to your app. If nothing but your proxies has an address in these ranges, say so with [`treatAsStrong`](#options-of-every-proxy), and the address is `STRONG`.
+
+Three more things follow from how it works:
+
+- `trust` has to be ranges and nothing else, and `reads` has to be `{ forwardedFor: 1 }`. If the nearest proxy sends a secret, give it an entry of its own, followed by the one that repeats with `required: false`.
+- No proxy further out can connect from the same ranges, because hopwalk would take it for one of these.
+- `edge: true` is about the address that is left at the end. The addresses of the proxies themselves may be private.
+
 ## `awsAlb`
 
 Describes an AWS Application Load Balancer. It comes from `@hopwalk/proxy-aws-alb`.
@@ -146,7 +175,7 @@ export const loadBalancer = awsAlb({
 });
 ```
 
-It reads the last address of `X-Forwarded-For` and recognizes the load balancer's health checks. Besides the [options of every proxy](#options-of-every-proxy), it takes [`allowPort`](#allowport) and [`edge`](#edge).
+It reads the last address of `X-Forwarded-For` and recognizes the load balancer's health checks. Besides the [options of every proxy](#options-of-every-proxy), it takes [`allowPort`](#allowport), [`edge`](#edge) and [`repeats`](#repeats), for requests that pass several load balancers in the same subnets.
 
 ## `cloudflare`
 

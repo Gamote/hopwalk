@@ -76,6 +76,7 @@ The request came from the proxy, but the address in `reads` wasn't there. The `r
 
 - `missing` means that the proxy didn't send the header, and [Choose your setup](choose-your-setup.md) shows how to make it (if it sends another one instead, the last line may name it)
 - `1 of 2 addresses` means that `X-Forwarded-For` is shorter than your settings say, as when you wrote `forwardedFor: 2` and the proxy adds only one (correct this soon, because [a visitor can fill the gap](../reference/settings.md#reads); hopwalk also warns you once, with `FORWARDED_FOR_TOO_HIGH`)
+- the same from a proxy with `repeats: true` means that every address was in its own `trust`, so one of your own machines made the request, or [a node or gateway took the visitor's place](../reference/settings.md#repeats)
 
 ### `REPORT_INVALID`
 
@@ -106,7 +107,7 @@ hopwalk couldn't read the request. Give the request to your adapter, as in `hopw
 
 Check first that you use `clientWith`. After a failed check, `result.client` holds whoever connected, and that can be a proxy.
 
-Otherwise a proxy is probably missing from the settings, and the warning `PROXY_NOT_IN_SETTINGS` often names its address. If you don't see one, look up whose address you get. Then add that proxy. If it is a server of yours that calls your API, see [what to do with it](choose-your-setup.md#a-frontend-server-that-calls-your-api). It can also belong to something that replaced the visitor's address before your proxy saw it, as [a node in Kubernetes](choose-your-setup.md#keep-the-visitors-address-on-the-way-in), [a Network Load Balancer](choose-your-setup.md#network-load-balancer) or [Docker's gateway](choose-your-setup.md#do-i-have-to-change-the-settings-when-my-proxys-address-changes) does. If the proxy is there but marked as `required: false`, its range is missing from `trust`, and hopwalk takes it for a visitor. [`HEADER_WITHOUT_ITS_PROXY`](#header_without_its_proxy) then often comes with it. And if the proxy adds two addresses to `X-Forwarded-For` instead of one, it needs `forwardedFor: 2`.
+Otherwise a proxy is probably missing from the settings, and the warning `PROXY_NOT_IN_SETTINGS` often names its address. If you don't see one, look up whose address you get. Then add that proxy, or set [`repeats: true`](../reference/settings.md#repeats) if it is one more in the same network. If it is a server of yours that calls your API, see [what to do with it](choose-your-setup.md#a-frontend-server-that-calls-your-api). It can also belong to something that replaced the visitor's address before your proxy saw it, as [a node in Kubernetes](choose-your-setup.md#keep-the-visitors-address-on-the-way-in), [a Network Load Balancer](choose-your-setup.md#network-load-balancer) or [Docker's gateway](choose-your-setup.md#do-i-have-to-change-the-settings-when-my-proxys-address-changes) does. If the proxy is there but marked as `required: false`, its range is missing from `trust`, and hopwalk takes it for a visitor. [`HEADER_WITHOUT_ITS_PROXY`](#header_without_its_proxy) then often comes with it. And if the proxy adds two addresses to `X-Forwarded-For` instead of one, it needs `forwardedFor: 2`.
 
 ### `HEADER_WITHOUT_ITS_PROXY`
 

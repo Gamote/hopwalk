@@ -35,6 +35,8 @@ function describeProxy(
       `${indent}  health check: User-Agent ${JSON.stringify(proxy.healthCheck.userAgent)}${proxy.healthCheck.whenNotFirst === WhenNotFirst.IGNORE ? ", when first" : ""}`,
     );
   }
+  if (proxy.repeats !== undefined)
+    lines.push(`${indent}  repeats: one or more of them, one behind the other`);
   if (proxy.edge !== undefined)
     lines.push(
       `${indent}  edge${proxy.edge.allowPrivate ? ": { allowPrivate: true }, so its report may be private" : ""}`,

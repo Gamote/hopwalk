@@ -3,6 +3,7 @@ import { ConfigErrorCode, HopwalkConfigError } from "./config-error.js";
 import type { ProxyDef } from "./define-proxy.js";
 import { isToken } from "./headers.js";
 import { CONNECTION, type HopwalkInput } from "./input.js";
+import { type IpRanges, readRangesData } from "./ip-ranges.js";
 import type { NonEmptyReason, Problem, UniqueList } from "./literal-checks.js";
 import type { IntegrityCodes, ReadContext, Report } from "./read-context.js";
 import { StopReason } from "./stop-reason.js";
@@ -95,6 +96,12 @@ interface ProxySpecBase<
    * own address as the visitor's, fully trusted: see {@link RequiredOption}.
    */
   readonly required?: RequiredOption | undefined;
+  /**
+   * One or more of these proxies, one behind the other: while the address it reports is in the ranges of
+   * `trust`, `read` runs again for the next one. Only with a `trust` of ranges alone and
+   * `forwardedFor: 1`. The client is `WEAK` unless `treatAsStrong` says otherwise.
+   */
+  readonly repeats?: boolean | undefined;
   /** Who handed it the request? */
   read(at: ReadContext<H, V, keyof C & string, R, F, P, IntegrityCodes<C>>): Report;
   /** Plain data for `who.at(name).view`, computed only when the read gave a report. */
@@ -116,6 +123,7 @@ export interface CheckedProxySpec<
 > extends ProxySpecBase<N, H, V, F, P, C, R, CL, View> {
   readonly trust: TrustFunction<keyof C & string, R, CL[number], Req>;
   readonly treatAsStrong?: undefined;
+  readonly repeats?: false | undefined;
 }
 
 /** A `defineProxy` spec trusted by a list, the way the presets are. */
@@ -241,6 +249,42 @@ export function checkEdge(value: unknown, proxy: string): ProxyDef["edge"] {
     ConfigErrorCode.INVALID_OPTION,
     `edge on ${proxy} is true or { allowPrivate: true }`,
   );
+}
+
+/** The ranges in which a proxy can repeat, or why it can't, as the end of a sentence about it. */
+export function repeatRanges(
+  plan: TrustPlan | undefined,
+  { headers, forwardedFor, proxyProtocol }: Omit<ProxyDef["reads"], "values" | "appendsNothing">,
+): IpRanges | string {
+  if (plan?.kind !== "ranges")
+    return "its trust has to be ranges and nothing else: any other check would take what the visitor wrote in X-Forwarded-For for one more proxy. Give a proxy that sends a secret an entry of its own";
+  if (readRangesData(plan.ranges).exclusive !== undefined)
+    return "exclusive isn't enough for it: that promises who connects to your app, and here every machine in the ranges can make up a visitor. If only your proxies have an address there, write treatAsStrong instead";
+  if (forwardedFor !== 1 || headers.length > 0 || proxyProtocol)
+    return "it has to read one address for each proxy, with reads: { forwardedFor: 1 }";
+  return plan.ranges;
+}
+
+/** The ranges in which a proxy repeats; undefined for one that doesn't. */
+export function checkRepeats(
+  value: unknown,
+  proxy: string,
+  plan: TrustPlan | undefined,
+  reads: Parameters<typeof repeatRanges>[1],
+): IpRanges | undefined {
+  if (value === undefined || value === false) return undefined;
+  if (value !== true)
+    throw new HopwalkConfigError(
+      ConfigErrorCode.INVALID_OPTION,
+      `repeats of ${proxy} must be a boolean`,
+    );
+  const ranges = repeatRanges(plan, reads);
+  if (typeof ranges === "string")
+    throw new HopwalkConfigError(
+      ConfigErrorCode.INVALID_OPTION,
+      `${proxy} can't repeat, because ${ranges}`,
+    );
+  return ranges;
 }
 
 /** The check of a proxy trusted by its `trust` declaration. */

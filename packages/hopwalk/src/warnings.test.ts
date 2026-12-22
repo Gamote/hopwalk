@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { headersOf, tcp } from "../test/walk-helpers.js";
-import { type AnyProxy, defineProxy, Hopwalk, type HopwalkWarning, proxy } from "./index.js";
+import {
+  type AnyProxy,
+  defineProxy,
+  Hopwalk,
+  type HopwalkWarning,
+  ipRanges,
+  proxy,
+} from "./index.js";
 
 type Spec = Parameters<typeof defineProxy>[0];
 
@@ -43,6 +50,11 @@ describe("PROXY_NOT_IN_SETTINGS", () => {
     reads: { forwardedFor: 1 },
     required: false,
   });
+  const exclusiveBalancer = proxy({
+    name: "load-balancer",
+    trust: ipRanges(["10.10.0.0/16"], { exclusive: "only it connects" }),
+    reads: { forwardedFor: 1 },
+  });
   const cdn = proxy({
     name: "cdn",
     trust: ["104.16.0.0/16"],
@@ -68,8 +80,15 @@ describe("PROXY_NOT_IN_SETTINGS", () => {
       `hopwalk: a request came from 10.0.0.5 with an X-Forwarded-For header, but not through a proxy that your settings name. If a proxy stands in front of your app, every visitor now gets that address, so add the proxy to your settings, or correct its trust if it is there already. A server of yours that calls your API for a visitor is such a proxy too. Until then the address is only WEAK. If nothing of yours stands there, don't add it, because the sender wrote the header. ${link}`,
     ],
     [
-      "a second one",
+      "one more in the same ranges",
       [balancer],
+      "10.10.3.21",
+      "203.0.113.7, 10.10.0.9",
+      `hopwalk: "load-balancer" reports the private address 10.10.0.9, which is in the ranges of its own trust, and X-Forwarded-For has another address before it. If 10.10.0.9 is one more proxy of yours, or a server that calls your API for a visitor, every visitor now gets its address, so set repeats: true on "load-balancer". Until then the address is only WEAK. If it is neither, as with Docker's gateway or a Kubernetes node, don't set it, because the sender wrote the header. ${link}`,
+    ],
+    [
+      "the same, where repeats would be refused",
+      [exclusiveBalancer],
       "10.10.3.21",
       "203.0.113.7, 10.10.0.9",
       `hopwalk: "load-balancer" reports the private address 10.10.0.9, and X-Forwarded-For has another address before it. If 10.10.0.9 is a proxy of yours, or a server that calls your API for a visitor, every visitor now gets its address, so add it to your settings after "load-balancer", or correct its trust if it is there already. Until then the address is only WEAK. If it is neither, as with Docker's gateway or a Kubernetes node, don't add it, because the sender wrote the header. ${link}`,

@@ -2,7 +2,7 @@ import { type AnomalyClass, CoreAnomalyClasses } from "./anomalies.js";
 import { ConfigErrorCode, HopwalkConfigError } from "./config-error.js";
 import { FORWARDED_FOR, isToken } from "./headers.js";
 import type { CONNECTION } from "./input.js";
-import { optionalReason } from "./ip-ranges.js";
+import { type IpRanges, optionalReason } from "./ip-ranges.js";
 import type { Problem, Simplify, UnionToIntersection } from "./literal-checks.js";
 import type { OneOfDef } from "./one-of.js";
 import {
@@ -12,6 +12,7 @@ import {
   checkEdge,
   checkHealthCheck,
   checkName,
+  checkRepeats,
   checkRequired,
   type RequiredOption,
   type TrustedProxySpec,
@@ -127,6 +128,8 @@ export interface ProxyDef {
     | undefined;
   readonly edge: { readonly allowPrivate: boolean } | undefined;
   readonly required: RequiredOption | undefined;
+  /** For a proxy that repeats, its ranges: an address there that it reports is one more of them. */
+  readonly repeats: IpRanges | undefined;
   readonly trust: TrustPlan | undefined;
   readonly treatAsStrong: string | undefined;
   readonly check: (at: TrustContext<string, string, string>) => unknown;
@@ -340,6 +343,7 @@ export function defineProxy(spec: CheckedProxySpec | TrustedProxySpec): unknown 
     healthCheck,
     edge: checkEdge(spec.edge, name),
     required: checkRequired(spec.required, name),
+    repeats: checkRepeats(spec.repeats, name, plan, { headers, forwardedFor, proxyProtocol }),
     trust: plan,
     treatAsStrong,
     check: typeof trust === "function" ? trust : trustCheck(trust, treatAsStrong),

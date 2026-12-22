@@ -51,6 +51,7 @@ export class MostRequests {
   private readonly hasProxies: boolean;
   /** The proxies whose `trust` is a list of ranges and nothing else, so that a range can be missing there. */
   private readonly knownByRanges: ReadonlySet<string>;
+  private readonly repeating: ReadonlySet<string>;
 
   constructor(positions: readonly Position[], warnings: Warnings) {
     const headers = proxyDefs(positions).flatMap(({ reads }) => reads.headers);
@@ -59,6 +60,11 @@ export class MostRequests {
     this.knownByRanges = new Set(
       positions
         .filter((position) => position.kind === "proxy" && position.trust?.kind === "ranges")
+        .map(({ name }) => name),
+    );
+    this.repeating = new Set(
+      proxyDefs(positions)
+        .filter(({ repeats }) => repeats !== undefined)
         .map(({ name }) => name),
     );
     this.warnings = warnings;
@@ -106,7 +112,11 @@ export class MostRequests {
     if (most === undefined) return;
     const { proxy, reason, senders } = most;
     const code = WarningCode.MOST_REQUESTS_WITHOUT_ADDRESS;
-    const text = `hopwalk: ${failed} of the last ${total} requests ended without an address, most often with ${reason} at "${proxy}"${whose(senders, proxy)}`;
+    const cause =
+      reason === StopReason.REPORT_MISSING && this.repeating.has(proxy)
+        ? `. "${proxy}" repeats, so every address in its trust counts as one more proxy. If a Kubernetes node or Docker's gateway takes the visitor's place there, a visitor can make up an address, so leave that one out of its trust`
+        : whose(senders, proxy);
+    const text = `hopwalk: ${failed} of the last ${total} requests ended without an address, most often with ${reason} at "${proxy}"${cause}`;
     const link = stopReasonLink(reason);
     const message = link === undefined ? withCodeLink(text, code) : `${text}. See ${link}`;
     this.warnings.send({ code, message });

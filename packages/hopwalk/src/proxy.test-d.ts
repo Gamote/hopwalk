@@ -27,6 +27,7 @@ test("every option, every form of the trust grammar, and each form of reads comp
     required: (input) => input.headers.get("host") !== null,
     treatAsStrong: "only nginx can reach the socket",
   });
+  proxy({ name: "cluster", trust: albSubnets, reads: { forwardedFor: 1 }, repeats: true });
   const signedEdge = proxy({
     name: "signed-edge",
     trust: [ipRanges(["198.51.100.0/24"]), credential("edge-secret", token)],

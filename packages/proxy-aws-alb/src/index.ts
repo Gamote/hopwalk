@@ -58,6 +58,12 @@ export function awsAlb<
      */
     readonly required?: RequiredOption | undefined;
     /**
+     * One or more load balancers in the ranges of `trust`, one behind the other: an address there that one
+     * reports is the next of them. Only with a `trust` of ranges alone. The client is `WEAK`, unless
+     * `treatAsStrong` says that nothing but these load balancers has an address there.
+     */
+    readonly repeats?: boolean | undefined;
+    /**
      * The app's declaration that this proxy is `STRONG`, with the reason `describeSettings()` prints. For
      * proof hopwalk cannot see, such as a client certificate checked before the request reaches the app.
      * When nothing else can use the proxy's private ranges, declare it on them instead:
@@ -66,7 +72,15 @@ export function awsAlb<
     readonly treatAsStrong?: NonEmptyReason<W> | undefined;
   },
 ): HopwalkProxy<NoInfer<N>, undefined, ProxyExtra<C, NoInfer<N>>, RequestOfTrust<C>> {
-  const { trust, allowPort = false, edge, required, treatAsStrong, name = "aws-alb" } = options;
+  const {
+    trust,
+    allowPort = false,
+    edge,
+    required,
+    repeats,
+    treatAsStrong,
+    name = "aws-alb",
+  } = options;
   if (typeof allowPort !== "boolean")
     throw new HopwalkConfigError(
       ConfigErrorCode.INVALID_OPTION,
@@ -80,6 +94,7 @@ export function awsAlb<
     healthCheck: { userAgent: HEALTH_CHECKER, whenNotFirst: WhenNotFirst.IGNORE },
     edge,
     required,
+    repeats,
     read: (at) => at.forwardedFor(1, { allowPort }),
   });
 }
