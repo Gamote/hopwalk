@@ -1,6 +1,6 @@
 # Keep a CDN's list up to date
 
-When a CDN uses a new range and your list doesn't have it yet, hopwalk refuses the visitors who come through it, and [a redirect to `https`](http-or-https.md) can send them in a circle. Cloudflare's ranges [do not change frequently](https://developers.cloudflare.com/fundamentals/concepts/cloudflare-ip-addresses/), and Fastly [announces a change in advance](https://www.fastly.com/documentation/reference/api/utils/public-ip-list/), so for these two it is enough to update the package now and then. AWS changes the list for CloudFront several times a year, so update that package often, or let your app fetch the list itself.
+When a CDN uses a new range and your list doesn't have it yet, hopwalk refuses the visitors who come through it, and [a redirect to `https`](http-or-https.md) can send them in a circle. Cloudflare's ranges [do not change frequently](https://developers.cloudflare.com/fundamentals/concepts/cloudflare-ip-addresses/), and Fastly [announces a change in advance](https://www.fastly.com/documentation/reference/api/utils/public-ip-list/), so for these two it is enough to update the package now and then. AWS changes the list for CloudFront several times a year, and Microsoft the one for Azure Front Door, so update those packages often, or let your app fetch the list itself.
 
 It is more serious if you made the CDN optional with `required: false`, because you then get [the CDN's address instead of the visitor's](../reference/settings.md#options-of-every-proxy). With CloudFront nothing warns you, and straight to your app or behind a load balancer with `exclusive`, that address is even `STRONG`. So leave CloudFront required unless your app fetches the list.
 
@@ -88,6 +88,35 @@ export async function download() {
   return [...addresses, ...ipv6_addresses];
 }
 ```
+
+For Azure Front Door, with `azureFrontDoorRanges`, it takes two steps. Microsoft puts the ranges of all of Azure into one file of a few megabytes, and each issue has an address of its own, which you find on [the download page](https://www.microsoft.com/en-us/download/details.aspx?id=56519):
+
+```ts
+interface AzureRanges {
+  readonly values: readonly {
+    readonly name: string;
+    readonly properties: { readonly addressPrefixes: readonly string[] };
+  }[];
+}
+
+async function get(url: string) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(60_000) });
+  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+  return response;
+}
+
+export async function download() {
+  const page = await get("https://www.microsoft.com/en-us/download/details.aspx?id=56519");
+  const link = /https:\/\/download\.microsoft\.com\/[^"]+\/ServiceTags_Public_\d+\.json/;
+  const file = link.exec(await page.text())?.[0];
+  if (file === undefined) throw new Error("Microsoft's page has no link to the list");
+  const { values } = (await (await get(file)).json()) as AzureRanges;
+  const frontDoor = values.find(({ name }) => name === "AzureFrontDoor.Backend");
+  return frontDoor?.properties.addressPrefixes ?? [];
+}
+```
+
+The timeout is longer than in the other examples, because Microsoft lets a program wait for this page. Once a day is often enough, because Azure doesn't use a new range [for at least one week](https://learn.microsoft.com/en-us/azure/virtual-network/service-tags-overview).
 
 AWS Lambda [freezes your app between requests](https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtime-environment.html), and a timer with it, so update the package there.
 

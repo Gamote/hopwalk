@@ -6,6 +6,7 @@ import { nodeInput } from "@hopwalk/adapter-node";
 import { awsAlb } from "@hopwalk/proxy-aws-alb";
 import { CloudflareAnomalyCode, cloudflare } from "@hopwalk/proxy-cloudflare";
 import { awsCloudfrontRanges } from "@hopwalk/ranges-aws-cloudfront";
+import { azureFrontDoorRanges } from "@hopwalk/ranges-azure-front-door";
 import { cloudflareRanges } from "@hopwalk/ranges-cloudflare";
 import { fastlyRanges } from "@hopwalk/ranges-fastly";
 import Fastify from "fastify";
@@ -1042,6 +1043,12 @@ describe("a CDN's list that the app replaces while it runs", () => {
       true,
     ],
     ["all but one of Fastly's are new", fastlyRanges.slice(0, 1), fastlyRanges, true],
+    [
+      "all but one of Azure Front Door's are new",
+      azureFrontDoorRanges.slice(0, 1),
+      azureFrontDoorRanges,
+      true,
+    ],
   ])("%s", (_, old, next, replaced) => {
     expect(replaceableRanges(old).replace(next).replaced).toBe(replaced);
   });

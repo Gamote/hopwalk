@@ -7,6 +7,10 @@ import {
   awsCloudfrontRanges,
   awsCloudfrontRangesAsOf,
 } from "../packages/ranges-aws-cloudfront/src/index.ts";
+import {
+  azureFrontDoorRanges,
+  azureFrontDoorRangesAsOf,
+} from "../packages/ranges-azure-front-door/src/index.ts";
 import { cloudflareRanges, cloudflareRangesAsOf } from "../packages/ranges-cloudflare/src/index.ts";
 import { fastlyRanges, fastlyRangesAsOf } from "../packages/ranges-fastly/src/index.ts";
 
@@ -16,8 +20,8 @@ registerHooks({
 });
 const { replaceableRanges } = await import("../packages/hopwalk/src/index.ts");
 
-async function download(url: string): Promise<Response> {
-  const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+async function download(url: string, milliseconds = 10_000): Promise<Response> {
+  const response = await fetch(url, { signal: AbortSignal.timeout(milliseconds) });
   if (!response.ok) throw new Error(`${url} answered ${response.status}`);
   return response;
 }
@@ -50,6 +54,22 @@ async function fastly(): Promise<string[]> {
   return [...list.addresses, ...list.ipv6_addresses];
 }
 
+async function azureFrontDoor(): Promise<string[]> {
+  // Each issue of the list is a file with a name and an address of its own, which only this page tells.
+  const page = "https://www.microsoft.com/en-us/download/details.aspx?id=56519";
+  // Microsoft lets a program wait for it, and the list has the ranges of all of Azure.
+  const timeout = 60_000;
+  const issue = /https:\/\/download\.microsoft\.com\/[^"]+\/ServiceTags_Public_\d+\.json/;
+  const file = issue.exec(await (await download(page, timeout)).text())?.[0];
+  if (file === undefined) throw new Error(`${page} has no link to the list`);
+  const { values } = (await (await download(file, timeout)).json()) as {
+    values: { name: string; properties: { addressPrefixes: string[] } }[];
+  };
+  const tag = values.find(({ name }) => name === "AzureFrontDoor.Backend");
+  if (tag === undefined) throw new Error(`${file} has no AzureFrontDoor.Backend`);
+  return tag.properties.addressPrefixes;
+}
+
 interface List {
   readonly vendor: string;
   /** Its folder in `packages/`. */
@@ -80,6 +100,13 @@ const lists: readonly List[] = [
     copy: fastlyRanges,
     asOf: fastlyRangesAsOf,
     published: fastly,
+  },
+  {
+    vendor: "Azure Front Door",
+    folder: "ranges-azure-front-door",
+    copy: azureFrontDoorRanges,
+    asOf: azureFrontDoorRangesAsOf,
+    published: azureFrontDoor,
   },
 ];
 

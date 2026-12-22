@@ -52,17 +52,18 @@ If you know the name of a function, look it up in [the list of all functions](re
 
 Install `hopwalk` in every app, and add the packages that your setup needs. The guides give you the command wherever you need another one.
 
-| Package                                                               | What it's for                                   |
-| --------------------------------------------------------------------- | ----------------------------------------------- |
-| [`hopwalk`](../packages/hopwalk)                                      | The core                                        |
-| [`@hopwalk/adapter-fastify`](../packages/adapter-fastify)             | Fastify                                         |
-| [`@hopwalk/adapter-express`](../packages/adapter-express)             | Express                                         |
-| [`@hopwalk/adapter-hono`](../packages/adapter-hono)                   | Hono, on Node, Bun and Deno                     |
-| [`@hopwalk/adapter-koa`](../packages/adapter-koa)                     | Koa                                             |
-| [`@hopwalk/adapter-node`](../packages/adapter-node)                   | Node's own server, and other frameworks on Node |
-| [`@hopwalk/adapter-aws-lambda`](../packages/adapter-aws-lambda)       | AWS Lambda                                      |
-| [`@hopwalk/proxy-aws-alb`](../packages/proxy-aws-alb)                 | AWS's Application Load Balancer                 |
-| [`@hopwalk/proxy-cloudflare`](../packages/proxy-cloudflare)           | Cloudflare                                      |
-| [`@hopwalk/ranges-aws-cloudfront`](../packages/ranges-aws-cloudfront) | CloudFront's list of addresses                  |
-| [`@hopwalk/ranges-cloudflare`](../packages/ranges-cloudflare)         | Cloudflare's list of addresses                  |
-| [`@hopwalk/ranges-fastly`](../packages/ranges-fastly)                 | Fastly's list of addresses                      |
+| Package                                                                   | What it's for                                   |
+| ------------------------------------------------------------------------- | ----------------------------------------------- |
+| [`hopwalk`](../packages/hopwalk)                                          | The core                                        |
+| [`@hopwalk/adapter-fastify`](../packages/adapter-fastify)                 | Fastify                                         |
+| [`@hopwalk/adapter-express`](../packages/adapter-express)                 | Express                                         |
+| [`@hopwalk/adapter-hono`](../packages/adapter-hono)                       | Hono, on Node, Bun and Deno                     |
+| [`@hopwalk/adapter-koa`](../packages/adapter-koa)                         | Koa                                             |
+| [`@hopwalk/adapter-node`](../packages/adapter-node)                       | Node's own server, and other frameworks on Node |
+| [`@hopwalk/adapter-aws-lambda`](../packages/adapter-aws-lambda)           | AWS Lambda                                      |
+| [`@hopwalk/proxy-aws-alb`](../packages/proxy-aws-alb)                     | AWS's Application Load Balancer                 |
+| [`@hopwalk/proxy-cloudflare`](../packages/proxy-cloudflare)               | Cloudflare                                      |
+| [`@hopwalk/ranges-aws-cloudfront`](../packages/ranges-aws-cloudfront)     | CloudFront's list of addresses                  |
+| [`@hopwalk/ranges-azure-front-door`](../packages/ranges-azure-front-door) | Azure Front Door's list of addresses            |
+| [`@hopwalk/ranges-cloudflare`](../packages/ranges-cloudflare)             | Cloudflare's list of addresses                  |
+| [`@hopwalk/ranges-fastly`](../packages/ranges-fastly)                     | Fastly's list of addresses                      |

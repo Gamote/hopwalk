@@ -46,11 +46,12 @@ The packages depend on nothing but each other, and we would like to keep it that
 
 Each `packages/ranges-*` folder holds a copy of a list that a vendor publishes:
 
-| Vendor     | Where the list comes from                                                                                       |
-| ---------- | --------------------------------------------------------------------------------------------------------------- |
-| Cloudflare | [IPv4](https://www.cloudflare.com/ips-v4) and [IPv6](https://www.cloudflare.com/ips-v6)                         |
-| CloudFront | [AWS's list](https://ip-ranges.amazonaws.com/ip-ranges.json), where the `service` is `CLOUDFRONT_ORIGIN_FACING` |
-| Fastly     | [Fastly's list](https://api.fastly.com/public-ip-list)                                                          |
+| Vendor           | Where the list comes from                                                                                                        |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Cloudflare       | [IPv4](https://www.cloudflare.com/ips-v4) and [IPv6](https://www.cloudflare.com/ips-v6)                                          |
+| CloudFront       | [AWS's list](https://ip-ranges.amazonaws.com/ip-ranges.json), where the `service` is `CLOUDFRONT_ORIGIN_FACING`                  |
+| Fastly           | [Fastly's list](https://api.fastly.com/public-ip-list)                                                                           |
+| Azure Front Door | [Microsoft's list](https://www.microsoft.com/en-us/download/details.aspx?id=56519), where the `name` is `AzureFrontDoor.Backend` |
 
 Every Monday a workflow compares them. When a list changed, it opens a pull request with the new one. It fails when a list can't be read, or when less than three quarters of its addresses are left, because it was probably cut off. It never merges or releases anything. The checks of its pull request wait until you click [Approve workflows to run](https://docs.github.com/en/actions/concepts/security/github_token). Compare the new ranges with the vendor's page before you merge, because apps will believe whoever connects from them.
 
