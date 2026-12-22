@@ -41,7 +41,7 @@ You will mostly write a range rather than a single address, because a load balan
 
 If you still don't know, deploy your app, send it a request through the proxy and log `result.connection.ip`. That is the address the proxy connected from. Look up which network it belongs to, and trust that network only if strangers can't connect to your app from there.
 
-If you forget a range, hopwalk doesn't recognize the proxy, and `clientWith` returns nothing. You notice that at once. A range that is too wide is the dangerous mistake, because anyone else who can connect from it can make up an address.
+If you forget a range, hopwalk doesn't recognize the proxy, and `clientWith` returns nothing. You notice that at once, unless you marked the proxy as [`required: false`](../reference/settings.md#options-of-every-proxy). A range that is too wide is the dangerous mistake, because anyone else who can connect from it can make up an address.
 
 A range that your CDN has given up is dangerous in the same way, since whoever uses those addresses now is taken for the CDN. Cloudflare's page [lists the ranges it removed](https://www.cloudflare.com/ips/), for example. So when you update a list yourself, replace all of it instead of adding what is new.
 

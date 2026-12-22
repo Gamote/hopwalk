@@ -75,7 +75,7 @@ Returns your settings in words: how hopwalk recognizes each proxy, what it reads
 
 Without `trust`, your app doesn't start. Two proxies can't have the same `name`.
 
-Set `required: false` for a proxy that only some visitors come through. Be careful with `trust` then. If a range of the proxy is missing there, hopwalk takes the proxy for a visitor who came directly, and `clientWith` gives you the proxy's own address. No anomaly tells you, and the address is even `STRONG` if the proxy connects straight to your app. Everyone who comes through that range then counts as one visitor in a rate limit or a block list.
+Set `required: false` for a proxy that only some visitors come through. Be careful with `trust` then. If a range of the proxy is missing there, hopwalk takes the proxy for a visitor who came directly, and `clientWith` gives you the proxy's own address. No anomaly tells you, and the address is even `STRONG` if the proxy connects straight to your app. In a rate limit or a block list, everyone who comes through the same server of that proxy then counts as one visitor.
 
 With a function you decide for each request, which is safer when you know the hostnames that skip the proxy: it gets the request's `headers` and `connection`, as in `(input) => input.headers.get("host") !== "direct.example.com"`, and only `false` lets a request skip the proxy.
 
@@ -112,7 +112,7 @@ Which one you need depends on what your proxy does:
 - `{ header: "x-real-ip" }` is for a proxy that writes the address to a separate header. It must overwrite what the visitor sent in that header.
 - `{ proxyProtocol: true }` is for a proxy that sends the [PROXY protocol](../guides/choose-your-setup.md#proxy-protocol). It works only for the first proxy.
 
-Never write a higher number in `forwardedFor` than your proxy adds, because hopwalk would then read an address that the visitor wrote. Say the proxy adds one and you wrote `2`. Most visitors send no `X-Forwarded-For`, and you get no address for them. But for a visitor who sends a made-up one, you get exactly that, and with `exclusive` it is even `STRONG`. To find the right number, send your app a request with `X-Forwarded-For: 192.0.2.1`, log the header, and count the addresses that come after this one.
+Never write a higher number in `forwardedFor` than your proxy adds, because hopwalk would then read an address that the visitor wrote. Say the proxy adds one and you wrote `2`. Most visitors send no `X-Forwarded-For`, and you get no address for them. But for a visitor who sends a made-up one, you get exactly that, and with `exclusive` it is even `STRONG`. To find the right number, send your app a request with `X-Forwarded-For: 192.0.2.1` and log the header. The addresses after this one were added by all your proxies together, and those of the proxy nearest to your app come last. Give each proxy only its own. Behind Cloudflare and nginx you see two, one from each, and nginx still gets `forwardedFor: 1`. If `192.0.2.1` is gone, one of the proxies replaced the header, and every address you see comes from them.
 
 When you use `header` and a proxy further out uses `forwardedFor`, or is `cloudflare`, hopwalk has to know whether the proxy in between also adds to `X-Forwarded-For`. If it doesn't, write `{ header: "x-real-ip", appendsForwardedFor: false }`. If it does, use `forwardedFor` for it.
 
