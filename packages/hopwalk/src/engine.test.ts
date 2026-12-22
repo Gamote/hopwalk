@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { acme, acmeRanges, loadBalancer } from "../test/example-proxies.js";
 import { headersOf } from "../test/walk-helpers.js";
 import {
@@ -7,6 +7,7 @@ import {
   ConnectionKind,
   defineProxy,
   Hopwalk,
+  type HopwalkInput,
   type HopwalkWarning,
   ipRanges,
   unreadableInput,
@@ -66,6 +67,65 @@ describe("the result's connection", () => {
       expect(who.stoppedAt).toEqual({ proxy: "connection", reason: "INTERNAL_ERROR" });
       expect(who.anomalies.map((anomaly) => anomaly.code)).toEqual(["INTERNAL_ERROR"]);
     }
+  });
+});
+
+describe("given something it can't read", () => {
+  const secret = "203.0.113.99";
+  const headers = headersOf();
+  it.each<[string, unknown]>([
+    ["nothing", undefined],
+    ["a text", secret],
+    ["an object of another kind", { secret }],
+    ["a Web request", new Request(`https://${secret}/`)],
+    ["a kind in small letters", { connection: { kind: "tcp", address: secret }, headers }],
+    ["a platform without a name", { connection: { kind: "PLATFORM", address: secret }, headers }],
+    ["the unreadable input", unreadableInput()],
+  ])("says once what it takes: %s", (_, given) => {
+    const onWarning = vi.fn<(warning: HopwalkWarning) => void>();
+    const hopwalk = ours(onWarning);
+    for (let time = 0; time < 2; time++)
+      expect(hopwalk.resolve(given as never).stoppedAt?.reason).toBe("INTERNAL_ERROR");
+    expect(onWarning.mock.calls).toEqual([
+      [
+        {
+          code: "INPUT_UNREADABLE",
+          message:
+            "hopwalk: resolve() was given something that isn't an input, so there is no visitor. It takes { connection, headers }, and connection.kind is one of ConnectionKind. If nodeInput() or another function made the input, give that function the request that it is made for. See https://github.com/Gamote/hopwalk/blob/main/docs/reference/codes.md#input_unreadable",
+        },
+      ],
+    ]);
+  });
+
+  it.each<[string, HopwalkInput["connection"], string]>([
+    ["a visitor who left", { kind: ConnectionKind.TCP }, "NO_CONNECTION"],
+    ["a request that a framework made up", tcp(""), "INTERNAL_ERROR"],
+    [
+      "what a visitor wrote into a platform's header",
+      { kind: ConnectionKind.PLATFORM, name: "host", address: `${secret}:80` },
+      "INTERNAL_ERROR",
+    ],
+    [
+      "a PROXY connection without a source",
+      { kind: ConnectionKind.PROXY_PROTOCOL, address: secret } as never,
+      "INTERNAL_ERROR",
+    ],
+  ])("says nothing about an address that can come from a request: %s", (_, connection, reason) => {
+    const onWarning = vi.fn();
+    const who = ours(onWarning).resolve({ connection, headers });
+    expect(who.stoppedAt?.reason).toBe(reason);
+    expect(onWarning).not.toHaveBeenCalled();
+  });
+
+  it("warns once about an input that throws when read, and names the error", () => {
+    const onWarning = vi.fn<(warning: HopwalkWarning) => void>();
+    const input = {
+      get connection(): never {
+        throw new Error("gone");
+      },
+    };
+    ours(onWarning).resolve(input as never);
+    expect(onWarning.mock.calls.map(([{ code }]) => code)).toEqual(["UNEXPECTED_ERROR"]);
   });
 });
 

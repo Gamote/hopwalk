@@ -633,7 +633,14 @@ describe("visitor", () => {
     ["a platform's, WEAK written", [], Assurance.WEAK, lambda, "203.0.113.7"],
     ["one that went around the proxy", [cdn()], Assurance.WEAK, direct, undefined],
     ["a health check", [cdn()], Assurance.WEAK, healthCheck, undefined],
-    ["none in a request that can't be read", [cdn()], Assurance.WEAK, unreadableInput(), undefined],
+    [
+      "none in a request that can't be read",
+      [cdn()],
+      Assurance.WEAK,
+      unreadableInput(),
+      undefined,
+      "something that isn't an input",
+    ],
     [
       "that of a proxy that seems to be missing from the settings",
       [],

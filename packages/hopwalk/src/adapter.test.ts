@@ -272,19 +272,48 @@ describe("createAdapter", () => {
       expect(warnings).toEqual([UNREADABLE]);
     });
 
-    it("names the input function when it returns nothing", () => {
-      const ctx = viaLoadBalancer();
-      const nothing = () => undefined as unknown as HopwalkInput;
+    it.each<[string, unknown]>([
+      ["nothing", undefined],
+      ["an unknown kind", { kind: "tcp", address: secret }],
+      ["a platform without a name", { kind: ConnectionKind.PLATFORM }],
+    ])("says so once when the input function answers with %s", (_, connection) => {
+      const unread = () =>
+        (connection && { connection, headers: new Headers() }) as unknown as HopwalkInput;
+      for (const isCaptured of [true, false])
+        expect(
+          warned((adapter) => {
+            for (const ctx of [viaLoadBalancer(), viaLoadBalancer()]) {
+              if (isCaptured) adapter.capture(ctx);
+              expect(adapter.resolve(ctx).stoppedAt?.reason).toBe("INTERNAL_ERROR");
+            }
+          }, unread),
+        ).toEqual([UNREADABLE]);
+    });
+
+    it.each([
+      ["captured", true, []],
+      ["late", false, ["ADAPTER_REGISTERED_LATE"]],
+    ])("doesn't say so for an address that can't be read: %s", (_, isCaptured, codes) => {
+      const inside = () => ({
+        connection: { kind: ConnectionKind.TCP, address: "" } as const,
+        headers: new Headers(),
+      });
       const warnings = warned((adapter) => {
-        adapter.capture(ctx);
+        const ctx = viaLoadBalancer();
+        if (isCaptured) adapter.capture(ctx);
         expect(adapter.resolve(ctx).stoppedAt?.reason).toBe("INTERNAL_ERROR");
-      }, nothing);
-      expect(warnings).toEqual([
-        {
-          code: "UNEXPECTED_ERROR",
-          message: expect.stringContaining("the input function of the custom adapter failed"),
-          error: expect.any(TypeError),
-        },
+      }, inside);
+      expect(warnings.map(({ code }) => code)).toEqual(codes);
+    });
+
+    it("says so beside the same mistake with hopwalk's own resolve", () => {
+      const onWarning = vi.fn<(warning: HopwalkWarning) => void>();
+      const hopwalk = chain(onWarning);
+      createAdapter(hopwalk, { name: "custom", input: read }).resolve(undefined as never);
+      hopwalk.resolve(undefined as never);
+      expect(onWarning.mock.calls.map(([{ message }]) => message)).toEqual([
+        UNREADABLE.message,
+        expect.stringMatching(/^hopwalk: resolve\(\) was given something/),
       ]);
     });
 
@@ -299,8 +328,8 @@ describe("createAdapter", () => {
         throw new Error("broken");
       };
       expect(codes(warned((adapter) => void adapter.resolve(left), broken))).toEqual([
-        "ADAPTER_REGISTERED_LATE",
         "UNEXPECTED_ERROR",
+        "ADAPTER_REGISTERED_LATE",
       ]);
     });
   });

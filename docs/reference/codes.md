@@ -85,7 +85,7 @@ A warning tells you about a mistake in your code or your settings. You get each 
 | ---------------------------------------------------------------------------- | ------------------------------------------------------------------ |
 | `ASSURANCE_UNREACHABLE` <a name="assurance_unreachable"></a>                 | You ask for a `STRONG` address where your settings can't give one. |
 | `ADAPTER_REGISTERED_LATE` <a name="adapter_registered_late"></a>             | A request came that the adapter didn't see arrive.                 |
-| `INPUT_UNREADABLE` <a name="input_unreadable"></a>                           | An adapter got something that isn't a request.                     |
+| `INPUT_UNREADABLE` <a name="input_unreadable"></a>                           | `resolve` got something that isn't a request or an input.          |
 | `FRAMEWORK_TRUSTS_EVERY_PROXY` <a name="framework_trusts_every_proxy"></a>   | Your framework's own `request.ip` is whatever the visitor writes.  |
 | `FRAMEWORK_COUNTS_PROXIES` <a name="framework_counts_proxies"></a>           | Your framework trusts a number of proxies, whoever connects.       |
 | `UNEXPECTED_ERROR` <a name="unexpected_error"></a>                           | A function you gave hopwalk failed, and the warning has its error. |

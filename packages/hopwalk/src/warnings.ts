@@ -19,8 +19,8 @@ export const WarningCode = {
   /** The adapter is registered after the routes, or not at all. `resolve` still works, unless the client already left. */
   ADAPTER_REGISTERED_LATE: "ADAPTER_REGISTERED_LATE",
   /**
-   * An adapter's `resolve` was given something that isn't a request of its framework, such as `undefined`, or
-   * the adapter's `input` can't read it. The result has no visitor.
+   * An adapter's `resolve` was given something that isn't a request of its framework, or `Hopwalk`'s own
+   * something that isn't an input, such as `undefined`. The result has no visitor.
    */
   INPUT_UNREADABLE: "INPUT_UNREADABLE",
   /**

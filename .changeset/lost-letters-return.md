@@ -2,4 +2,4 @@
 "hopwalk": patch
 ---
 
-A new warning, `INPUT_UNREADABLE`, for an adapter whose `resolve` gets something that isn't a request, such as `undefined` or `request.raw` in Fastify. Until now you got a result without a visitor and no word about it, or the advice to register the adapter earlier, which couldn't help.
+A new warning, `INPUT_UNREADABLE`, for a `resolve` that gets something it can't work with. For an adapter that is `undefined`, or `request.raw` in Fastify. For `hopwalk.resolve` it is a whole request, for example, or a `connection.kind` that isn't one of `ConnectionKind`. Until now you got a result without a visitor and no word about it, or the advice to register the adapter earlier, which couldn't help.

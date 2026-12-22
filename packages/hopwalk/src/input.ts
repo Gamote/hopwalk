@@ -163,6 +163,9 @@ export type StartConnection =
 
 const UNREADABLE: StartConnection = { kind: ConnectionKind.UNREADABLE };
 
+/** For an address or a `source` that can't be read. It can come from a request, not only from a mistake in the app. */
+export const UNREADABLE_ADDRESS: StartConnection = { kind: ConnectionKind.UNREADABLE };
+
 /**
  * Reads the input's connection. `null` and `undefined` mean an absent address on every form; an
  * address that is present and does not parse, a non-string address, a `treatAsStrong` that is not a
@@ -175,14 +178,14 @@ export function startConnection(connection: unknown): StartConnection {
   switch (kind) {
     case ConnectionKind.TCP: {
       const ip = connectionAddress(address, true);
-      return ip === false ? UNREADABLE : { kind, ip };
+      return ip === false ? UNREADABLE_ADDRESS : { kind, ip };
     }
     case ConnectionKind.UNIX_SOCKET:
       return { kind };
     case ConnectionKind.PROXY_PROTOCOL: {
       const ip = connectionAddress(address, true);
       const { source } = connection as { source?: unknown };
-      return ip === false || typeof source !== "string" ? UNREADABLE : { kind, ip, source };
+      return ip === false || typeof source !== "string" ? UNREADABLE_ADDRESS : { kind, ip, source };
     }
     case ConnectionKind.PLATFORM: {
       const ip = connectionAddress(address, false);
@@ -191,9 +194,10 @@ export function startConnection(connection: unknown): StartConnection {
         treatAsStrong,
         forwardedFor = 0,
       } = connection as { name?: unknown; treatAsStrong?: unknown; forwardedFor?: unknown };
-      if (ip === false || typeof name !== "string" || !isCount(forwardedFor)) return UNREADABLE;
+      if (typeof name !== "string" || !isCount(forwardedFor)) return UNREADABLE;
       try {
         const reason = optionalReason(treatAsStrong, "treatAsStrong");
+        if (ip === false) return UNREADABLE_ADDRESS;
         return { kind, name, ip, treatAsStrong: reason, forwardedFor };
       } catch {
         return UNREADABLE;

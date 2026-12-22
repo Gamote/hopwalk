@@ -10,7 +10,13 @@ import { ConfigErrorCode, HopwalkConfigError } from "./config-error.js";
 import type { Position } from "./define-proxy.js";
 import { describeSettings } from "./describe-settings.js";
 import { ADDRESS_HEADERS, FORWARDED_FOR } from "./headers.js";
-import { CONNECTION, ConnectionKind, type HeaderSource, type StartConnection } from "./input.js";
+import {
+  CONNECTION,
+  ConnectionKind,
+  type HeaderSource,
+  type StartConnection,
+  UNREADABLE_ADDRESS,
+} from "./input.js";
 import { formatAddress, type IpBytes } from "./ip-parse.js";
 import { MostRequests } from "./most-requests.js";
 import { comparableName } from "./next-headers.js";
@@ -25,7 +31,7 @@ import { RequestState } from "./request-state.js";
 import { proxyDefs, type Settings } from "./settings.js";
 import { StopReason } from "./stop-reason.js";
 import { walk } from "./walk.js";
-import type { Warnings } from "./warnings.js";
+import { WarningCode, type Warnings } from "./warnings.js";
 
 /** The engine behind each `Hopwalk` instance. */
 const engines = new WeakMap<object, Engine>();
@@ -112,18 +118,25 @@ export class Engine {
     );
   }
 
-  /** With `isHeld`, something else keeps the input for as long as the request lives, so the result doesn't. */
-  resolve(input: unknown, isHeld = false): ClientAddress {
+  /**
+   * An adapter passes `onUnreadable`, to say in its own words that it got no input. It also keeps the
+   * input for as long as the request lives, so the result doesn't.
+   */
+  resolve(input: unknown, onUnreadable?: () => void): ClientAddress {
     try {
-      return this.resolveRequest(input, isHeld);
+      return this.resolveRequest(input, onUnreadable);
     } catch (error) {
       this.warnings.failed("resolving a request", error);
       return internalErrorClientAddress(this.hooks);
     }
   }
 
-  private resolveRequest(input: unknown, isHeld: boolean): ClientAddress {
+  private resolveRequest(input: unknown, onUnreadable: (() => void) | undefined): ClientAddress {
     const state = new RequestState(input, this.warnings);
+    if (state.start.kind === ConnectionKind.UNREADABLE && state.start !== UNREADABLE_ADDRESS) {
+      if (onUnreadable) onUnreadable();
+      else this.warnUnreadable();
+    }
     const walked = walk(this.settings.positions, state);
     this.mostRequests.count(state, walked);
     const { caller, stoppedAt, isComplete } = walked;
@@ -145,9 +158,18 @@ export class Engine {
         anomaliesDropped: dropped,
         reads: state.reads,
         protocol: readProtocol(state, walked),
-        headers: isHeld ? state.headers.weakly() : strongly(state.headers.view),
+        headers: onUnreadable ? state.headers.weakly() : strongly(state.headers.view),
       },
       this.hooks,
+    );
+  }
+
+  private warnUnreadable(): void {
+    this.warnings.warnAt(
+      "resolve",
+      WarningCode.INPUT_UNREADABLE,
+      () =>
+        "hopwalk: resolve() was given something that isn't an input, so there is no visitor. It takes { connection, headers }, and connection.kind is one of ConnectionKind. If nodeInput() or another function made the input, give that function the request that it is made for",
     );
   }
 
