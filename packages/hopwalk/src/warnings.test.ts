@@ -120,6 +120,19 @@ describe("FORWARDED_FOR_TOO_HIGH", () => {
     ["one of two", [balancer(2)], "203.0.113.7", [text("load-balancer", "1 address", 2)]],
     ["two of three", [balancer(3)], "a, b", []],
     [
+      "enough, where the app's own read still finds the report missing",
+      [
+        defineProxy({
+          name: "picky",
+          trust: ["10.10.0.0/16"],
+          reads: { forwardedFor: 2 },
+          read: (at) => at.stop("REPORT_MISSING"),
+        }),
+      ],
+      "203.0.113.7, 10.20.0.9",
+      [],
+    ],
+    [
       "two of three, both addresses",
       [balancer(3)],
       "203.0.113.7, 10.20.0.9",

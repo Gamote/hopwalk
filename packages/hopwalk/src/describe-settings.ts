@@ -48,9 +48,9 @@ function describeProxy(
 }
 
 function describeRequired(required: Position["required"]): string {
-  if (required === false) return "not required: a failed check here is not reported";
+  if (required === false) return "not required: a request may go around it";
   if (typeof required === "function")
-    return "required is a function of the request: a failed check is reported unless it returns false";
+    return "required is a function of the request: a request may go around it only when that returns false";
   return "required";
 }
 

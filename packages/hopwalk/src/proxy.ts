@@ -73,8 +73,8 @@ export function proxy<
     readonly edge?: Edge | undefined;
     /**
      * Whether every request must come through this proxy, default true: a request that skips
-     * it is then not fully trusted. With `false`, a mistyped range in `trust` returns the proxy's own
-     * address as the visitor's, fully trusted: see {@link RequiredOption}.
+     * it is then not fully trusted. With `false`, a mistyped range in `trust` can return the proxy's
+     * own address as the visitor's, fully trusted: see {@link RequiredOption}.
      */
     readonly required?: RequiredOption | undefined;
     /**

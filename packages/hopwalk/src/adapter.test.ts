@@ -79,6 +79,12 @@ describe("createAdapter", () => {
       expect(kept.filter((who) => lastLine(who) === unread)).toEqual([]);
     });
 
+    it("are held by the result of a direct resolve, since nothing else holds them", async () => {
+      const kept = Array.from({ length: 20 }, () => chain().resolve(input(withRealIp())));
+      await collectGarbage();
+      expect(kept.map(lastLine)).toEqual(kept.map(() => unread));
+    });
+
     it("cost no address on a platform without WeakRef", () => {
       vi.stubGlobal("WeakRef", undefined);
       const adapter = createAdapter(chain(), { name: "custom", input });

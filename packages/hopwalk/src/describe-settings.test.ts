@@ -145,7 +145,7 @@ describe("describeSettings()", () => {
     [
       "a proxy with required: false",
       proxy({ name: "lb", trust: ["10.0.0.0/8"], reads: { forwardedFor: 1 }, required: false }),
-      "not required: a failed check here is not reported",
+      "not required: a request may go around it",
     ],
     [
       "a proxy with a required function",
@@ -155,7 +155,7 @@ describe("describeSettings()", () => {
         reads: { forwardedFor: 1 },
         required: () => true,
       }),
-      "required is a function of the request: a failed check is reported unless it returns false",
+      "required is a function of the request: a request may go around it only when that returns false",
     ],
     [
       "a oneOf with required: false, said once and not per member",
@@ -171,9 +171,9 @@ describe("describeSettings()", () => {
         ],
         required: false,
       }),
-      "not required: a failed check here is not reported",
+      "not required: a request may go around it",
     ],
-  ])("says whether a failed check is reported, for %s", (_, position, said) => {
+  ])("says whether a request may go around it, for %s", (_, position, said) => {
     const text = lines(new Hopwalk({ proxies: [position] }).describeSettings());
     expect(text.filter((line) => line.includes("required"))).toEqual([said]);
   });

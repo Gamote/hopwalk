@@ -678,7 +678,7 @@ Never pass on the header that came in. A visitor can write it, and the API would
 
 If the calls go through a load balancer in front of the API, the frontend server comes after it in the list, with `required: false`. Visitors who call the API directly are then found as well.
 
-When the frontend server calls for itself, as in a scheduled job, there is no visitor. It sends no `X-Forwarded-For`, `clientWith` returns nothing, and hopwalk reports `REPORT_MISSING`. To keep that out of your alerts, give those calls a `User-Agent` of their own and name it in [`healthCheck`](../reference/settings.md#healthcheck).
+When the frontend server calls for itself, as in a scheduled job, there is no visitor. It sends no `X-Forwarded-For`, `clientWith` returns nothing, and hopwalk reports `REPORT_MISSING`. If the frontend server connects straight to the API, you can keep that out of your alerts: give those calls a `User-Agent` of their own and name it in [`healthCheck`](../reference/settings.md#healthcheck). Behind a load balancer that isn't possible, because `healthCheck` works only for the first proxy. Leave `REPORT_MISSING` from the frontend server out of your alerts there.
 
 If the API wants the address of the frontend server itself, as for an allow-list, leave the server out of `proxies` and let it send no `X-Forwarded-For` at all. With the header, it looks like [a proxy missing from your settings](../how-it-works.md#a-proxy-missing-from-your-settings), and its address is only `WEAK`.
 

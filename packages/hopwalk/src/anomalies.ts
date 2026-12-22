@@ -28,7 +28,10 @@ export const AnomalyCode = {
    * a failed view is left out.
    */
   TRUST_CHECK_ERROR: "TRUST_CHECK_ERROR",
-  /** The connection carries a PROXY protocol source that no proxy in the settings reads. There is no client. */
+  /**
+   * The connection carries a PROXY protocol source that the settings don't read from whoever connected.
+   * There is no client.
+   */
   PROXY_HEADER_UNREAD: "PROXY_HEADER_UNREAD",
   /**
    * A header of a proxy that isn't required came, but the request isn't from that proxy. Either its
