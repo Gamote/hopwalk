@@ -1,10 +1,12 @@
 import { AnomalyClass, AnomalyCode } from "./anomalies.js";
+import { Assurance } from "./assurance.js";
 import {
   type ClientAddress,
   makeClientAddress,
   type ResultConnection,
   type ResultHooks,
 } from "./client-address.js";
+import { ConfigErrorCode, HopwalkConfigError } from "./config-error.js";
 import type { Position } from "./define-proxy.js";
 import { describeSettings } from "./describe-settings.js";
 import { ADDRESS_HEADERS, FORWARDED_FOR } from "./headers.js";
@@ -77,10 +79,18 @@ export class Engine {
     this.warnings = warnings;
     this.reachability = computeReachability(settings.positions);
     this.mostRequests = new MostRequests(settings.positions, warnings);
+    const strongReachable = strongIsReachable(this.reachability);
+    const weak = weakProxies(settings.positions);
+    if (settings.minimumAssurance === Assurance.STRONG && !strongReachable)
+      throw new HopwalkConfigError(
+        ConfigErrorCode.MINIMUM_ASSURANCE_UNREACHABLE,
+        `minimumAssurance is STRONG, but no visitor can have a STRONG address with these settings, because of the trust of ${[...weak].join(", ")}. If WEAK is enough, as for logs and ordinary rate limits, write Assurance.WEAK. Otherwise give each of them a trust that makes the address STRONG`,
+      );
     this.hooks = {
       warnings: this.warnings,
-      strongReachable: strongIsReachable(this.reachability),
-      weakProxies: weakProxies(settings.positions),
+      minimumAssurance: settings.minimumAssurance ?? Assurance.STRONG,
+      strongReachable,
+      weakProxies: weak,
       unreadHeaders: unreadHeaders(settings.positions),
     };
   }

@@ -7,12 +7,13 @@ pnpm add hopwalk @hopwalk/proxy-cloudflare @hopwalk/ranges-cloudflare
 ```
 
 ```ts
-import { Hopwalk } from "hopwalk";
+import { Assurance, Hopwalk } from "hopwalk";
 import { cloudflare } from "@hopwalk/proxy-cloudflare";
 import { cloudflareRanges } from "@hopwalk/ranges-cloudflare";
 
 const hopwalk = new Hopwalk({
   proxies: [cloudflare({ trust: cloudflareRanges })],
+  minimumAssurance: Assurance.WEAK,
 });
 ```
 

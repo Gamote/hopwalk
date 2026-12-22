@@ -17,15 +17,14 @@ import Fastify from "fastify";
 import { Assurance, Hopwalk } from "hopwalk";
 import { fastifyAdapter } from "@hopwalk/adapter-fastify";
 
-const hopwalk = new Hopwalk();
+const hopwalk = new Hopwalk({ minimumAssurance: Assurance.WEAK });
 const hopwalkFastify = fastifyAdapter(hopwalk);
 
 const app = Fastify();
 await app.register(hopwalkFastify); // before the routes
 
 app.get("/", (request) => {
-  const result = hopwalkFastify.resolve(request);
-  const visitor = result.clientWith({ minimumAssurance: Assurance.WEAK });
+  const { visitor } = hopwalkFastify.resolve(request);
   return `${visitor?.ip ?? "unknown"}\n`;
 });
 
@@ -45,11 +44,11 @@ The header makes no difference. You haven't named a proxy yet, so hopwalk takes 
 
 In its own terminal, the app now shows the warning `PROXY_NOT_IN_SETTINGS`. A request from this machine with another address in that header is what a forgotten proxy looks like. Here you wrote the header yourself, so there is nothing to fix.
 
-In the code, the visitor is called the client. `clientWith` returns the client's address if hopwalk is sure enough of it, and `minimumAssurance` says how sure you need to be. `WEAK` is fine for this guide, and [How it works](how-it-works.md#weak-and-strong) explains the choice.
+`visitor` holds the visitor's address if hopwalk is sure enough of it, and `minimumAssurance` says how sure you need to be. `WEAK` is fine for this guide, and [How it works](how-it-works.md#weak-and-strong) explains the choice.
 
 ## 2. Add a proxy
 
-Suppose nginx runs on the same machine, in front of your app. Every request now comes from nginx at `127.0.0.1`, with the visitor's address at the end of `X-Forwarded-For`. Replace the `hopwalk` import and the `new Hopwalk()` line with the following, and restart the app:
+Suppose nginx runs on the same machine, in front of your app. Every request now comes from nginx at `127.0.0.1`, with the visitor's address at the end of `X-Forwarded-For`. Replace the `hopwalk` import and the line with `new Hopwalk` with the following, and restart the app:
 
 ```ts
 import { Assurance, Hopwalk, proxy, specialRanges } from "hopwalk";
@@ -62,6 +61,7 @@ const hopwalk = new Hopwalk({
       reads: { forwardedFor: 1 }, // nginx adds one address
     }),
   ],
+  minimumAssurance: Assurance.WEAK,
 });
 ```
 
@@ -91,6 +91,7 @@ const hopwalk = new Hopwalk({
       reads: { forwardedFor: 1 },
     }),
   ],
+  minimumAssurance: Assurance.WEAK,
 });
 ```
 
@@ -103,7 +104,7 @@ $ curl -H "X-Forwarded-For: 192.0.2.1" http://127.0.0.1:3000
 unknown
 ```
 
-The request didn't come through the load balancer, so hopwalk has no reason to believe what its header says. Whenever an address is missing, print `result.explain()` in the route to find out why:
+The request didn't come through the load balancer, so hopwalk has no reason to believe what its header says. Whenever an address is missing, print `hopwalkFastify.resolve(request).explain()` in the route to find out why:
 
 ```text
 connection: TCP 127.0.0.1
@@ -115,7 +116,7 @@ see https://github.com/Gamote/hopwalk/blob/main/docs/guides/troubleshooting.md#n
 anomaly: REQUIRED_PROXY_NOT_TRUSTED, INTEGRITY (proxy load-balancer)
 ```
 
-`client` is the last address that hopwalk reached, here your own machine. It is `STRONG`, because nobody can make up the address of a connection, but it didn't come through the load balancer. That is why the next line says `fully trusted: no`, and why `clientWith` returned nothing. The words in capitals are [codes](reference/codes.md) that you can look up.
+`client` is the last address that hopwalk reached, here your own machine. It is `STRONG`, because nobody can make up the address of a connection, but it didn't come through the load balancer. That is why the next line says `fully trusted: no`, and why there is no `visitor`. The words in capitals are [codes](reference/codes.md) that you can look up.
 
 ## 4. Write your own settings
 
@@ -133,6 +134,7 @@ const loadBalancer = proxy({
 });
 const hopwalk = new Hopwalk({
   proxies: process.env.NODE_ENV === "development" ? [] : [loadBalancer],
+  minimumAssurance: Assurance.WEAK,
 });
 ```
 

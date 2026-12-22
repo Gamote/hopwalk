@@ -23,7 +23,7 @@ For a visitor at `203.0.113.7` who comes through Cloudflare and your load balanc
 
 hopwalk never read the made-up `192.0.2.1`.
 
-hopwalk stops early when the address it has reached doesn't belong to the proxy, because the request went around it or the settings are wrong. It also stops when the proxy sent no address, or something that isn't one. Either way `clientWith` returns nothing, and [Troubleshooting](guides/troubleshooting.md) shows how to find out where it stopped. The exception is a proxy that you marked as `required: false`. Visitors may go around that one, so hopwalk goes on as if it weren't in the list: it checks the next proxy with the same address. After the last one, that address is the visitor's.
+hopwalk stops early when the address it has reached doesn't belong to the proxy, because the request went around it or the settings are wrong. It also stops when the proxy sent no address, or something that isn't one. Either way you get no visitor, and [Troubleshooting](guides/troubleshooting.md) shows how to find out where it stopped. The exception is a proxy that you marked as `required: false`. Visitors may go around that one, so hopwalk goes on as if it weren't in the list: it checks the next proxy with the same address. After the last one, that address is the visitor's.
 
 ## Weak and strong
 
@@ -31,7 +31,7 @@ An address is `STRONG` when nobody outside your own setup can have made it up. I
 
 Cloudflare is a good example. All its customers reach your app from the same addresses, so an address that comes through Cloudflare is `WEAK` until you add proof that it was your own Cloudflare account. The same goes for your own load balancer, as long as other machines in its network can connect to your app as well.
 
-In the code this strength is called assurance. `clientWith({ minimumAssurance: Assurance.STRONG })` accepts only a `STRONG` address, while `Assurance.WEAK` accepts either. `WEAK` is enough for logs and statistics, and for limits that someone determined may get around. Ask for `STRONG` whenever the address lets someone in, as with an allow-list.
+In the code this strength is called assurance. With `minimumAssurance` in your settings you say how strong an address has to be before you get it as `visitor`. `Assurance.STRONG` accepts only a `STRONG` address and is the default, while `Assurance.WEAK` accepts either. For a place that needs another strength than the rest of your app, there is [`clientWith`](reference/result.md#clientwith). `WEAK` is enough for logs and statistics, and for limits that someone determined may get around. Ask for `STRONG` whenever the address lets someone in, as with an allow-list.
 
 Which one you get depends on how hopwalk recognizes your proxies. Address ranges alone give you `WEAK`. A secret that only the proxy knows gives you `STRONG`, and so does your own promise that nobody else can connect from those addresses. hopwalk can't check a promise, so it asks you to write down why it holds. [What `trust` takes](reference/settings.md#what-trust-takes) lists every way. Without any proxies, the address of the connection is `STRONG`.
 
@@ -52,7 +52,7 @@ If visitors may skip Cloudflare, you can use neither: Cloudflare is then `requir
 
 ## Fully trusted
 
-A result holds the address in two places. `clientWith` returns the visitor only if every check passed, so use it for decisions.
+A result holds the address in two places. `visitor` is there only if every check passed, so use it for decisions.
 
 `result.client` is the last address that hopwalk reached, even after a failed check. That is useful in a log, but not safe for a decision, because it can be the address of a proxy. `result.fullyTrusted` says whether every check passed.
 

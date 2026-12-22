@@ -19,8 +19,8 @@ export const WarningCode = {
   /** The adapter is registered after the routes, or not at all. `resolve` still works, unless the client already left. */
   ADAPTER_REGISTERED_LATE: "ADAPTER_REGISTERED_LATE",
   /**
-   * `clientWith` asks for an assurance that these settings or this connection cannot give, or not to
-   * those who come through one proxy, so it gives nothing.
+   * `visitor` or `clientWith` asks for an assurance that these settings or this connection cannot give,
+   * or not to those who come through one proxy, so it gives nothing.
    */
   ASSURANCE_UNREACHABLE: "ASSURANCE_UNREACHABLE",
   /**
@@ -69,7 +69,7 @@ export class Warnings {
     this.once(code, { code, message: withCodeLink(message, code) });
   }
 
-  /** Warns once for each place in the list of proxies. The message is written only when it is sent. */
+  /** Warns once for each `place`, such as a proxy. The message is written only when it is sent. */
   warnAt(place: string, code: WarningCode, message: () => string): void {
     const key = `${code} ${place}`;
     if (!this.seen.has(key)) this.once(key, { code, message: withCodeLink(message(), code) });

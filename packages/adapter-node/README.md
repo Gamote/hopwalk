@@ -13,10 +13,11 @@ import { nodeInput } from "@hopwalk/adapter-node";
 
 const hopwalk = new Hopwalk({
   proxies: [proxy({ name: "load-balancer", trust: ["10.10.0.0/16"], reads: { forwardedFor: 1 } })],
+  minimumAssurance: Assurance.WEAK,
 });
 
 createServer((req, res) => {
-  const visitor = hopwalk.resolve(nodeInput(req)).clientWith({ minimumAssurance: Assurance.WEAK });
+  const { visitor } = hopwalk.resolve(nodeInput(req));
   res.end(visitor?.ip ?? "unknown");
 }).listen(3000);
 ```

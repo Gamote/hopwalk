@@ -31,6 +31,7 @@ const hopwalk = new Hopwalk({
       reads: { forwardedFor: 1 }, // it adds one address to X-Forwarded-For
     }),
   ],
+  minimumAssurance: Assurance.WEAK,
 });
 const hopwalkFastify = fastifyAdapter(hopwalk);
 
@@ -38,7 +39,7 @@ const app = Fastify();
 await app.register(hopwalkFastify);
 
 app.get("/", (request) => {
-  const visitor = hopwalkFastify.resolve(request).clientWith({ minimumAssurance: Assurance.WEAK });
+  const { visitor } = hopwalkFastify.resolve(request);
   return { ip: visitor?.ip ?? "unknown" };
 });
 
@@ -49,7 +50,7 @@ await app.listen({ port: 3000 });
 
 A visitor at 203.0.113.7 gets `203.0.113.7` back, even when they send a made-up `X-Forwarded-For` along. Someone who reaches the app without passing the load balancer gets `unknown`, because nothing proves what their header says.
 
-`minimumAssurance` says how sure you need to be of the address. `WEAK` is enough for logs and ordinary rate limits. Ask for `STRONG` when the address lets someone in, as with an allow-list. [How it works](https://github.com/Gamote/hopwalk/blob/main/docs/how-it-works.md#weak-and-strong) explains the difference.
+`minimumAssurance` says how sure you need to be of the address. `WEAK` is enough for logs and ordinary rate limits. When the address lets someone in, as with an allow-list, you need `STRONG`. Leave this line out to ask for it, and give the load balancer [a `trust` that is strong enough](https://github.com/Gamote/hopwalk/blob/main/docs/reference/settings.md#what-trust-takes), or nobody gets an address. [How it works](https://github.com/Gamote/hopwalk/blob/main/docs/how-it-works.md#weak-and-strong) explains the difference.
 
 ## Documentation
 

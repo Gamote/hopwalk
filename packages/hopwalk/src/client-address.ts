@@ -96,8 +96,8 @@ export type ClientAddress<
 > = {
   /**
    * The address hopwalk ended at, for a log. It can be a proxy's own address instead of the visitor's
-   * when `fullyTrusted` is false, so a decision, such as a rate limit or an allow-list, takes the client
-   * from `clientWith`, which checks that too.
+   * when `fullyTrusted` is false, so a decision, such as a rate limit or an allow-list, takes `visitor`
+   * or the client from `clientWith`, which check that too.
    */
   readonly client: Located<H | "connection", Assurance> | undefined;
   readonly connection: ResultConnection;
@@ -118,6 +118,11 @@ export type ClientAddress<
   at<N extends H>(
     name: N,
   ): ProxyRecord<N, StopReason | X["reasons"]> & { readonly view: Views[N] | undefined };
+  /**
+   * The visitor, when the settings' `minimumAssurance` is reached; otherwise undefined. The same as
+   * `clientWith({ minimumAssurance })` with that assurance.
+   */
+  readonly visitor: Accepted<H, Assurance> | undefined;
   /**
    * The client when it has at least the assurance asked for, the result is fully trusted (unless
    * `requireFullyTrusted: false`), and it is not infrastructure; otherwise undefined.
@@ -165,6 +170,8 @@ export interface ResultData {
 /** What a result needs from its instance: warnings, and what its settings can give. */
 export interface ResultHooks {
   readonly warnings: Warnings;
+  /** What `visitor` asks for. */
+  readonly minimumAssurance: Assurance;
   /** Whether a fully trusted client can be `STRONG` with these settings. */
   readonly strongReachable: boolean;
   /** The proxies that make every client `WEAK` whose request came through them. */
@@ -199,6 +206,22 @@ function publicRecord(
   });
 }
 
+/** How a warning speaks of what the app asked for an address. */
+interface Wording {
+  /** What the app gets when no address is strong enough. */
+  readonly without: string;
+  /** How the app accepts a weak one. */
+  readonly settle: string;
+}
+const CLIENT_WITH: Wording = {
+  without: 'clientWith({ minimumAssurance: "STRONG" }) returns nothing',
+  settle: 'ask for "WEAK"',
+};
+const VISITOR: Wording = {
+  without: "visitor is undefined",
+  settle: "write minimumAssurance: Assurance.WEAK in the settings",
+};
+
 /** Builds the result object `resolve` returns. Its methods never throw. */
 export function makeClientAddress(data: ResultData, hooks: ResultHooks): ClientAddress {
   const client = located(data.client);
@@ -223,6 +246,47 @@ export function makeClientAddress(data: ResultData, hooks: ResultHooks): ClientA
       anomalies: Object.freeze(anomalies.map((anomaly) => anomaly.code)),
       anomaliesDropped: data.anomaliesDropped,
     });
+
+  const clientAtLeast = (minimum: Assurance, requireFullyTrusted: boolean, wording: Wording) => {
+    const { connection } = data;
+    const weakPlatform =
+      connection.kind === ConnectionKind.PLATFORM && data.treatAsStrong === undefined;
+    // Once for each way to ask, because each has a repair of its own.
+    const warn = (proxy: string, message: () => string) =>
+      hooks.warnings.warnAt(
+        `${proxy} ${wording.without}`,
+        WarningCode.ASSURANCE_UNREACHABLE,
+        message,
+      );
+    if (minimum === Assurance.STRONG) {
+      if (requireFullyTrusted && !hooks.strongReachable)
+        warn(
+          "",
+          () =>
+            `hopwalk: no proxy of these settings can give a fully trusted client at STRONG, so ${wording.without} on every request; describeSettings() says what can. If WEAK is enough, as for logs and ordinary rate limits, ${wording.settle}`,
+        );
+      if (weakPlatform)
+        warn(
+          "",
+          () =>
+            `hopwalk: every client on ${connection.name} is WEAK, so ${wording.without} there; ${wording.settle}, or, where the input is built, give treatAsStrong the reason nobody else can call the app's code`,
+        );
+    }
+    if (client === undefined || client.infrastructure) return undefined;
+    if (requireFullyTrusted && !data.fullyTrusted) return undefined;
+    if (isAtLeast(client.assurance, minimum)) return client;
+    const othersCanBeStrong = hooks.strongReachable && !weakPlatform;
+    const weak = proxies.findLast(
+      ({ name, status }) => status === ProxyStatus.TRUSTED && hooks.weakProxies.has(name),
+    );
+    if (requireFullyTrusted && othersCanBeStrong && weak !== undefined)
+      warn(
+        weak.name,
+        () =>
+          `hopwalk: a visitor who comes through "${weak.name}" never has a STRONG address with these settings, so ${wording.without} for them. describeSettings() shows which proxy makes it WEAK. If only visitors who come another way should pass, change nothing. Otherwise ${wording.settle}`,
+      );
+    return undefined;
+  };
 
   const result = {
     client,
@@ -250,39 +314,13 @@ export function makeClientAddress(data: ResultData, hooks: ResultHooks): ClientA
           );
           return undefined;
         }
-        const { connection } = data;
-        const weakPlatform =
-          connection.kind === ConnectionKind.PLATFORM && data.treatAsStrong === undefined;
-        if (minimumAssurance === Assurance.STRONG) {
-          if (requireFullyTrusted && !hooks.strongReachable)
-            hooks.warnings.warn(
-              WarningCode.ASSURANCE_UNREACHABLE,
-              "hopwalk: no proxy of these settings can give a fully trusted client at STRONG, so clientWith returns nothing on every request; describeSettings() says what can",
-            );
-          if (weakPlatform)
-            hooks.warnings.warn(
-              WarningCode.ASSURANCE_UNREACHABLE,
-              `hopwalk: every client on ${connection.name} is WEAK, so clientWith({ minimumAssurance: "STRONG" }) returns nothing there; ask for "WEAK", or, where the input is built, give treatAsStrong the reason nobody else can call the app's code`,
-            );
-        }
-        if (client === undefined || client.infrastructure) return undefined;
-        if (requireFullyTrusted && !data.fullyTrusted) return undefined;
-        if (isAtLeast(client.assurance, minimumAssurance)) return client;
-        const othersCanBeStrong = hooks.strongReachable && !weakPlatform;
-        const weak = proxies.findLast(
-          ({ name, status }) => status === ProxyStatus.TRUSTED && hooks.weakProxies.has(name),
-        );
-        if (requireFullyTrusted && othersCanBeStrong && weak !== undefined)
-          hooks.warnings.warnAt(
-            weak.name,
-            WarningCode.ASSURANCE_UNREACHABLE,
-            () =>
-              `hopwalk: a visitor who comes through "${weak.name}" never has a STRONG address with these settings, so clientWith({ minimumAssurance: "STRONG" }) returns nothing for them. describeSettings() shows which proxy makes it WEAK. If only visitors who come another way should pass, change nothing`,
-          );
-        return undefined;
+        return clientAtLeast(minimumAssurance, requireFullyTrusted, CLIENT_WITH);
       } catch {
         return undefined;
       }
+    },
+    get visitor() {
+      return clientAtLeast(hooks.minimumAssurance, true, VISITOR);
     },
     logFields,
     toJSON: logFields,
@@ -294,6 +332,8 @@ export function makeClientAddress(data: ResultData, hooks: ResultHooks): ClientA
       }
     },
   };
+  // Reading it can warn, so a logger that lists the fields of a result must not come across it.
+  Object.defineProperty(result, "visitor", { enumerable: false });
   return Object.freeze(result) as unknown as ClientAddress;
 }
 

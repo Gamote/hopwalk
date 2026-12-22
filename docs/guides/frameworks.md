@@ -8,7 +8,7 @@ This page shows how to get the visitor's address in your framework. The examples
 pnpm add hopwalk @hopwalk/adapter-fastify
 ```
 
-Register the adapter on the root instance, before your own hooks and routes. Then call `resolve` with the request, in a route or in a hook:
+Register the adapter on the root instance, before your own hooks and routes. Then call its `resolve` with the request, in a route or in a hook:
 
 ```ts
 import Fastify from "fastify";
@@ -17,7 +17,35 @@ import { fastifyAdapter } from "@hopwalk/adapter-fastify";
 
 const hopwalk = new Hopwalk({
   proxies: [proxy({ name: "load-balancer", trust: ["10.10.0.0/16"], reads: { forwardedFor: 1 } })],
+  minimumAssurance: Assurance.WEAK,
 });
+const hopwalkFastify = fastifyAdapter(hopwalk);
+
+const app = Fastify();
+await app.register(hopwalkFastify);
+
+app.get("/", (request) => {
+  const { visitor } = hopwalkFastify.resolve(request);
+  return { ip: visitor?.ip ?? "unknown" };
+});
+
+await app.listen({ port: 3000 });
+```
+
+`visitor` is `undefined` when a check failed, or when hopwalk isn't as sure of the address as [`minimumAssurance`](../reference/settings.md#minimumassurance) asks for. So decide what your route does without an address.
+
+Registering and resolving are separate steps, because they happen at different moments. The adapter saves how each request arrived as soon as it arrives, since Node forgets a visitor's address once they disconnect. `resolve` works out the address of one request from what was saved. A route that never asks costs almost nothing, and one that asks twice gets the same result without doing the work again.
+
+One registration covers the routes of every plugin.
+
+A result holds [more than the visitor](../reference/result.md), such as the fields for a log:
+
+```ts
+import Fastify from "fastify";
+import { Hopwalk } from "hopwalk";
+import { fastifyAdapter } from "@hopwalk/adapter-fastify";
+
+const hopwalk = new Hopwalk(); // with your own settings
 const hopwalkFastify = fastifyAdapter(hopwalk);
 
 const app = Fastify({ logger: true });
@@ -27,46 +55,11 @@ app.addHook("onRequest", async (request) => {
   if (request.routeOptions.url === "/health") return; // a health check has no visitor
   request.log.info(hopwalkFastify.resolve(request).logFields());
 });
-
-app.get("/", (request) => {
-  const result = hopwalkFastify.resolve(request);
-  return { ip: result.clientWith({ minimumAssurance: Assurance.WEAK })?.ip ?? "unknown" };
-});
-
-await app.listen({ port: 3000 });
 ```
 
-Registering and resolving are separate steps, because they happen at different moments. The adapter saves how each request arrived as soon as it arrives, since Node forgets a visitor's address once they disconnect. `resolve` works out the address of one request from what was saved. A route that never asks costs almost nothing, and one that asks twice gets the same result without doing the work again.
-
-One registration covers the routes of every plugin.
+Fastify calls a log serializer, and a [`frameworkErrors`](https://fastify.dev/docs/latest/Reference/Server/#frameworkerrors) handler for a URL it can't read, before any hook runs. `resolve` gives you the right address there too, but hopwalk logs the warning `ADAPTER_REGISTERED_LATE` once. You can ignore it if your adapter is in the right place.
 
 Don't use `request.ip`. Leave Fastify's own [`trustProxy`](https://fastify.dev/docs/latest/Reference/Server/#trustproxy) off as well, unless you need it for something else, such as `request.hostname`. If `trustProxy` trusts every proxy, `request.ip` is whatever the visitor writes. If it is a number, `request.ip` is your proxy's address, since Fastify [no longer counts proxies](https://github.com/advisories/GHSA-3m5p-2c4r-xxw2). hopwalk warns you about both.
-
-To write `request.visitor` in your routes instead, add your own property, which [Fastify calls a decorator](https://fastify.dev/docs/latest/Reference/Decorators/#getters-and-setters):
-
-```ts
-import Fastify from "fastify";
-import { Assurance, Hopwalk } from "hopwalk";
-import { fastifyAdapter } from "@hopwalk/adapter-fastify";
-
-declare module "fastify" {
-  interface FastifyRequest {
-    readonly visitor: string | undefined;
-  }
-}
-
-const hopwalkFastify = fastifyAdapter(new Hopwalk());
-
-const app = Fastify();
-await app.register(hopwalkFastify);
-app.decorateRequest("visitor", {
-  getter() {
-    return hopwalkFastify.resolve(this).clientWith({ minimumAssurance: Assurance.WEAK })?.ip;
-  },
-});
-
-app.get("/", (request) => ({ ip: request.visitor ?? "unknown" }));
-```
 
 ## Express
 
@@ -83,6 +76,7 @@ import { expressAdapter } from "@hopwalk/adapter-express";
 
 const hopwalk = new Hopwalk({
   proxies: [proxy({ name: "load-balancer", trust: ["10.10.0.0/16"], reads: { forwardedFor: 1 } })],
+  minimumAssurance: Assurance.WEAK,
 });
 const hopwalkExpress = expressAdapter(hopwalk);
 
@@ -90,8 +84,8 @@ const app = express();
 app.use(hopwalkExpress); // before the routes
 
 app.get("/", (req, res) => {
-  const result = hopwalkExpress.resolve(req);
-  res.json({ ip: result.clientWith({ minimumAssurance: Assurance.WEAK })?.ip ?? "unknown" });
+  const { visitor } = hopwalkExpress.resolve(req);
+  res.json({ ip: visitor?.ip ?? "unknown" });
 });
 
 app.listen(3000);
@@ -114,11 +108,12 @@ import { nodeInput } from "@hopwalk/adapter-node";
 
 const hopwalk = new Hopwalk({
   proxies: [proxy({ name: "load-balancer", trust: ["10.10.0.0/16"], reads: { forwardedFor: 1 } })],
+  minimumAssurance: Assurance.WEAK,
 });
 
 createServer((req, res) => {
-  const result = hopwalk.resolve(nodeInput(req));
-  res.end(result.clientWith({ minimumAssurance: Assurance.WEAK })?.ip ?? "unknown");
+  const { visitor } = hopwalk.resolve(nodeInput(req));
+  res.end(visitor?.ip ?? "unknown");
 }).listen(3000);
 ```
 
@@ -126,7 +121,101 @@ The same works in a framework that hands you Node's request, with `nodeInput(ctx
 
 ## Health checks
 
-Your platform calls your app to see if it is still up. Those requests have no visitor, and often they don't come through your proxies either, so leave out their route wherever you need an address. The hook in the [Fastify example](#fastify) does that for the log. Do the same with anything else that runs on every request, such as a rate limit.
+Your platform calls your app to see if it is still up. Those requests have no visitor, and often they don't come through your proxies either, so leave out their route wherever you need an address. The hook under [Fastify](#fastify) does that for the log. Do the same with anything else that runs on every request, such as a rate limit.
+
+## Routes in several files
+
+Give the adapter a file of its own. If it stands in the file that creates the app, that file and your routes have to import each other.
+
+```ts
+// hopwalk.ts
+import { Assurance, Hopwalk, proxy } from "hopwalk";
+import { fastifyAdapter } from "@hopwalk/adapter-fastify";
+
+const hopwalk = new Hopwalk({
+  proxies: [proxy({ name: "load-balancer", trust: ["10.10.0.0/16"], reads: { forwardedFor: 1 } })],
+  minimumAssurance: Assurance.WEAK,
+});
+
+export const hopwalkFastify = fastifyAdapter(hopwalk);
+```
+
+A file with routes imports it from there:
+
+```ts
+// routes.ts
+import type { FastifyInstance } from "fastify";
+import { hopwalkFastify } from "./hopwalk.js";
+
+export async function routes(app: FastifyInstance) {
+  app.get("/", (request) => {
+    const { visitor } = hopwalkFastify.resolve(request);
+    return { ip: visitor?.ip ?? "unknown" };
+  });
+}
+```
+
+So does the file that creates the app, which registers `hopwalkFastify` before `routes`. In Express it is the same with `expressAdapter`.
+
+## Put the address on the request
+
+hopwalk doesn't add the visitor to the request. If you want to read the address there, add it yourself, right after the adapter and under a name that nothing else in your app uses. In Fastify you [decorate the request](https://fastify.dev/docs/latest/Reference/Decorators/):
+
+```ts
+import Fastify from "fastify";
+import { Hopwalk } from "hopwalk";
+import { fastifyAdapter } from "@hopwalk/adapter-fastify";
+
+declare module "fastify" {
+  interface FastifyRequest {
+    visitorIp: string | undefined;
+  }
+}
+
+const hopwalk = new Hopwalk(); // with your own settings
+const hopwalkFastify = fastifyAdapter(hopwalk);
+
+const app = Fastify();
+await app.register(hopwalkFastify);
+
+app.decorateRequest("visitorIp", undefined);
+app.addHook("onRequest", async (request) => {
+  request.visitorIp = hopwalkFastify.resolve(request).visitor?.ip;
+});
+
+app.get("/", (request) => ({ ip: request.visitorIp ?? "unknown" }));
+```
+
+In Express, a middleware does it:
+
+```ts
+import express from "express";
+import { Hopwalk } from "hopwalk";
+import { expressAdapter } from "@hopwalk/adapter-express";
+
+declare global {
+  namespace Express {
+    interface Request {
+      visitorIp?: string | undefined;
+    }
+  }
+}
+
+const hopwalk = new Hopwalk(); // with your own settings
+const hopwalkExpress = expressAdapter(hopwalk);
+
+const app = express();
+app.use(hopwalkExpress, (req, _res, next) => {
+  req.visitorIp = hopwalkExpress.resolve(req).visitor?.ip;
+  next();
+});
+
+app.get("/", (req, res) => {
+  res.json({ ip: req.visitorIp ?? "unknown" });
+});
+```
+
+The part that starts with `declare` tells TypeScript about the new property.
 
 ## Pass hopwalk to a function
 
@@ -134,7 +223,7 @@ If one file holds your settings and another creates the app, let the function ta
 
 ```ts
 import Fastify from "fastify";
-import { type AnyProxy, Assurance, type Hopwalk } from "hopwalk";
+import type { AnyProxy, Hopwalk } from "hopwalk";
 import { fastifyAdapter } from "@hopwalk/adapter-fastify";
 
 export async function createApp<Proxies extends readonly AnyProxy[]>(hopwalk: Hopwalk<Proxies>) {
@@ -142,8 +231,8 @@ export async function createApp<Proxies extends readonly AnyProxy[]>(hopwalk: Ho
   const app = Fastify();
   await app.register(hopwalkFastify);
   app.get("/", (request) => {
-    const result = hopwalkFastify.resolve(request);
-    return { ip: result.clientWith({ minimumAssurance: Assurance.WEAK })?.ip ?? "unknown" };
+    const { visitor } = hopwalkFastify.resolve(request);
+    return { ip: visitor?.ip ?? "unknown" };
   });
   return app;
 }
@@ -210,7 +299,7 @@ const adapter = createAdapter(hopwalk, {
   input: (ctx: KoaContext) => nodeInput(ctx.req),
 });
 
-// The first middleware of your app. Later, call adapter.resolve(ctx).
+// The first middleware of your app. Later, read adapter.resolve(ctx).visitor.
 export async function hopwalkKoa(ctx: KoaContext, next: () => Promise<void>) {
   adapter.capture(ctx);
   await next();
@@ -229,7 +318,7 @@ pnpm add @hopwalk/adapter-node
 
 ```ts
 import type { Socket } from "node:net";
-import { ConnectionKind, Hopwalk, proxy } from "hopwalk";
+import { Assurance, ConnectionKind, Hopwalk, proxy } from "hopwalk";
 import { fastifyAdapter } from "@hopwalk/adapter-fastify";
 import { nodeInput } from "@hopwalk/adapter-node";
 
@@ -239,6 +328,7 @@ const hopwalk = new Hopwalk({
   proxies: [
     proxy({ name: "load-balancer", trust: ["10.10.0.0/20"], reads: { proxyProtocol: true } }),
   ],
+  minimumAssurance: Assurance.WEAK,
 });
 
 export const hopwalkFastify = fastifyAdapter(hopwalk, {

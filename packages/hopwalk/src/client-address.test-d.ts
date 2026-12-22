@@ -13,7 +13,7 @@ import {
   type StopReason,
 } from "./index.js";
 
-// An app's function that needs an accepted address takes the client clientWith returns.
+// An app's function that needs an accepted address takes what visitor and clientWith give.
 declare function allowListed(client: AcceptedClient<string, Assurance>): boolean;
 
 const headers = new Headers();
@@ -95,7 +95,14 @@ test("an anomaly's class narrows by its code, and its concern names a proxy", ()
   }
 });
 
-test("clientWith narrows via and assurance, and only it gives an accepted client", () => {
+test("visitor is an accepted client of either assurance, and via has the settings' names", () => {
+  expectTypeOf<typeof who.visitor>().toEqualTypeOf<
+    AcceptedClient<"load-balancer" | "acme" | "connection", "STRONG" | "WEAK"> | undefined
+  >();
+  if (who.visitor !== undefined) allowListed(who.visitor);
+});
+
+test("clientWith narrows via and assurance, and client itself is not an accepted client", () => {
   const strong = who.clientWith({ minimumAssurance: Assurance.STRONG });
   expectTypeOf<NonNullable<typeof strong>["via"]>().toEqualTypeOf<
     "load-balancer" | "acme" | "connection"
@@ -124,7 +131,7 @@ test("clientWith narrows via and assurance, and only it gives an accepted client
   // @ts-expect-error the assurance is required
   who.clientWith({});
   if (who.client) {
-    // @ts-expect-error only clientWith gives an accepted client
+    // @ts-expect-error client itself is not an accepted client
     allowListed(who.client);
     // @ts-expect-error an address alone is not an accepted client
     allowListed(who.client.ip);

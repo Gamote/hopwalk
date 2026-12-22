@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { acme, acmeRanges, loadBalancer } from "../test/example-proxies.js";
 import {
+  Assurance,
   credential,
   defineProxy,
   exclusiveConnection,
@@ -32,7 +33,15 @@ describe("describeSettings()", () => {
       "no proxies: the client is the connection",
       "a fully trusted client can come via: connection (STRONG)",
       "on a platform such as AWS Lambda, no client is STRONG unless the connection says treatAsStrong",
+      "visitor needs a STRONG address, because minimumAssurance is left out",
     ]);
+  });
+
+  it.each([
+    [Assurance.STRONG, "visitor needs a STRONG address"],
+    [Assurance.WEAK, "visitor may have a WEAK address"],
+  ])("says how sure visitor has to be: %s", (minimumAssurance, line) => {
+    expect(lines(new Hopwalk({ minimumAssurance }).describeSettings()).at(-1)).toBe(line);
   });
 
   it("says what a platform changes only when the settings can give a STRONG client", () => {
@@ -265,6 +274,7 @@ describe("describeSettings()", () => {
       "     - gateway",
       "         reads: X-Forwarded-For, 1 entry",
       "     required",
+      "visitor needs a STRONG address, because minimumAssurance is left out",
     ]);
     expect(text).toContain(
       "a fully trusted client can come via: shield (WEAK), edge (WEAK), other (WEAK), gateway (WEAK)",

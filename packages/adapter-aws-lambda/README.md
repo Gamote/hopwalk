@@ -10,12 +10,10 @@ pnpm add hopwalk @hopwalk/adapter-aws-lambda
 import { Assurance, Hopwalk } from "hopwalk";
 import { type AwsLambdaEventLike, awsLambdaInput } from "@hopwalk/adapter-aws-lambda";
 
-const hopwalk = new Hopwalk();
+const hopwalk = new Hopwalk({ minimumAssurance: Assurance.WEAK });
 
 export async function handler(event: AwsLambdaEventLike) {
-  const visitor = hopwalk
-    .resolve(awsLambdaInput(event))
-    .clientWith({ minimumAssurance: Assurance.WEAK });
+  const { visitor } = hopwalk.resolve(awsLambdaInput(event));
   return { statusCode: 200, body: visitor?.ip ?? "unknown" };
 }
 ```

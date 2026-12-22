@@ -36,6 +36,13 @@ const hopwalk = new Hopwalk({
   proxies: [loadBalancer({ trust: albSubnets }), acmeDefault],
 });
 
+test("minimumAssurance takes an Assurance, its text included, and nothing else", () => {
+  new Hopwalk({ minimumAssurance: Assurance.WEAK });
+  new Hopwalk({ minimumAssurance: "STRONG" });
+  // @ts-expect-error there are two assurances
+  new Hopwalk({ minimumAssurance: "MEDIUM" });
+});
+
 test("required as a function, warnings and an exclusive connection compile", () => {
   new Hopwalk({
     proxies: [

@@ -1,8 +1,8 @@
 # Use the address
 
-This page shows how to limit, let in, block and log visitors by their address. Whenever your app decides something by the address, take it from `clientWith`, and choose what happens when there is none:
+This page shows how to limit, let in, block and log visitors by their address. Whenever your app decides something by the address, take it from `visitor` or `clientWith`, and choose what happens when there is none:
 
-| For           | Ask for  | When there is no address          |
+| For           | Strength | When there is no address          |
 | ------------- | -------- | --------------------------------- |
 | a rate limit  | `WEAK`   | count by the connection's address |
 | an allow-list | `STRONG` | refuse                            |
@@ -26,6 +26,7 @@ import { fastifyAdapter } from "@hopwalk/adapter-fastify";
 
 const hopwalk = new Hopwalk({
   proxies: [proxy({ name: "load-balancer", trust: ["10.10.0.0/16"], reads: { forwardedFor: 1 } })],
+  minimumAssurance: Assurance.WEAK,
 });
 const hopwalkFastify = fastifyAdapter(hopwalk);
 
@@ -35,10 +36,9 @@ await app.register(rateLimit, {
   max: 100,
   timeWindow: "1 minute",
   keyGenerator: (request) => {
-    const result = hopwalkFastify.resolve(request);
-    const visitor = result.clientWith({ minimumAssurance: Assurance.WEAK });
+    const { visitor, connection } = hopwalkFastify.resolve(request);
     if (visitor !== undefined) return normalizeIP(visitor.ip, 64);
-    return `direct:${normalizeIP(result.connection.ip ?? "unknown", 64)}`;
+    return `direct:${normalizeIP(connection.ip ?? "unknown", 64)}`;
   },
 });
 
@@ -94,7 +94,7 @@ app.get("/admin", { onRequest: officeOnly }, () => "only for the office");
 
 To protect the whole app instead, write `app.addHook("onRequest", officeOnly)` before your routes.
 
-Ask for `STRONG` here, so that nobody can make up an address from your office. Your settings must be able to give a `STRONG` address for this to work, and `hopwalk.describeSettings()` says whether they can. If not, nobody gets in and hopwalk logs a warning.
+Ask for `STRONG` here, so that nobody can make up an address from your office. `clientWith` asks for it on the spot, whatever `minimumAssurance` in your settings says. So this check stays safe when somebody writes `WEAK` there for a rate limit. Your settings must be able to give a `STRONG` address for this to work, and `hopwalk.describeSettings()` says whether they can. If not, nobody gets in and hopwalk logs a warning.
 
 To let in everyone except a few addresses, turn the check around. Keep refusing requests without an address, or a blocked visitor could get in by going around your proxy.
 

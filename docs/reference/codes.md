@@ -21,7 +21,7 @@ The codes that only the Cloudflare proxy gives are in `CloudflareAnomalyCode`, f
 
 ### `INTEGRITY`
 
-Something is wrong, and `clientWith` returns nothing, apart from the three exceptions below the table. Set an alert on a sudden rise.
+Something is wrong, and you get no visitor, apart from the three exceptions below the table. Set an alert on a sudden rise.
 
 | Code                                                                     | What happened                                                                           |
 | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
@@ -53,7 +53,7 @@ Someone sent something odd, but the address is still right, unless there is an `
 
 ### `INFO`
 
-Nothing is wrong, but the request doesn't come from a visitor, so `clientWith` returns nothing.
+Nothing is wrong, but the request doesn't come from a visitor, so you get none.
 
 | Code                                                 | What happened                                                       |
 | ---------------------------------------------------- | ------------------------------------------------------------------- |
@@ -91,7 +91,7 @@ A warning tells you about a mistake in your code or your settings. You get each 
 | `FORWARDED_FOR_TOO_HIGH` <a name="forwarded_for_too_high"></a>               | A proxy adds fewer addresses than its `forwardedFor` says.         |
 | `MOST_REQUESTS_WITHOUT_ADDRESS` <a name="most_requests_without_address"></a> | More than half of the requests end without an address.             |
 
-`ASSURANCE_UNREACHABLE` is about every visitor, or only about those who come through the proxy that the message names. If you want to refuse those, change nothing. Otherwise [the guide](../guides/choose-your-setup.md#make-cloudflares-address-strong) shows how a CDN's address becomes `STRONG`.
+`ASSURANCE_UNREACHABLE` is about every visitor, or only about those who come through the proxy that the message names. If you want to refuse those, change nothing. Otherwise [the guide](../guides/choose-your-setup.md#make-cloudflares-address-strong) shows how a CDN's address becomes `STRONG`. For `visitor` you ask for `STRONG` until you write [`minimumAssurance: Assurance.WEAK`](settings.md#minimumassurance) in the settings.
 
 `PROXY_NOT_IN_SETTINGS` also comes when a server of yours calls your API for a visitor. [A frontend server that calls your API](../guides/choose-your-setup.md#a-frontend-server-that-calls-your-api) shows the settings for it. In both cases the address is only `WEAK`.
 
@@ -141,16 +141,19 @@ With `POSITIONAL_READ_BEYOND`, your list is probably in the wrong order, as in `
 
 Everywhere else:
 
-| Code                                                                 | What is wrong                                                         |
-| -------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `ONE_OF_TOO_SMALL` <a name="one_of_too_small"></a>                   | A `oneOf` has fewer than two members.                                 |
-| `ONE_OF_MEMBER_REQUIRED` <a name="one_of_member_required"></a>       | A member of a `oneOf` has its own `required`. Put it on the `oneOf`.  |
-| `ONE_OF_MEMBER_UNREACHABLE` <a name="one_of_member_unreachable"></a> | All addresses of one member of a `oneOf` also belong to another one.  |
-| `DUPLICATE_NAME` <a name="duplicate_name"></a>                       | Two proxies, or two credentials of one proxy, have the same name.     |
-| `INVALID_NAME` <a name="invalid_name"></a>                           | A name has a space or another character that isn't allowed.           |
-| `INVALID_REASON` <a name="invalid_reason"></a>                       | A reason is empty, or an address stands in its place.                 |
-| `CODE_CONFLICT` <a name="code_conflict"></a>                         | Your own proxy uses a code that hopwalk or another proxy already has. |
-| `INVALID_OPTION` <a name="invalid_option"></a>                       | Another option has the wrong type.                                    |
+| Code                                                                         | What is wrong                                                         |
+| ---------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `ONE_OF_TOO_SMALL` <a name="one_of_too_small"></a>                           | A `oneOf` has fewer than two members.                                 |
+| `ONE_OF_MEMBER_REQUIRED` <a name="one_of_member_required"></a>               | A member of a `oneOf` has its own `required`. Put it on the `oneOf`.  |
+| `ONE_OF_MEMBER_UNREACHABLE` <a name="one_of_member_unreachable"></a>         | All addresses of one member of a `oneOf` also belong to another one.  |
+| `DUPLICATE_NAME` <a name="duplicate_name"></a>                               | Two proxies, or two credentials of one proxy, have the same name.     |
+| `INVALID_NAME` <a name="invalid_name"></a>                                   | A name has a space or another character that isn't allowed.           |
+| `INVALID_REASON` <a name="invalid_reason"></a>                               | A reason is empty, or an address stands in its place.                 |
+| `CODE_CONFLICT` <a name="code_conflict"></a>                                 | Your own proxy uses a code that hopwalk or another proxy already has. |
+| `INVALID_OPTION` <a name="invalid_option"></a>                               | Another option has the wrong type.                                    |
+| `MINIMUM_ASSURANCE_UNREACHABLE` <a name="minimum_assurance_unreachable"></a> | `minimumAssurance` is `STRONG`, and your settings can't give that.    |
+
+After `MINIMUM_ASSURANCE_UNREACHABLE`, look at the proxies that the message names. Write `Assurance.WEAK` if [that is enough](../how-it-works.md#weak-and-strong), or [make their addresses `STRONG`](settings.md#what-trust-takes).
 
 After `ONE_OF_MEMBER_UNREACHABLE`, look for a range that is too wide or that you wrote twice. If the two proxies really connect from the same addresses, tell them apart by [a secret of each](settings.md#oneof).
 

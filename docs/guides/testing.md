@@ -18,14 +18,12 @@ async function createApp() {
     proxies: [
       proxy({ name: "load-balancer", trust: ["10.10.0.0/16"], reads: { forwardedFor: 1 } }),
     ],
+    minimumAssurance: Assurance.WEAK,
   });
   const hopwalkFastify = fastifyAdapter(hopwalk);
   const app = Fastify();
   await app.register(hopwalkFastify);
-  app.get("/", (request) => {
-    const result = hopwalkFastify.resolve(request);
-    return result.clientWith({ minimumAssurance: Assurance.WEAK })?.ip ?? "unknown";
-  });
+  app.get("/", (request) => hopwalkFastify.resolve(request).visitor?.ip ?? "unknown");
   return app;
 }
 
@@ -65,6 +63,7 @@ import { Assurance, ConnectionKind, Hopwalk, proxy } from "hopwalk";
 
 const hopwalk = new Hopwalk({
   proxies: [proxy({ name: "load-balancer", trust: ["10.10.0.0/16"], reads: { forwardedFor: 1 } })],
+  minimumAssurance: Assurance.WEAK,
 });
 
 const requests = [
@@ -79,8 +78,7 @@ for (const { from, header, visitor } of requests) {
       connection: { kind: ConnectionKind.TCP, address: from },
       headers: new Headers({ "x-forwarded-for": header }),
     });
-    const client = result.clientWith({ minimumAssurance: Assurance.WEAK });
-    assert.equal(client?.ip, visitor, result.explain());
+    assert.equal(result.visitor?.ip, visitor, result.explain());
   });
 }
 ```
@@ -103,6 +101,7 @@ import { nodeInput } from "@hopwalk/adapter-node";
 
 const hopwalk = new Hopwalk({
   proxies: [proxy({ name: "load-balancer", trust: ["10.10.0.0/16"], reads: { forwardedFor: 1 } })],
+  minimumAssurance: Assurance.WEAK,
 });
 
 // In production, call it without an address.
@@ -116,8 +115,7 @@ export function createApp(testAddress?: string) {
   const app = express();
   app.use(hopwalkExpress);
   app.get("/", (req, res) => {
-    const result = hopwalkExpress.resolve(req);
-    res.send(result.clientWith({ minimumAssurance: Assurance.WEAK })?.ip ?? "unknown");
+    res.send(hopwalkExpress.resolve(req).visitor?.ip ?? "unknown");
   });
   return app;
 }

@@ -13,6 +13,7 @@ import { expressAdapter } from "@hopwalk/adapter-express";
 
 const hopwalk = new Hopwalk({
   proxies: [proxy({ name: "load-balancer", trust: ["10.10.0.0/16"], reads: { forwardedFor: 1 } })],
+  minimumAssurance: Assurance.WEAK,
 });
 const hopwalkExpress = expressAdapter(hopwalk);
 
@@ -20,7 +21,7 @@ const app = express();
 app.use(hopwalkExpress); // before the routes
 
 app.get("/", (req, res) => {
-  const visitor = hopwalkExpress.resolve(req).clientWith({ minimumAssurance: Assurance.WEAK });
+  const { visitor } = hopwalkExpress.resolve(req);
   res.json({ ip: visitor?.ip ?? "unknown" });
 });
 

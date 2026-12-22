@@ -39,7 +39,7 @@ A credential must be something that only your own proxy can send, like a secret 
 With `defineProxy`, you write the reading yourself. Take Azure Front Door, which adds the visitor's address [to the end of `X-Forwarded-For`](https://learn.microsoft.com/en-us/azure/frontdoor/front-door-http-headers-protocol#from-the-front-door-to-the-backend). All its customers use the same addresses, so Microsoft tells you to [check your profile's ID as well](https://learn.microsoft.com/en-us/azure/frontdoor/origin-security#front-door-identifier):
 
 ```ts
-import { defineProxy, Hopwalk } from "hopwalk";
+import { Assurance, defineProxy, Hopwalk } from "hopwalk";
 
 function azureFrontDoor(options: { trust: readonly string[]; profileId: string }) {
   return defineProxy({
@@ -63,6 +63,7 @@ const hopwalk = new Hopwalk({
       profileId: "a0a0a0a0-bbbb-cccc-dddd-e1e1e1e1e1e1",
     }),
   ],
+  minimumAssurance: Assurance.WEAK,
 });
 ```
 
@@ -86,7 +87,7 @@ Inside `read`, you get the address with one of these, and return what it gives y
 - `at.report(text)` takes an address that your code found in the text of a header
 - `at.proxySource()` reads the address from the PROXY protocol
 - `at.stop(reason)` ends without an address
-- `at.infrastructure(address)` marks the address as that of a machine, so `clientWith` returns nothing
+- `at.infrastructure(address)` marks the address as that of a machine, so there is no visitor
 
 The first three take `{ allowPort: true }` when a port follows the address.
 
@@ -97,7 +98,7 @@ The first three take `{ allowPort: true }` when a port follows the address.
 - For `X-Forwarded-For`, use `at.forwardedFor(n)`. hopwalk refuses that header in `headers` and in `values`, because a visitor can write its first entries.
 - In a proxy with [`repeats`](../reference/settings.md#repeats), `at.report` counts as an error of your code, because that proxy reads one more address for each time it repeats.
 
-To look at more than the address, use `at.value(name)`, which is the text of a header or `undefined`. `at.parsed(name)` and `at.parsedForwardedFor(n)` give you addresses as text, so that you can compare them. When something looks wrong, `at.anomaly(code)` adds one of your `anomalies` to the result. `at.notFullyTrusted(code)` adds one of class `INTEGRITY`, and `clientWith` then returns nothing.
+To look at more than the address, use `at.value(name)`, which is the text of a header or `undefined`. `at.parsed(name)` and `at.parsedForwardedFor(n)` give you addresses as text, so that you can compare them. When something looks wrong, `at.anomaly(code)` adds one of your `anomalies` to the result. `at.notFullyTrusted(code)` adds one of class `INTEGRITY`, and there is no visitor then.
 
 ## Decide who to trust with your own code
 

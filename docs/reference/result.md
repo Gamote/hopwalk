@@ -7,6 +7,7 @@ import { Assurance, ConnectionKind, Hopwalk, proxy } from "hopwalk";
 
 const hopwalk = new Hopwalk({
   proxies: [proxy({ name: "load-balancer", trust: ["10.10.0.0/16"], reads: { forwardedFor: 1 } })],
+  minimumAssurance: Assurance.WEAK,
 });
 
 const result = hopwalk.resolve({
@@ -14,15 +15,15 @@ const result = hopwalk.resolve({
   headers: new Headers({ "x-forwarded-for": "192.0.2.1, 203.0.113.7" }),
 });
 
-const visitor = result.clientWith({ minimumAssurance: Assurance.WEAK });
-console.log(visitor?.ip); // 203.0.113.7
+console.log(result.visitor?.ip); // 203.0.113.7
 ```
 
-Most apps need only `clientWith`. The rest helps you to log a request, or to find out what went wrong with it:
+Most apps need only `visitor`. The rest helps you to log a request, or to find out what went wrong with it:
 
 | Part                                 | What it gives you                                           |
 | ------------------------------------ | ----------------------------------------------------------- |
-| [`clientWith(options)`](#clientwith) | The visitor, if every check passed                          |
+| [`visitor`](#visitor)                | The visitor, if every check passed                          |
+| [`clientWith(options)`](#clientwith) | The same, for a strength that you choose on the spot        |
 | [`client`](#client)                  | The last address hopwalk reached, even after a failed check |
 | [`fullyTrusted`](#fullytrusted)      | Whether every check passed                                  |
 | [`stoppedAt`](#stoppedat)            | Where and why hopwalk stopped early                         |
@@ -33,22 +34,26 @@ Most apps need only `clientWith`. The rest helps you to log a request, or to fin
 | [`logFields()`](#logfields)          | The result as plain values for a logger                     |
 | [`explain()`](#explain)              | The result as text for people                               |
 
-The client is the visitor: whoever made the request. To write down the type of a result, see [The type of a result](#the-type-of-a-result).
+To write down the type of a result, see [The type of a result](#the-type-of-a-result).
+
+## `visitor`
+
+Holds whoever made the request, or `undefined` when a check failed or the address isn't as strong as [`minimumAssurance`](settings.md#minimumassurance) in your settings asks for. Use it for decisions, such as a rate limit.
+
+It has the same fields as [`client`](#client), and is never a health check. The two differ after a failed check: `visitor` is who hopwalk vouches for, and `client` is the last address it reached. A copy of the result, as in `{ ...result }`, has no `visitor`, so read it from the result itself.
 
 ## `clientWith`
 
-Returns the visitor, or `undefined` when a check failed or the address isn't strong enough. Use it for every decision, such as a rate limit or an allow-list.
+Returns the visitor as well, for a place that needs another strength than your settings ask for, such as an allow-list.
 
 | Option                | Type        | Default         | What it does                            |
 | --------------------- | ----------- | --------------- | --------------------------------------- |
 | `minimumAssurance`    | `Assurance` | you must set it | Says how strong the address must be     |
 | `requireFullyTrusted` | boolean     | `true`          | With `false`, accepts failed checks too |
 
-`Assurance.WEAK` accepts both strengths, and `Assurance.STRONG` only an address that nobody can have made up. [How it works](../how-it-works.md#weak-and-strong) explains the difference. The texts `"WEAK"` and `"STRONG"` work too, but prefer `Assurance`: your editor explains each value, and finds every place where you use it.
+[`minimumAssurance`](settings.md#minimumassurance) takes the same two values here as in the settings.
 
 Leave `requireFullyTrusted` alone if you can, because after a failed check the address may be a proxy's own.
-
-The visitor has the same fields as [`client`](#client). It is never a health check.
 
 ## `client`
 
@@ -136,14 +141,13 @@ Returns text that follows the request from proxy to proxy. [Troubleshooting](../
 When you pass a result to your own function, use one of two types. `ClientAddress` fits the result of any settings. `ResultOf<typeof hopwalk>` is the result of one `hopwalk` in particular, so `at` knows the names of its proxies.
 
 ```ts
-import { Assurance, type ClientAddress, Hopwalk, type ResultOf } from "hopwalk";
+import { type ClientAddress, Hopwalk, type ResultOf } from "hopwalk";
 
 const hopwalk = new Hopwalk();
 
 export type MyResult = ResultOf<typeof hopwalk>;
 
-export function country(result: ClientAddress, lookUp: (ip: string) => string) {
-  const visitor = result.clientWith({ minimumAssurance: Assurance.WEAK });
+export function country({ visitor }: ClientAddress, lookUp: (ip: string) => string) {
   return visitor === undefined ? undefined : lookUp(visitor.ip);
 }
 ```

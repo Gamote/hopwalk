@@ -5,6 +5,7 @@ import { headersOf } from "../test/walk-helpers.js";
 import {
   AnomalyClass,
   type AnyProxy,
+  Assurance,
   ConfigErrorCode,
   ConnectionKind,
   credential,
@@ -271,6 +272,58 @@ describe("the settings are checked at construction", () => {
       headers: headersOf({ "x-office-client": "192.168.4.4" }),
     });
     expect(who.client?.ip).toBe("192.168.4.4");
+  });
+
+  describe("minimumAssurance", () => {
+    const shared = proxy({ name: "shared", trust: ["10.20.0.0/16"], reads: { forwardedFor: 1 } });
+    const byFunction = defineProxy({
+      name: "by-function",
+      trust: (at) => at.inRanges(LB),
+      reads: { forwardedFor: 1 },
+      read: (at) => at.forwardedFor(1),
+    });
+    const { STRONG, WEAK } = Assurance;
+
+    it.each<[string, readonly AnyProxy[], unknown, string | undefined]>([
+      ["neither of the two", [], "MEDIUM", ConfigErrorCode.INVALID_OPTION],
+      ["null", [], null, ConfigErrorCode.INVALID_OPTION],
+      ["STRONG without a proxy", [], STRONG, undefined],
+      ["STRONG with a proxy that gives it", [alb()], STRONG, undefined],
+      ["STRONG where a function decides", [byFunction], STRONG, undefined],
+      [
+        "STRONG where only a direct visitor has it",
+        [acme({ trust: acmeRanges, required: false })],
+        STRONG,
+        undefined,
+      ],
+      [
+        "STRONG where nobody has it",
+        [alb(), acme({ trust: acmeRanges })],
+        STRONG,
+        ConfigErrorCode.MINIMUM_ASSURANCE_UNREACHABLE,
+      ],
+      ["WEAK there", [alb(), acme({ trust: acmeRanges })], WEAK, undefined],
+      ["nothing there", [alb(), acme({ trust: acmeRanges })], undefined, undefined],
+    ])("is %s", (_, proxies, minimumAssurance, code) => {
+      const start = () => new Hopwalk({ proxies, minimumAssurance: minimumAssurance as Assurance });
+      expect(configErrorCode(start)).toBe(code);
+    });
+
+    it("names the proxies whose trust is the reason, and no other", () => {
+      const start = () =>
+        new Hopwalk({
+          proxies: [alb(), shared, acme({ trust: acmeRanges })],
+          minimumAssurance: STRONG,
+        });
+      expect(start).toThrow(
+        "because of the trust of shared, acme. If WEAK is enough, as for logs and ordinary rate limits, write Assurance.WEAK. Otherwise give each of them a trust that makes the address STRONG",
+      );
+    });
+
+    it("says what it can be when it is something else", () => {
+      const start = () => new Hopwalk({ minimumAssurance: "MEDIUM" as never });
+      expect(start).toThrow("minimumAssurance is Assurance.STRONG or Assurance.WEAK");
+    });
   });
 
   it("refuses a single-header read before a positional proxy unless it appends nothing", () => {

@@ -3,10 +3,11 @@
 Most questions are answered by printing two things, your settings and what happened to a request:
 
 ```ts
-import { ConnectionKind, Hopwalk, proxy } from "hopwalk";
+import { Assurance, ConnectionKind, Hopwalk, proxy } from "hopwalk";
 
 const hopwalk = new Hopwalk({
   proxies: [proxy({ name: "load-balancer", trust: ["10.10.0.0/16"], reads: { forwardedFor: 1 } })],
+  minimumAssurance: Assurance.WEAK,
 });
 const result = hopwalk.resolve({
   connection: { kind: ConnectionKind.TCP, address: "198.51.100.4" },
@@ -17,7 +18,7 @@ console.log(hopwalk.describeSettings());
 console.log(result.explain());
 ```
 
-`describeSettings()` puts your settings into words. The last line says how strong an address can get, here `WEAK`:
+`describeSettings()` puts your settings into words. The last two lines say how strong an address can get, here `WEAK`, and how strong it has to be for `visitor`:
 
 ```text
 proxies, nearest the app first:
@@ -26,6 +27,7 @@ proxies, nearest the app first:
        reads: X-Forwarded-For, 1 entry
        required
 a fully trusted client can come via: load-balancer (WEAK)
+visitor may have a WEAK address
 ```
 
 `explain()` follows one request from proxy to proxy:
@@ -40,7 +42,7 @@ see https://github.com/Gamote/hopwalk/blob/main/docs/guides/troubleshooting.md#n
 anomaly: REQUIRED_PROXY_NOT_TRUSTED, INTEGRITY (proxy load-balancer)
 ```
 
-The `client` line names the last address that hopwalk reached, even when that isn't the visitor. Only `clientWith` gives you a checked address.
+The `client` line names the last address that hopwalk reached, even when that isn't the visitor. Only `visitor` and `clientWith` give you a checked address.
 
 When an address header arrived that your settings don't read, one more line at the end names it:
 
@@ -56,7 +58,7 @@ The output never contains the text of a header, so it is safe to log. It does co
 
 The line `stopped at` in `explain()` names the proxy and the reason, and the link after it leads to the reason below. A reason that comes from [your own proxy](write-a-proxy.md) has no link.
 
-If there is no such line, look at `fully trusted`. When it says `yes`, the address is `WEAK` and you asked for `STRONG`, and [What `trust` takes](../reference/settings.md#what-trust-takes) shows how to get a `STRONG` one. If it is your proxy's address and not the visitor's, [a proxy is missing](#i-get-the-proxys-address-or-the-same-one-for-everybody). When it says `no`, the `anomaly` line tells you why. `FOREIGN_WORKER`, for example, means that a Cloudflare Worker sent the request. If it is yours, add its zone to [`workerZones`](../reference/settings.md#cloudflare).
+If there is no such line, look at `fully trusted`. When it says `yes`, the address is `WEAK` and you asked for `STRONG`, as `visitor` does until you set [`minimumAssurance`](../reference/settings.md#minimumassurance). [What `trust` takes](../reference/settings.md#what-trust-takes) shows how to get a `STRONG` one. If it is your proxy's address and not the visitor's, [a proxy is missing](#i-get-the-proxys-address-or-the-same-one-for-everybody). When it says `no`, the `anomaly` line tells you why. `FOREIGN_WORKER`, for example, means that a Cloudflare Worker sent the request. If it is yours, add its zone to [`workerZones`](../reference/settings.md#cloudflare).
 
 ### `NOT_TRUSTED`
 
@@ -105,7 +107,7 @@ hopwalk couldn't read the request. Give the request to your adapter, as in `hopw
 
 ## I get the proxy's address, or the same one for everybody
 
-Check first that you use `clientWith`. After a failed check, `result.client` holds whoever connected, and that can be a proxy.
+Check first that you use `visitor` or `clientWith`. After a failed check, `result.client` holds whoever connected, and that can be a proxy.
 
 Otherwise a proxy is probably missing from the settings, and the warning `PROXY_NOT_IN_SETTINGS` often names its address. If you don't see one, look up whose address you get. Then add that proxy, or set [`repeats: true`](../reference/settings.md#repeats) if it is one more in the same network. If it is a server of yours that calls your API, see [what to do with it](choose-your-setup.md#a-frontend-server-that-calls-your-api). It can also belong to something that replaced the visitor's address before your proxy saw it, as [a node in Kubernetes](choose-your-setup.md#keep-the-visitors-address-on-the-way-in), [a Network Load Balancer](choose-your-setup.md#network-load-balancer) or [Docker's gateway](choose-your-setup.md#do-i-have-to-change-the-settings-when-my-proxys-address-changes) does. If the proxy is there but marked as `required: false`, its range is missing from `trust`, and hopwalk takes it for a visitor. [`HEADER_WITHOUT_ITS_PROXY`](#header_without_its_proxy) then often comes with it. And if the proxy adds two addresses to `X-Forwarded-For` instead of one, it needs `forwardedFor: 2`.
 
@@ -125,8 +127,8 @@ Either the proxy passes on what the visitor wrote, as nginx does until you set [
 
 hopwalk logs a warning once, or once for each proxy or function that it names. Only `MOST_REQUESTS_WITHOUT_ADDRESS` comes again. To handle them yourself, pass `onWarning` in the settings.
 
-- `ASSURANCE_UNREACHABLE` means that you ask for `STRONG`, but your settings can't give it, or not to visitors who come through the proxy that the message names. [Make the address `STRONG`](../reference/settings.md#what-trust-takes), or ask for `WEAK` where [that is enough](../how-it-works.md#weak-and-strong). If you want to refuse those visitors, change nothing.
-- `ADAPTER_REGISTERED_LATE` goes away when you register the adapter before your routes, on the app that serves them.
+- `ASSURANCE_UNREACHABLE` means that you ask for `STRONG`, but your settings can't give it, or not to visitors who come through the proxy that the message names. [Make the address `STRONG`](../reference/settings.md#what-trust-takes), or ask for `WEAK` where [that is enough](../how-it-works.md#weak-and-strong), which for `visitor` means `minimumAssurance: Assurance.WEAK` in the settings. If you want to refuse those visitors, change nothing.
+- `ADAPTER_REGISTERED_LATE` goes away when you register the adapter before your routes, on the app that serves them. In Fastify it also comes when your code asks [before any hook runs](frameworks.md#fastify), and then you can ignore it.
 - `FRAMEWORK_TRUSTS_EVERY_PROXY` is about `trustProxy` in Fastify and `trust proxy` in Express. With this setting, visitors choose what `request.ip` and `req.ip` say, so turn it off or don't use them.
 - `FRAMEWORK_COUNTS_PROXIES` is about a number in the same two settings. Express then takes that many addresses on trust and never checks who connects, so a visitor who finds a shorter way to your app chooses what `req.ip` says. An older Fastify does the same. A newer one trusts nobody when it is given a number, and `request.ip` is your proxy's address. Turn the setting off or don't use them.
 - `PROXY_NOT_IN_SETTINGS` names a private address that came with an address from outside before it in `X-Forwarded-For`. If a proxy of yours has it, add that proxy to `proxies`, or its address to its `trust` when it is there already. If a server of yours has it, [see what your API needs](choose-your-setup.md#a-frontend-server-that-calls-your-api). If neither does, something replaced the visitor's address, and [this section](#i-get-the-proxys-address-or-the-same-one-for-everybody) names what it can be.

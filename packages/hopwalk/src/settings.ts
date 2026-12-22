@@ -1,3 +1,4 @@
+import { Assurance } from "./assurance.js";
 import { ConfigErrorCode, HopwalkConfigError } from "./config-error.js";
 import {
   type AnyProxy,
@@ -57,6 +58,11 @@ export interface HopwalkSettings<Proxies extends readonly AnyProxy[], Req> {
   readonly proxies?:
     | (Proxies & UniqueProxies<Proxies> & CoveredProxies<Proxies, NoInfer<Req>>)
     | undefined;
+  /**
+   * How sure hopwalk has to be of an address before it gives it as the `visitor` of a result. Default
+   * `STRONG`. Written out, `STRONG` stops the app at start when these settings can never give it.
+   */
+  readonly minimumAssurance?: Assurance | undefined;
   readonly onWarning?: ((warning: HopwalkWarning) => void) | undefined;
   readonly requestType?: RequestType<Req> | undefined;
 }
@@ -66,6 +72,8 @@ export interface Settings {
   readonly positions: readonly Position[];
   /** The settings declare `requestType`, so the adapters pass the framework's request. */
   readonly passesRequest: boolean;
+  /** What `visitor` asks for; undefined when the app left it out. */
+  readonly minimumAssurance: Assurance | undefined;
 }
 
 /** Every proxy, whichever way to the app it is on. */
@@ -118,6 +126,16 @@ export function checkSettings(raw: unknown): {
   const onWarning = options["onWarning"];
   if (onWarning !== undefined && typeof onWarning !== "function")
     throw new HopwalkConfigError(ConfigErrorCode.INVALID_OPTION, "onWarning is a function");
+  const minimumAssurance = options["minimumAssurance"];
+  if (
+    minimumAssurance !== undefined &&
+    minimumAssurance !== Assurance.STRONG &&
+    minimumAssurance !== Assurance.WEAK
+  )
+    throw new HopwalkConfigError(
+      ConfigErrorCode.INVALID_OPTION,
+      "minimumAssurance is Assurance.STRONG or Assurance.WEAK",
+    );
 
   const names = [...allNames(positions), ...credentialNames(positions)];
   const repeated = names.find((name, index) => names.indexOf(name) !== index);
@@ -191,6 +209,7 @@ export function checkSettings(raw: unknown): {
     settings: {
       positions,
       passesRequest: options["requestType"] !== undefined,
+      minimumAssurance,
     },
     onWarning: onWarning as ((warning: HopwalkWarning) => void) | undefined,
   };

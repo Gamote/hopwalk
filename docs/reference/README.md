@@ -6,7 +6,7 @@ The reference has three pages:
 - [Result](result.md): everything that hopwalk tells you about a request
 - [Codes](codes.md): what the codes in a log or an error mean
 
-Below are all functions by name, each with a link to the place that explains it. For a few of them, that is the guide in which you use them.
+Below is everything by name, each with a link to the place that explains it. For a few of them, that is the guide in which you use them.
 
 ## What most apps need
 
@@ -15,9 +15,10 @@ Below are all functions by name, each with a link to the place that explains it.
 | [`new Hopwalk()`](settings.md#new-hopwalksettings)                                                             | Takes your settings, and works out the address for each request |
 | [`proxy()`](settings.md#proxy)                                                                                 | Describes any proxy, such as nginx                              |
 | [`fastifyAdapter()`](../guides/frameworks.md#fastify) or [`expressAdapter()`](../guides/frameworks.md#express) | Connects hopwalk to your framework                              |
-| [`resolve()`](settings.md#resolveinput)                                                                        | Returns the result for a request                                |
-| [`clientWith()`](result.md#clientwith)                                                                         | Returns the visitor, if every check passed                      |
-| [`Assurance`](result.md#clientwith)                                                                            | Holds the two strengths that you can ask `clientWith` for       |
+| [`visitor`](result.md#visitor)                                                                                 | Is the visitor, if every check passed                           |
+| [`Assurance`](settings.md#minimumassurance)                                                                    | Holds the two strengths that you can ask for                    |
+| [`resolve()`](settings.md#resolveinput)                                                                        | Returns everything about a request                              |
+| [`clientWith()`](result.md#clientwith)                                                                         | Returns the visitor for a strength that you choose on the spot  |
 
 ## What some setups need
 

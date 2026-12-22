@@ -24,6 +24,8 @@ If requests pass several proxies, list them all, starting with the one nearest t
 
 Each section says whether the address you get is `STRONG` or `WEAK`. Others may be able to fake a `WEAK` one, and [How it works](../how-it-works.md#weak-and-strong) explains when that matters.
 
+You get a `visitor` only when the address is `STRONG`, unless the settings say [`minimumAssurance: Assurance.WEAK`](../reference/settings.md#minimumassurance). The examples that give you a `WEAK` one do. Leave that line out once you have made the address `STRONG`.
+
 The health checks of your platform have no visitor, so [leave them out](frameworks.md#health-checks).
 
 ## Find the addresses of your proxy
@@ -43,7 +45,7 @@ You will mostly write a range rather than a single address, because a load balan
 
 If you still don't know, deploy your app, send it a request through the proxy and log `result.connection.ip`. That is the address the proxy connected from. Look up which network it belongs to, and trust that network only if strangers can't connect to your app from there.
 
-If you forget a range, hopwalk doesn't recognize the proxy, and `clientWith` returns nothing. You notice that at once, unless you marked the proxy as [`required: false`](../reference/settings.md#options-of-every-proxy). A range that is too wide is the dangerous mistake, because anyone else who can connect from it can make up an address.
+If you forget a range, hopwalk doesn't recognize the proxy, and there is no visitor. You notice that at once, unless you marked the proxy as [`required: false`](../reference/settings.md#options-of-every-proxy). A range that is too wide is the dangerous mistake, because anyone else who can connect from it can make up an address.
 
 A range that your CDN has given up is dangerous in the same way, since whoever uses those addresses now is taken for the CDN. Cloudflare's page [lists the ranges it removed](https://www.cloudflare.com/ips/), for example. So when you update a list yourself, replace all of it instead of adding what is new.
 
@@ -62,7 +64,7 @@ networks:
 ```
 
 ```ts
-import { Hopwalk, proxy } from "hopwalk";
+import { Assurance, Hopwalk, proxy } from "hopwalk";
 
 const hopwalk = new Hopwalk({
   proxies: [
@@ -73,6 +75,7 @@ const hopwalk = new Hopwalk({
       edge: true,
     }),
   ],
+  minimumAssurance: Assurance.WEAK,
 });
 ```
 
@@ -80,7 +83,7 @@ Every container in the network can connect to your app, so the address is `WEAK`
 
 If a CDN stands in front of your proxy, it goes second in the list, and `edge: true` moves to it. `cloudflare` has it built in.
 
-The addresses of a CDN come with its list, so update that package regularly. And if your proxy moves to a network that you don't trust yet, `clientWith` returns nothing until you add it. [Troubleshooting](troubleshooting.md#not_trusted) shows how to find the address.
+The addresses of a CDN come with its list, so update that package regularly. And if your proxy moves to a network that you don't trust yet, there is no visitor until you add it. [Troubleshooting](troubleshooting.md#not_trusted) shows how to find the address.
 
 ## No proxy
 
@@ -138,7 +141,7 @@ Leave Traefik's option [`notAppendXForwardedFor`](https://doc.traefik.io/traefik
 The ingress or gateway connects to your app from the cluster's pod network:
 
 ```ts
-import { Hopwalk, proxy } from "hopwalk";
+import { Assurance, Hopwalk, proxy } from "hopwalk";
 
 const hopwalk = new Hopwalk({
   proxies: [
@@ -149,6 +152,7 @@ const hopwalk = new Hopwalk({
       edge: true,
     }),
   ],
+  minimumAssurance: Assurance.WEAK,
 });
 ```
 
@@ -170,7 +174,7 @@ With `edge: true`, hopwalk refuses a private address from the ingress, so a node
 If some requests pass a second proxy in the cluster, such as a gateway behind the ingress, or if you can't say how many they pass, add `repeats: true`:
 
 ```ts
-import { Hopwalk, proxy } from "hopwalk";
+import { Assurance, Hopwalk, proxy } from "hopwalk";
 
 const hopwalk = new Hopwalk({
   proxies: [
@@ -182,6 +186,7 @@ const hopwalk = new Hopwalk({
       edge: true,
     }),
   ],
+  minimumAssurance: Assurance.WEAK,
 });
 ```
 
@@ -250,7 +255,7 @@ If one of them isn't true, hopwalk takes the load balancer for the visitor and g
 ## Google Cloud load balancer
 
 ```ts
-import { Hopwalk, proxy } from "hopwalk";
+import { Assurance, Hopwalk, proxy } from "hopwalk";
 
 const hopwalk = new Hopwalk({
   proxies: [
@@ -260,6 +265,7 @@ const hopwalk = new Hopwalk({
       reads: { forwardedFor: 2 },
     }),
   ],
+  minimumAssurance: Assurance.WEAK,
 });
 ```
 
@@ -287,7 +293,7 @@ Then use the settings for [nginx](#nginx-caddy-traefik-or-haproxy). The load bal
 If your own code reads the PROXY protocol, declare the load balancer like this and [pass the address on](frameworks.md#pass-on-a-proxy-protocol-address):
 
 ```ts
-import { Hopwalk, proxy } from "hopwalk";
+import { Assurance, Hopwalk, proxy } from "hopwalk";
 
 const hopwalk = new Hopwalk({
   proxies: [
@@ -297,6 +303,7 @@ const hopwalk = new Hopwalk({
       reads: { proxyProtocol: true },
     }),
   ],
+  minimumAssurance: Assurance.WEAK,
 });
 ```
 
@@ -309,12 +316,13 @@ pnpm add @hopwalk/proxy-cloudflare @hopwalk/ranges-cloudflare
 ```
 
 ```ts
-import { Hopwalk } from "hopwalk";
+import { Assurance, Hopwalk } from "hopwalk";
 import { cloudflare } from "@hopwalk/proxy-cloudflare";
 import { cloudflareRanges } from "@hopwalk/ranges-cloudflare";
 
 const hopwalk = new Hopwalk({
   proxies: [cloudflare({ trust: cloudflareRanges })],
+  minimumAssurance: Assurance.WEAK,
 });
 ```
 
@@ -382,7 +390,7 @@ pnpm add @hopwalk/proxy-aws-alb @hopwalk/proxy-cloudflare @hopwalk/ranges-cloudf
 ```
 
 ```ts
-import { Hopwalk, ipRanges } from "hopwalk";
+import { Assurance, Hopwalk, ipRanges } from "hopwalk";
 import { awsAlb } from "@hopwalk/proxy-aws-alb";
 import { cloudflare } from "@hopwalk/proxy-cloudflare";
 import { cloudflareRanges } from "@hopwalk/ranges-cloudflare";
@@ -394,6 +402,7 @@ const loadBalancer = awsAlb({
 });
 const hopwalk = new Hopwalk({
   proxies: [loadBalancer, cloudflare({ trust: cloudflareRanges })],
+  minimumAssurance: Assurance.WEAK,
 });
 ```
 
@@ -404,7 +413,7 @@ The address is `WEAK`, as with Cloudflare alone. It becomes `STRONG` once the lo
 Normally every request must come through every proxy you list. If some hostnames skip Cloudflare, say which ones:
 
 ```ts
-import { Hopwalk } from "hopwalk";
+import { Assurance, Hopwalk } from "hopwalk";
 import { cloudflare } from "@hopwalk/proxy-cloudflare";
 import { cloudflareRanges } from "@hopwalk/ranges-cloudflare";
 
@@ -418,6 +427,7 @@ const hopwalk = new Hopwalk({
       required: (input) => !directHosts.has(hostname(input.headers.get("host"))),
     }),
   ],
+  minimumAssurance: Assurance.WEAK,
 });
 ```
 
@@ -432,7 +442,7 @@ pnpm add @hopwalk/ranges-fastly
 ```
 
 ```ts
-import { Hopwalk, proxy } from "hopwalk";
+import { Assurance, Hopwalk, proxy } from "hopwalk";
 import { fastlyRanges } from "@hopwalk/ranges-fastly";
 
 const hopwalk = new Hopwalk({
@@ -444,6 +454,7 @@ const hopwalk = new Hopwalk({
       edge: true,
     }),
   ],
+  minimumAssurance: Assurance.WEAK,
 });
 ```
 
@@ -466,7 +477,7 @@ pnpm add @hopwalk/proxy-cloudflare @hopwalk/ranges-cloudflare @hopwalk/ranges-fa
 When some requests come through one CDN and the rest through the other, put both in a `oneOf`:
 
 ```ts
-import { Hopwalk, oneOf, proxy } from "hopwalk";
+import { Assurance, Hopwalk, oneOf, proxy } from "hopwalk";
 import { cloudflare } from "@hopwalk/proxy-cloudflare";
 import { cloudflareRanges } from "@hopwalk/ranges-cloudflare";
 import { fastlyRanges } from "@hopwalk/ranges-fastly";
@@ -484,6 +495,7 @@ const hopwalk = new Hopwalk({
       members: [cloudflare({ trust: cloudflareRanges }), fastly],
     }),
   ],
+  minimumAssurance: Assurance.WEAK,
 });
 ```
 
@@ -498,7 +510,7 @@ pnpm add @hopwalk/proxy-aws-alb @hopwalk/proxy-cloudflare @hopwalk/ranges-cloudf
 When requests reach your app on two ways, each with proxies of its own, give `oneOf` a list for each way that has more than one proxy. Here visitors come through Cloudflare and a load balancer, and your colleagues through a gateway in your own network:
 
 ```ts
-import { Hopwalk, ipRanges, oneOf, proxy } from "hopwalk";
+import { Assurance, Hopwalk, ipRanges, oneOf, proxy } from "hopwalk";
 import { awsAlb } from "@hopwalk/proxy-aws-alb";
 import { cloudflare } from "@hopwalk/proxy-cloudflare";
 import { cloudflareRanges } from "@hopwalk/ranges-cloudflare";
@@ -516,6 +528,7 @@ const hopwalk = new Hopwalk({
       members: [[loadBalancer, cloudflare({ trust: cloudflareRanges })], gateway],
     }),
   ],
+  minimumAssurance: Assurance.WEAK,
 });
 ```
 
@@ -534,7 +547,7 @@ pnpm add @hopwalk/proxy-aws-alb @hopwalk/ranges-aws-cloudfront
 CloudFront [adds the visitor's address](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/RequestAndResponseBehaviorCustomOrigin.html#RequestCustomIPAddresses) to `X-Forwarded-For`. Here it stands in front of a load balancer:
 
 ```ts
-import { Hopwalk, ipRanges, proxy } from "hopwalk";
+import { Assurance, Hopwalk, ipRanges, proxy } from "hopwalk";
 import { awsAlb } from "@hopwalk/proxy-aws-alb";
 import { awsCloudfrontRanges } from "@hopwalk/ranges-aws-cloudfront";
 
@@ -549,7 +562,10 @@ const cloudFront = proxy({
   reads: { forwardedFor: 1 },
   edge: true,
 });
-const hopwalk = new Hopwalk({ proxies: [loadBalancer, cloudFront] });
+const hopwalk = new Hopwalk({
+  proxies: [loadBalancer, cloudFront],
+  minimumAssurance: Assurance.WEAK,
+});
 ```
 
 `awsCloudfrontRanges` has the addresses from which CloudFront connects to your server. AWS publishes them in [its list](https://docs.aws.amazon.com/vpc/latest/userguide/aws-ip-ranges.html) as `CLOUDFRONT_ORIGIN_FACING` and changes them several times a year, so keep the package up to date. All CloudFront customers share them, so the address is `WEAK`.
@@ -570,16 +586,15 @@ AWS puts the visitor's address in the event, so the settings can stay empty:
 import { Assurance, Hopwalk } from "hopwalk";
 import { type AwsLambdaEventLike, awsLambdaInput } from "@hopwalk/adapter-aws-lambda";
 
-const hopwalk = new Hopwalk();
+const hopwalk = new Hopwalk({ minimumAssurance: Assurance.WEAK });
 
 export async function handler(event: AwsLambdaEventLike) {
-  const result = hopwalk.resolve(awsLambdaInput(event));
-  const visitor = result.clientWith({ minimumAssurance: Assurance.WEAK });
+  const { visitor } = hopwalk.resolve(awsLambdaInput(event));
   return { statusCode: 200, body: visitor?.ip ?? "unknown" };
 }
 ```
 
-This works for function URLs and for API Gateway. The address is `WEAK`, because hopwalk can't see who else may call your function. If only the function URL may, say so and the address is `STRONG`:
+This works for function URLs and for API Gateway. The address is `WEAK`, because hopwalk can't see who else may call your function. If only the function URL may, say so. The address is then `STRONG`, and the settings need no `minimumAssurance`:
 
 ```ts
 import { Hopwalk } from "hopwalk";
@@ -604,26 +619,28 @@ pnpm add @hopwalk/proxy-aws-alb
 The event of an Application Load Balancer doesn't name the visitor's address separately, so you add the load balancer to the settings. The address is `WEAK` here too, until you give `awsLambdaInput` a `treatAsStrong` as above:
 
 ```ts
-import { exclusiveConnection, Hopwalk } from "hopwalk";
+import { Assurance, exclusiveConnection, Hopwalk } from "hopwalk";
 import { awsAlb } from "@hopwalk/proxy-aws-alb";
 
 const hopwalk = new Hopwalk({
   proxies: [
     awsAlb({ trust: exclusiveConnection("only the load balancer may invoke the function") }),
   ],
+  minimumAssurance: Assurance.WEAK,
 });
 ```
 
 If your function has both a function URL and a load balancer, use separate settings for each. With the load balancer's settings, a visitor who calls the function URL could make up an address. Choose by the event:
 
 ```ts
-import { exclusiveConnection, Hopwalk } from "hopwalk";
+import { Assurance, exclusiveConnection, Hopwalk } from "hopwalk";
 import { type AwsLambdaEventLike, awsLambdaInput } from "@hopwalk/adapter-aws-lambda";
 import { awsAlb } from "@hopwalk/proxy-aws-alb";
 
-const direct = new Hopwalk();
+const direct = new Hopwalk({ minimumAssurance: Assurance.WEAK });
 const behindLoadBalancer = new Hopwalk({
   proxies: [awsAlb({ trust: exclusiveConnection("used only for events of the load balancer") })],
+  minimumAssurance: Assurance.WEAK,
 });
 
 export function resolveEvent(event: AwsLambdaEventLike) {
@@ -637,7 +654,7 @@ export function resolveEvent(event: AwsLambdaEventLike) {
 The [Lambda Web Adapter](https://aws.github.io/aws-lambda-web-adapter/) runs a web app on Lambda as it is, by calling it over HTTP inside the function. Your app then sees no event, but the adapter [sends the part with the visitor's address](https://aws.github.io/aws-lambda-web-adapter/features/request-context.html) as JSON in the header `X-Amzn-Request-Context`. Read it with your own code:
 
 ```ts
-import { defineProxy, Hopwalk, specialRanges } from "hopwalk";
+import { Assurance, defineProxy, Hopwalk, specialRanges } from "hopwalk";
 
 export const hopwalk = new Hopwalk({
   proxies: [
@@ -651,6 +668,7 @@ export const hopwalk = new Hopwalk({
       },
     }),
   ],
+  minimumAssurance: Assurance.WEAK,
 });
 ```
 
@@ -671,14 +689,14 @@ const hopwalk = new Hopwalk({
       reads: { forwardedFor: 1 },
     }),
   ],
+  minimumAssurance: Assurance.WEAK,
 });
 
 export function GET(request: Request) {
-  const result = hopwalk.resolve({
+  const { visitor } = hopwalk.resolve({
     connection: { kind: ConnectionKind.PLATFORM, name: "vercel" },
     headers: request.headers,
   });
-  const visitor = result.clientWith({ minimumAssurance: Assurance.WEAK });
   return new Response(visitor?.ip ?? "unknown");
 }
 ```
@@ -700,15 +718,15 @@ const hopwalk = new Hopwalk({
       reads: { header: "cf-connecting-ip" },
     }),
   ],
+  minimumAssurance: Assurance.WEAK,
 });
 
 export default {
   fetch(request: Request) {
-    const result = hopwalk.resolve({
+    const { visitor } = hopwalk.resolve({
       connection: { kind: ConnectionKind.PLATFORM, name: "cloudflare-workers" },
       headers: request.headers,
     });
-    const visitor = result.clientWith({ minimumAssurance: Assurance.WEAK });
     return new Response(visitor?.ip ?? "unknown");
   },
 };
@@ -743,7 +761,7 @@ The frontend server finds out who its visitor is with settings of its own, and p
 ```ts
 import { fastifyAdapter } from "@hopwalk/adapter-fastify";
 import Fastify from "fastify";
-import { Assurance, Hopwalk } from "hopwalk";
+import { Hopwalk } from "hopwalk";
 
 const hopwalk = new Hopwalk(); // with the proxies in front of the frontend server
 const hopwalkFastify = fastifyAdapter(hopwalk);
@@ -752,8 +770,7 @@ const app = Fastify();
 await app.register(hopwalkFastify);
 
 app.get("/", async (request) => {
-  const result = hopwalkFastify.resolve(request);
-  const visitor = result.clientWith({ minimumAssurance: Assurance.STRONG });
+  const { visitor } = hopwalkFastify.resolve(request);
   const answer = await fetch("http://api.internal:4000/", {
     headers: visitor === undefined ? {} : { "X-Forwarded-For": visitor.ip },
   });
@@ -763,11 +780,11 @@ app.get("/", async (request) => {
 await app.listen({ port: 3000 });
 ```
 
-Never pass on the header that came in. A visitor can write it, and the API would take whatever address they made up. The API can't see how sure the frontend server was either, so ask there for the strength that the API needs.
+Never pass on the header that came in. A visitor can write it, and the API would take whatever address they made up. The API can't see how sure the frontend server was either, so give `minimumAssurance` there the strength that the API needs. Here it is left out, which means `STRONG`.
 
 If the calls go through a load balancer in front of the API, the frontend server comes after it in the list, with `required: false`. Visitors who call the API directly are then found as well.
 
-When the frontend server calls for itself, as in a scheduled job, there is no visitor. It sends no `X-Forwarded-For`, `clientWith` returns nothing, and hopwalk reports `REPORT_MISSING`. If the frontend server connects straight to the API, you can keep that out of your alerts: give those calls a `User-Agent` of their own and name it in [`healthCheck`](../reference/settings.md#healthcheck). Behind a load balancer that isn't possible, because `healthCheck` works only for the first proxy. Leave `REPORT_MISSING` from the frontend server out of your alerts there.
+When the frontend server calls for itself, as in a scheduled job, there is no visitor. It sends no `X-Forwarded-For`, so the API finds none either, and hopwalk reports `REPORT_MISSING`. If the frontend server connects straight to the API, you can keep that out of your alerts: give those calls a `User-Agent` of their own and name it in [`healthCheck`](../reference/settings.md#healthcheck). Behind a load balancer that isn't possible, because `healthCheck` works only for the first proxy. Leave `REPORT_MISSING` from the frontend server out of your alerts there.
 
 If the API wants the address of the frontend server itself, as for an allow-list, leave the server out of `proxies` and let it send no `X-Forwarded-For` at all. With the header, it looks like [a proxy missing from your settings](../how-it-works.md#a-proxy-missing-from-your-settings), and its address is only `WEAK`.
 

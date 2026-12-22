@@ -3,7 +3,7 @@
 The settings tell hopwalk which proxies stand in front of your app, how to recognize each one, and where each one writes the visitor's address. This app runs behind an nginx, and Cloudflare is in front of that:
 
 ```ts
-import { Hopwalk, proxy } from "hopwalk";
+import { Assurance, Hopwalk, proxy } from "hopwalk";
 import { cloudflare } from "@hopwalk/proxy-cloudflare";
 import { cloudflareRanges } from "@hopwalk/ranges-cloudflare";
 
@@ -16,6 +16,7 @@ export const hopwalk = new Hopwalk({
     }),
     cloudflare({ trust: cloudflareRanges }),
   ],
+  minimumAssurance: Assurance.WEAK, // how sure you need to be
 });
 ```
 
@@ -40,11 +41,12 @@ You probably don't have to write yours from scratch, because [Choose your setup]
 
 Create one when your app starts, and use it for every request.
 
-| Option        | Type               | Default        | What it does                               |
-| ------------- | ------------------ | -------------- | ------------------------------------------ |
-| `proxies`     | list of proxies    | none           | Names the proxies in front of your app     |
-| `onWarning`   | function           | `console.warn` | Receives hopwalk's warnings                |
-| `requestType` | `requestType<T>()` | none           | Names the type of your framework's request |
+| Option             | Type                             | Default        | What it does                               |
+| ------------------ | -------------------------------- | -------------- | ------------------------------------------ |
+| `proxies`          | list of proxies                  | none           | Names the proxies in front of your app     |
+| `minimumAssurance` | [`Assurance`](#minimumassurance) | `STRONG`       | Says how strong the address must be        |
+| `onWarning`        | function                         | `console.warn` | Receives hopwalk's warnings                |
+| `requestType`      | `requestType<T>()`               | none           | Names the type of your framework's request |
 
 In `proxies`, the proxy nearest to your app comes first. Every request must come through all of them, unless you mark one as `required: false`.
 
@@ -54,13 +56,21 @@ You need `requestType` only for a [`credential`](#credential) that looks at your
 
 If the settings contradict themselves, you get a [`HopwalkConfigError`](codes.md#configuration-errors) from `new Hopwalk`, or already from a function such as `proxy` or `ipRanges`. So you notice when your app starts and not with the first visitor.
 
+### `minimumAssurance`
+
+Says how strong an address has to be before you get it as the [`visitor`](result.md#visitor) of a result. `Assurance.STRONG` accepts only an address that nobody can have made up, and `Assurance.WEAK` accepts both strengths. [How it works](../how-it-works.md#weak-and-strong) explains the difference and when `WEAK` is enough.
+
+If you leave it out, `STRONG` applies. When your settings can't give a `STRONG` address, there is then never a visitor, and the warning [`ASSURANCE_UNREACHABLE`](codes.md#warnings) tells you with the first request that asks. If you write `STRONG` yourself, your app doesn't start in that case. On a platform such as AWS Lambda it starts and warns, because only a request shows that a platform calls your code. A proxy whose `trust` is a [function](../guides/write-a-proxy.md#decide-who-to-trust-with-your-own-code) neither warns nor stops your app, since only that function knows how strong an address gets.
+
+The texts `"WEAK"` and `"STRONG"` work too, but prefer `Assurance`: your editor explains each value, and finds every place where you use it.
+
 ### `resolve(input)`
 
 Returns the [result](result.md) for one request, and never throws. With an adapter you don't call it yourself: you call the adapter's own `resolve(request)`, as [Frameworks](../guides/frameworks.md) shows. Without one, that page shows how to make the input.
 
 ### `describeSettings()`
 
-Returns your settings in words: how hopwalk recognizes each proxy, what it reads, and how strong an address can get. Print it when you aren't sure what your settings mean.
+Returns your settings in words: how hopwalk recognizes each proxy, what it reads, how strong an address can get, and how strong it has to be for `visitor`. Print it when you aren't sure what your settings mean.
 
 ## Options of every proxy
 
@@ -77,7 +87,7 @@ Without `trust`, your app doesn't start. Two proxies can't have the same `name`.
 
 Set `required: false` for a proxy that only some visitors come through. When a request didn't come through it, hopwalk goes on as if the proxy weren't in the list. So the next one is checked, and has to be there if it is required.
 
-Be careful with `trust` then. If a range of the proxy is missing there and no other proxy follows, hopwalk takes it for a visitor who came directly, and `clientWith` gives you the proxy's own address. Straight to your app, or behind a load balancer with `exclusive`, a public address is even `STRONG`. For a private one, hopwalk often [notices the mistake](../how-it-works.md#a-proxy-missing-from-your-settings). When the proxy has a header of its own, such as `CF-Connecting-IP`, the anomaly [`HEADER_WITHOUT_ITS_PROXY`](../guides/troubleshooting.md#header_without_its_proxy) tells you. In a rate limit or a block list, everyone who comes through the same server of that proxy then counts as one visitor.
+Be careful with `trust` then. If a range of the proxy is missing there and no other proxy follows, hopwalk takes it for a visitor who came directly, and you get the proxy's own address. Straight to your app, or behind a load balancer with `exclusive`, a public address is even `STRONG`. For a private one, hopwalk often [notices the mistake](../how-it-works.md#a-proxy-missing-from-your-settings). When the proxy has a header of its own, such as `CF-Connecting-IP`, the anomaly [`HEADER_WITHOUT_ITS_PROXY`](../guides/troubleshooting.md#header_without_its_proxy) tells you. In a rate limit or a block list, everyone who comes through the same server of that proxy then counts as one visitor.
 
 With a function you decide for each request, which is safer when you know the hostnames that skip the proxy: it gets the request's `headers` and `connection`, as in `(input) => input.headers.get("host") !== "direct.example.com"`, and only `false` lets a request skip the proxy.
 
@@ -127,7 +137,7 @@ Some proxies write the visitor's port as well, as in `203.0.113.7:443` or `[2001
 
 ### `healthCheck`
 
-Give it the exact `User-Agent` that your proxy's health checks send, as in `{ userAgent: "my-proxy-health" }`. `clientWith` returns nothing for such a request, and instead of a missing address hopwalk reports the harmless [`STARTED_AT_PROXY`](codes.md#info). It works only for the first proxy.
+Give it the exact `User-Agent` that your proxy's health checks send, as in `{ userAgent: "my-proxy-health" }`. You get no visitor for such a request, and instead of a missing address hopwalk reports the harmless [`STARTED_AT_PROXY`](codes.md#info). It works only for the first proxy.
 
 ### `edge`
 
@@ -226,7 +236,7 @@ hopwalk compares the address headers that Cloudflare sends, and reports an [anom
 | `appendedForwardedFor` | The address that Cloudflare added to `X-Forwarded-For`       |
 | `worker`               | The zone of the Worker that sent the request                 |
 
-For any other header, such as `CF-IPCountry`, read the request yourself once `clientWith` has given you an address.
+For any other header, such as `CF-IPCountry`, read the request yourself once you have a visitor.
 
 ## `oneOf`
 

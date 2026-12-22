@@ -87,5 +87,10 @@ export function describeSettings(settings: Settings, reachability: Reachability)
     lines.push(
       `on a platform such as AWS Lambda, no client is ${Assurance.STRONG} unless the connection says treatAsStrong`,
     );
+  lines.push(
+    settings.minimumAssurance === Assurance.WEAK
+      ? "visitor may have a WEAK address"
+      : `visitor needs a STRONG address${settings.minimumAssurance === undefined ? ", because minimumAssurance is left out" : ""}`,
+  );
   return lines.join("\n");
 }

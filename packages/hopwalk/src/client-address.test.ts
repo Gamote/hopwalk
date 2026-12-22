@@ -5,6 +5,7 @@ import {
   AnomalyClass,
   type AnyProxy,
   Assurance,
+  type ClientAddress,
   type Connection,
   ConnectionKind,
   defineProxy,
@@ -14,6 +15,7 @@ import {
   ipRanges,
   oneOf,
   proxy,
+  unreadableInput,
 } from "./index.js";
 
 const LB = ipRanges(["10.10.0.0/16"], {
@@ -543,6 +545,93 @@ describe("explain()", () => {
   });
 });
 
+describe("visitor", () => {
+  const WRITE_WEAK = "write minimumAssurance: Assurance.WEAK in the settings";
+  const cdn = (required?: false) =>
+    proxy({
+      name: "cdn",
+      trust: ["172.64.0.0/13"],
+      reads: { header: "x-cdn-client" },
+      required,
+      healthCheck: { userAgent: "Health-Check/1" },
+    });
+  const direct = { connection: tcp("198.51.100.4"), headers: headersOf() };
+  const viaCdn = {
+    connection: tcp("172.68.4.9"),
+    headers: headersOf({ "x-cdn-client": "203.0.113.7" }),
+  };
+  const healthCheck = {
+    connection: tcp("172.68.4.9"),
+    headers: headersOf({ "user-agent": "Health-Check/1" }),
+  };
+  const lambda = {
+    connection: { kind: ConnectionKind.PLATFORM, name: "aws-lambda", address: "203.0.113.7" },
+    headers: headersOf(),
+  };
+
+  it.each<
+    [string, readonly AnyProxy[], Assurance | undefined, HopwalkInput, string | undefined, string?]
+  >([
+    ["a STRONG one, nothing written", [], undefined, direct, "198.51.100.4"],
+    ["a STRONG one, STRONG written", [], Assurance.STRONG, direct, "198.51.100.4"],
+    ["a STRONG one, WEAK written", [], Assurance.WEAK, direct, "198.51.100.4"],
+    ["a WEAK one, WEAK written", [cdn()], Assurance.WEAK, viaCdn, "203.0.113.7"],
+    [
+      "a WEAK one, nothing written",
+      [cdn()],
+      undefined,
+      viaCdn,
+      undefined,
+      `so visitor is undefined on every request; describeSettings() says what can. If WEAK is enough, as for logs and ordinary rate limits, ${WRITE_WEAK}`,
+    ],
+    [
+      "a WEAK one, where others can be STRONG",
+      [cdn(false)],
+      Assurance.STRONG,
+      viaCdn,
+      undefined,
+      `so visitor is undefined for them. describeSettings() shows which proxy makes it WEAK. If only visitors who come another way should pass, change nothing. Otherwise ${WRITE_WEAK}`,
+    ],
+    [
+      "a platform's",
+      [],
+      undefined,
+      lambda,
+      undefined,
+      `every client on aws-lambda is WEAK, so visitor is undefined there; ${WRITE_WEAK}, or, where the input is built, give treatAsStrong`,
+    ],
+    ["a platform's, WEAK written", [], Assurance.WEAK, lambda, "203.0.113.7"],
+    ["one that went around the proxy", [cdn()], Assurance.WEAK, direct, undefined],
+    ["a health check", [cdn()], Assurance.WEAK, healthCheck, undefined],
+    ["none in a request that can't be read", [cdn()], Assurance.WEAK, unreadableInput(), undefined],
+    [
+      "that of a proxy that seems to be missing from the settings",
+      [],
+      undefined,
+      { connection: tcp("127.0.0.1"), headers: headersOf({ "x-forwarded-for": "192.0.2.1" }) },
+      undefined,
+      "not through a proxy that your settings name",
+    ],
+  ])("is the client that the settings ask for: %s", (...row) => {
+    const [, proxies, minimumAssurance, input, ip, warning] = row;
+    const onWarning = vi.fn<(warning: HopwalkWarning) => void>();
+    const who = new Hopwalk({ proxies, minimumAssurance, onWarning }).resolve(input);
+    expect(who.visitor?.ip).toBe(ip);
+    expect(who.visitor).toBe(ip === undefined ? undefined : who.client);
+    expect(onWarning.mock.calls.map(([{ message }]) => message)).toEqual(
+      warning === undefined ? [] : [expect.stringContaining(warning)],
+    );
+  });
+
+  it("isn't read by what only lists the fields of a result, since reading it can warn", () => {
+    const onWarning = vi.fn();
+    const who = new Hopwalk({ proxies: [cdn()], onWarning }).resolve(viaCdn);
+    expect({ ...who }).not.toHaveProperty("visitor");
+    expect(JSON.stringify(who)).not.toContain("visitor");
+    expect(onWarning).not.toHaveBeenCalled();
+  });
+});
+
 describe("clientWith", () => {
   it("returns the client when its assurance is at least the one asked for and the result is fully trusted, with no warning", () => {
     const onWarning = vi.fn();
@@ -709,7 +798,7 @@ describe("clientWith", () => {
         ...options,
       });
     const names = (name: string) =>
-      `hopwalk: a visitor who comes through "${name}" never has a STRONG address with these settings, so clientWith({ minimumAssurance: "STRONG" }) returns nothing for them. describeSettings() shows which proxy makes it WEAK. If only visitors who come another way should pass, change nothing. See https://github.com/Gamote/hopwalk/blob/main/docs/reference/codes.md#assurance_unreachable`;
+      `hopwalk: a visitor who comes through "${name}" never has a STRONG address with these settings, so clientWith({ minimumAssurance: "STRONG" }) returns nothing for them. describeSettings() shows which proxy makes it WEAK. If only visitors who come another way should pass, change nothing. Otherwise ask for "WEAK". See https://github.com/Gamote/hopwalk/blob/main/docs/reference/codes.md#assurance_unreachable`;
     const request = (connection: Connection, forwardedFor = "") => ({
       connection,
       headers: headersOf({ "x-cdn-client": "203.0.113.7", "x-forwarded-for": forwardedFor }),
@@ -767,6 +856,27 @@ describe("clientWith", () => {
         messages.map((message) => [{ code: "ASSURANCE_UNREACHABLE", message }]),
       );
     });
+
+    it.each<[string, readonly AnyProxy[], HopwalkInput]>([
+      ["through one proxy", [cdn(false)], viaCdn],
+      ["for everybody", [cdn(true)], viaCdn],
+      ["on a platform", [cdn(false)], lambda],
+    ])(
+      "is named once for visitor and once for clientWith, whichever came first: %s",
+      (_, proxies, input) => {
+        const visitor = (who: ClientAddress) => who.visitor;
+        const clientWith = (who: ClientAddress) =>
+          who.clientWith({ minimumAssurance: Assurance.STRONG });
+        const inOrder = (first: typeof visitor, second: typeof visitor) => {
+          const onWarning = vi.fn<(warning: HopwalkWarning) => void>();
+          const who = new Hopwalk({ proxies, onWarning }).resolve(input);
+          for (const ask of [first, second, first, second]) expect(ask(who)).toBeUndefined();
+          return onWarning.mock.calls.map(([{ message }]) => /, so (\w+)/.exec(message)?.[1]);
+        };
+        expect(inOrder(visitor, clientWith)).toEqual(["visitor", "clientWith"]);
+        expect(inOrder(clientWith, visitor)).toEqual(["clientWith", "visitor"]);
+      },
+    );
 
     it("stays silent where WEAK is asked for, or a result that isn't fully trusted is taken", () => {
       const onWarning = vi.fn();

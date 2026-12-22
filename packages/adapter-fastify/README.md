@@ -13,6 +13,7 @@ import { fastifyAdapter } from "@hopwalk/adapter-fastify";
 
 const hopwalk = new Hopwalk({
   proxies: [proxy({ name: "load-balancer", trust: ["10.10.0.0/16"], reads: { forwardedFor: 1 } })],
+  minimumAssurance: Assurance.WEAK,
 });
 const hopwalkFastify = fastifyAdapter(hopwalk);
 
@@ -20,7 +21,7 @@ const app = Fastify();
 await app.register(hopwalkFastify); // before the routes
 
 app.get("/", (request) => {
-  const visitor = hopwalkFastify.resolve(request).clientWith({ minimumAssurance: Assurance.WEAK });
+  const { visitor } = hopwalkFastify.resolve(request);
   return { ip: visitor?.ip ?? "unknown" };
 });
 
