@@ -35,6 +35,8 @@ app.get("/health", { config: { rateLimit: false } }, () => "ok");
 
 [`express-rate-limit`](https://github.com/express-rate-limit/express-rate-limit) takes the same line, `keyGenerator: (req) => hopwalkExpress.resolve(req).rateLimitKey()`, and so does [`hono-rate-limiter`](https://github.com/rhinobase/hono-rate-limiter) with `hopwalkHono.resolve(c)`.
 
+A limit counts only the requests that pass it. In Express that leaves out WebSockets, and a limit on one path leaves out whatever else gives out the same thing, as with [a list of addresses](allow-or-block-addresses.md#what-a-list-covers).
+
 A request always gets a key, also when it has no visitor:
 
 | Who sends the request                       | The key                                 |

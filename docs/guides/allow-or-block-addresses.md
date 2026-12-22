@@ -34,7 +34,7 @@ app.get("/", (request) => {
 app.get("/admin", { onRequest: officeOnly }, () => "only for the office");
 ```
 
-Everybody else gets the status 403 and the word "Forbidden". Your log gets an `AccessRefusedError` with [the reason](../reference/codes.md#refused-requests) and the address, so you can tell a stranger from a mistake in your settings. To protect the whole app, write `app.addHook("onRequest", officeOnly)` instead.
+Everybody else gets the status 403 and the word "Forbidden". Your log gets an `AccessRefusedError` with [the reason](../reference/codes.md#refused-requests) and the address, so you can tell a stranger from a mistake in your settings. To protect the whole app, write `app.addHook("onRequest", officeOnly)` instead. A list on a single route can leave out more than you expect, so read [what a list covers](#what-a-list-covers) before you rely on one.
 
 In Express, `allowOnly` gives you a middleware. Put it before the routes that it protects, as in `app.use("/admin", hopwalkExpress.allowOnly(["198.51.100.0/24"]))`, because Express goes through them in order. Outside production, Express also shows the reason to the visitor. In Hono it is a middleware as well, and [the page for Hono](../frameworks/hono.md#let-only-some-addresses-in) shows how to log the reason.
 
@@ -89,6 +89,20 @@ In Express, put the health route before `app.use(hopwalkExpress.allowAllExcept([
 A `WEAK` address is enough to refuse somebody. Behind a CDN, though, someone with an account there may be able to choose an address that isn't in your list, as with [a rate limit](limit-requests.md).
 
 When a visitor connects to your app directly and their IPv4 address arrives inside an IPv6 one, as in `64:ff9b::203.0.113.7`, it counts as that IPv4 address in both lists. hopwalk doesn't take such an address from a proxy.
+
+## What a list covers
+
+A list protects the paths that it stands in front of, and nothing else. What you want to protect often has more paths than the one in the browser. So put the list on the whole app and on its WebSockets, or on the very function that gives out the data. People often forget these:
+
+- WebSockets in Express. Express never sees the request that opens one, so `app.use` can't refuse it, neither for `ws` nor for Socket.IO. Ask the list where the connection opens: in your server's `upgrade` event for `ws`, and in `io.engine.use` for Socket.IO. In Fastify, [`@fastify/websocket`](https://github.com/fastify/fastify-websocket#using-hooks) sends that request through your hooks, so a list in `onRequest` covers it.
+- The data of a page. With a list in `app.use("/admin", ...)`, React Router still gives everybody the same data under `/admin.data`.
+- Functions that a page calls. In TanStack Start and SvelteKit, such a function has a path of its own. A list on the page refuses a stranger, and the function still answers them.
+
+An answer that is stored needs care as well. If your server keeps the answers of a route, the list has to stand in front of that store. Behind it, the list is asked only until the first allowed visitor comes, and after that everybody gets the stored answer. In Nitro, a list on the route stands behind `routeRules` with `cache`, and one in `server/middleware/` in front of it. A CDN can store an answer too, so send [`Cache-Control: private`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control#private) with everything that a list protects.
+
+To check it, ask for each of these paths from an address that isn't in your list, once before and once after an allowed visitor.
+
+## A list that changes while your app runs
 
 These lists stay as they are while your app runs, apart from a [CDN's list that you replace](keep-a-list-up-to-date.md). If your app decides itself whom to block, keep the addresses in a `Set` and ask it in a hook of your own. The adapter has [a file of its own](share-the-address.md#routes-in-several-files) here:
 
