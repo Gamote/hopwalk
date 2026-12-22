@@ -110,7 +110,7 @@ export class AdminController {
 
 Everybody else gets NestJS's own answer with the status 403. NestJS doesn't log it. If you want to, an [exception filter](https://docs.nestjs.com/exception-filters) finds [the reason](../reference/codes.md#refused-requests) in the exception's `cause`.
 
-For all routes at once, write `app.useGlobalGuards(listGuard(...))` in `main.ts`. A guard covers only routes, so files that your app serves stay open. To cover them as well, give the list to Fastify, after the adapter: `app.getHttpAdapter().getInstance().addHook("onRequest", hopwalkFastify.allowOnly([...]))`. NestJS then logs every refused request as an error.
+For all routes at once, write `app.useGlobalGuards(listGuard(...))` in `main.ts`. A guard covers only routes, so files that your app serves stay open. To cover them as well, give the list to Fastify, after the adapter: `app.getHttpAdapter().getInstance().addHook("onRequest", hopwalkFastify.allowOnly([...]))`. A stranger gets a 403 there too. NestJS 11 logs each of them as an error, and NestJS 12 logs nothing.
 
 Don't use a list as a NestJS middleware, as in `consumer.apply(list).forRoutes("admin")`. On Fastify, a middleware gets another request object than the adapter does, and the list refuses everybody.
 
@@ -141,7 +141,7 @@ export class LimitModule {}
 
 Install `@hopwalk/adapter-express`, and write `export const hopwalkExpress = expressAdapter(hopwalk)` in `hopwalk.ts`. In `main.ts`, `app.use(hopwalkExpress)` takes the place of `app.register`. The decorator, the guard and the throttler stay the same, with the other name.
 
-A list for the whole app, files included, is `app.use(hopwalkExpress.allowOnly([...]))` there, after the adapter. NestJS logs its refusals as errors, too.
+A list for the whole app, files included, is `app.use(hopwalkExpress.allowOnly([...]))` there, after the adapter. What NestJS logs is the same as on Fastify.
 
 ## WebSockets
 
