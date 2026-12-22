@@ -55,6 +55,12 @@ describe("PROXY_NOT_IN_SETTINGS", () => {
     trust: ipRanges(["10.10.0.0/16"], { exclusive: "only it connects" }),
     reads: { forwardedFor: 1 },
   });
+  const declaredBalancer = proxy({
+    name: "load-balancer",
+    trust: ["10.10.0.0/16"],
+    treatAsStrong: "the app's security group admits only the load balancer",
+    reads: { forwardedFor: 1 },
+  });
   const cdn = proxy({
     name: "cdn",
     trust: ["104.16.0.0/16"],
@@ -84,11 +90,32 @@ describe("PROXY_NOT_IN_SETTINGS", () => {
       [balancer],
       "10.10.3.21",
       "203.0.113.7, 10.10.0.9",
-      `hopwalk: "load-balancer" reports the private address 10.10.0.9, which is in the ranges of its own trust, and X-Forwarded-For has another address before it. If 10.10.0.9 is one more proxy of yours, or a server that calls your API for a visitor, every visitor now gets its address, so set repeats: true on "load-balancer". Until then the address is only WEAK. If it is neither, as with Docker's gateway or a Kubernetes node, don't set it, because the sender wrote the header. ${link}`,
+      `hopwalk: "load-balancer" reports the private address 10.10.0.9, which is in the ranges of its own trust, and X-Forwarded-For has another address before it. If 10.10.0.9 is one more proxy of yours, or a server that calls your API for a visitor, every visitor now gets its address, so set repeats: true on "load-balancer", or correct the trust of its own entry if it has one already. Until then the address is only WEAK. If it is neither, as with Docker's gateway or a Kubernetes node, don't set it, because the sender wrote the header. ${link}`,
     ],
     [
       "the same, where repeats would be refused",
       [exclusiveBalancer],
+      "10.10.3.21",
+      "203.0.113.7, 10.10.0.9",
+      `hopwalk: "load-balancer" reports the private address 10.10.0.9, and X-Forwarded-For has another address before it. If 10.10.0.9 is a proxy of yours, or a server that calls your API for a visitor, every visitor now gets its address, so add it to your settings after "load-balancer", or correct its trust if it is there already. Until then the address is only WEAK. If it is neither, as with Docker's gateway or a Kubernetes node, don't add it, because the sender wrote the header. ${link}`,
+    ],
+    [
+      "the same, where a promise makes the address strong, which may not hold for each machine there",
+      [declaredBalancer],
+      "10.10.3.21",
+      "203.0.113.7, 10.10.0.9",
+      `hopwalk: "load-balancer" reports the private address 10.10.0.9, and X-Forwarded-For has another address before it. If 10.10.0.9 is a proxy of yours, or a server that calls your API for a visitor, every visitor now gets its address, so add it to your settings after "load-balancer", or correct its trust if it is there already. Until then the address is only WEAK. If it is neither, as with Docker's gateway or a Kubernetes node, don't add it, because the sender wrote the header. ${link}`,
+    ],
+    [
+      "the same, where the proxy's own code may find the address in another header",
+      [
+        defineProxy({
+          name: "load-balancer",
+          trust: ["10.10.0.0/16"],
+          reads: { forwardedFor: 1, values: ["x-context"] },
+          read: (at) => at.forwardedFor(1),
+        }),
+      ],
       "10.10.3.21",
       "203.0.113.7, 10.10.0.9",
       `hopwalk: "load-balancer" reports the private address 10.10.0.9, and X-Forwarded-For has another address before it. If 10.10.0.9 is a proxy of yours, or a server that calls your API for a visitor, every visitor now gets its address, so add it to your settings after "load-balancer", or correct its trust if it is there already. Until then the address is only WEAK. If it is neither, as with Docker's gateway or a Kubernetes node, don't add it, because the sender wrote the header. ${link}`,

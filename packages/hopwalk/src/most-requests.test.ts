@@ -91,6 +91,12 @@ describe("MOST_REQUESTS_WITHOUT_ADDRESS", () => {
     trust: ["172.64.0.0/13"],
     reads: { header: "cf-connecting-ip" },
   });
+  const cluster = proxy({
+    name: "cluster",
+    trust: ["10.0.0.0/16"],
+    reads: { forwardedFor: 1 },
+    repeats: true,
+  });
   const bySecret = proxy({
     name: "gateway",
     trust: credential("token", (input) => input.headers.get("x-token") === "secret"),
@@ -155,27 +161,35 @@ describe("MOST_REQUESTS_WITHOUT_ADDRESS", () => {
     ],
     [
       "one that repeats, which takes a node for one more proxy",
-      [
-        proxy({
-          name: "cluster",
-          trust: ["10.0.0.0/16"],
-          reads: { forwardedFor: 1 },
-          repeats: true,
-        }),
-      ],
+      [cluster],
       [{ from: "10.0.9.9", headers: { "x-forwarded-for": "10.0.1.5" } }],
       `most often with REPORT_MISSING at "cluster". "cluster" repeats, so every address in its trust counts as one more proxy. If a Kubernetes node or Docker's gateway takes the visitor's place there, a visitor can make up an address, so leave that one out of its trust. See ${DOCS}/guides/troubleshooting.md#report_missing`,
     ],
     [
-      "the same proxy, when nothing reached it",
+      "the same proxy in a list, for most of them",
+      [oneOf({ name: "way-in", members: [[cluster, cdn], balancer] })],
       [
-        proxy({
-          name: "cluster",
-          trust: ["10.0.0.0/16"],
-          reads: { forwardedFor: 1 },
-          repeats: true,
-        }),
+        { from: "10.0.9.9", headers: { "x-forwarded-for": "10.0.1.5" } },
+        { from: "10.0.9.9", headers: { "x-forwarded-for": "10.0.1.6" } },
+        { from: "10.0.9.9", headers: { "cf-connecting-ip": "203.0.113.7" } },
+        visitor("10.0.9.9"),
       ],
+      `most often with REPORT_MISSING at "cluster". "cluster" repeats, so every address in its trust counts as one more proxy. If a Kubernetes node or Docker's gateway takes the visitor's place there, a visitor can make up an address, so leave that one out of its trust. See ${DOCS}/guides/troubleshooting.md#report_missing`,
+    ],
+    [
+      "the same proxy, when it doesn't write X-Forwarded-For at all",
+      [cluster, cdn],
+      [
+        { from: "10.0.9.9", headers: { "cf-connecting-ip": "203.0.113.7" } },
+        { from: "10.0.9.9", headers: { "cf-connecting-ip": "203.0.113.7" } },
+        { from: "10.0.9.9", headers: { "x-forwarded-for": "10.0.1.5" } },
+        { from: "10.0.9.9", headers: { "cf-connecting-ip": "203.0.113.8" } },
+      ],
+      `most often with REPORT_MISSING at "cluster". See ${DOCS}/guides/troubleshooting.md#report_missing`,
+    ],
+    [
+      "the same proxy, when nothing reached it",
+      [cluster],
       [stranger],
       `most often with NOT_TRUSTED at "cluster". ${notTrusted}`,
     ],

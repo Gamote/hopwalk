@@ -161,11 +161,11 @@ export const cluster = proxy({
 
 As long as the address that the proxy reports is in its own `trust`, hopwalk takes it for one more of these proxies and reads the next one. The first address outside is the visitor's, or belongs to the next proxy in your list. In the result all of them are one proxy, and `explain()` says how many there were.
 
-Use it only if the outermost of them sees the visitor's own address. In a cluster, a node often puts its address there instead, and so does Docker's gateway. When that address is in `trust` as well, hopwalk takes it for one more proxy and reads on, in what the visitor wrote. Honest visitors then get no address, but one who makes up an `X-Forwarded-For` chooses theirs. The same happens when you list several proxies with the same range instead.
+Use it only if the outermost of them sees the visitor's own address. In a cluster, a node often puts its address there instead, and so does Docker's gateway. When that address is in `trust` as well, hopwalk takes it for one more proxy and reads on, in what the visitor wrote. Honest visitors then get no address, but one who makes up an `X-Forwarded-For` chooses theirs, and `edge: true` doesn't refuse it. The same happens when you list several proxies with the same range instead.
 
-Every machine in these ranges can make up a visitor, so the address is `WEAK`. `exclusive` isn't accepted here, because it only says who connects to your app. If nothing but your proxies has an address in these ranges, say so with [`treatAsStrong`](#options-of-every-proxy), and the address is `STRONG`.
+Every machine in these ranges can make up a visitor, so the address is `WEAK`. If nothing but your proxies has an address there, say so with [`treatAsStrong`](#options-of-every-proxy), and the address is `STRONG`. A reason that is only about who connects to your app isn't enough for that. If your proxy already has such a `treatAsStrong`, take it out before you write `repeats: true`. For the same reason, `exclusive` isn't accepted here.
 
-Three more things follow from how it works:
+This also follows from how it works:
 
 - `trust` has to be ranges and nothing else, and `reads` has to be `{ forwardedFor: 1 }`. If the nearest proxy sends a secret, give it an entry of its own, followed by the one that repeats with `required: false`.
 - No proxy further out can connect from the same ranges, because hopwalk would take it for one of these.

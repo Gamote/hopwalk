@@ -24,6 +24,8 @@ interface Stop {
    * that is known by something else. A visitor from the internet connects from none of them.
    */
   readonly senders: IpBytes[];
+  /** Those of them in which the proxy took at least one address for one more of itself. */
+  repeated: number;
 }
 
 /** The requests of one period. */
@@ -51,7 +53,6 @@ export class MostRequests {
   private readonly hasProxies: boolean;
   /** The proxies whose `trust` is a list of ranges and nothing else, so that a range can be missing there. */
   private readonly knownByRanges: ReadonlySet<string>;
-  private readonly repeating: ReadonlySet<string>;
 
   constructor(positions: readonly Position[], warnings: Warnings) {
     const headers = proxyDefs(positions).flatMap(({ reads }) => reads.headers);
@@ -60,11 +61,6 @@ export class MostRequests {
     this.knownByRanges = new Set(
       positions
         .filter((position) => position.kind === "proxy" && position.trust?.kind === "ranges")
-        .map(({ name }) => name),
-    );
-    this.repeating = new Set(
-      proxyDefs(positions)
-        .filter(({ repeats }) => repeats !== undefined)
         .map(({ name }) => name),
     );
     this.warnings = warnings;
@@ -90,13 +86,14 @@ export class MostRequests {
   }
 
   private remember({ stops }: Period, state: RequestState, walked: WalkSummary): void {
-    const { caller, stoppedAt } = walked;
+    const { caller, stoppedAt, records } = walked;
     if (stoppedAt === undefined) return;
     const { proxy, reason } = stoppedAt;
     const key = `${reason} ${proxy}`;
-    const stop = stops.get(key) ?? { proxy, reason, count: 0, senders: [] };
+    const stop = stops.get(key) ?? { proxy, reason, count: 0, senders: [], repeated: 0 };
     stops.set(key, stop);
     stop.count += 1;
+    if ((records.get(proxy)?.times ?? 1) > 1) stop.repeated += 1;
 
     const { senders } = stop;
     if (reason !== StopReason.NOT_TRUSTED || caller?.via !== CONNECTION) return;
@@ -110,10 +107,10 @@ export class MostRequests {
   private warn({ total, failed, stops }: Period): void {
     const [most] = [...stops.values()].sort((a, b) => b.count - a.count);
     if (most === undefined) return;
-    const { proxy, reason, senders } = most;
+    const { proxy, reason, count, senders, repeated } = most;
     const code = WarningCode.MOST_REQUESTS_WITHOUT_ADDRESS;
     const cause =
-      reason === StopReason.REPORT_MISSING && this.repeating.has(proxy)
+      reason === StopReason.REPORT_MISSING && repeated * 2 > count
         ? `. "${proxy}" repeats, so every address in its trust counts as one more proxy. If a Kubernetes node or Docker's gateway takes the visitor's place there, a visitor can make up an address, so leave that one out of its trust`
         : whose(senders, proxy);
     const text = `hopwalk: ${failed} of the last ${total} requests ended without an address, most often with ${reason} at "${proxy}"${cause}`;

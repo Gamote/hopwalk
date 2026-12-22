@@ -49,8 +49,14 @@ export function proxyIsMissing(
   return false;
 }
 
-/** Whether an address is in the ranges of the proxy that reported it, and `repeats` would be allowed there. */
-function couldRepeat({ trust, reads }: ProxyDef, ip: IpBytes): boolean {
+/**
+ * Whether an address is in the ranges of the proxy that reported it, and `repeats` is safe to recommend
+ * there. With `treatAsStrong` it isn't: that reason may be only about who connects to the app, and with
+ * `repeats` every machine in the ranges could make up a `STRONG` address. Neither is it for a proxy with
+ * `values`, whose code may find the address in one of those.
+ */
+function couldRepeat({ trust, reads, treatAsStrong }: ProxyDef, ip: IpBytes): boolean {
+  if (treatAsStrong !== undefined || reads.values.length > 0) return false;
   const ranges = repeatRanges(trust, reads);
   return typeof ranges !== "string" && setContains(ranges, ip);
 }
@@ -66,7 +72,7 @@ export function missingProxyMessage(ip: IpBytes, reporter: ProxyDef | undefined)
     return `hopwalk: a request came from ${address} with an X-Forwarded-For header, but not through a proxy that your settings name. If a proxy stands in front of your app, every visitor now gets that address, so add the proxy to your settings, or correct its trust if it is there already. A server of yours that calls your API for a visitor is such a proxy too. Until then the address is only WEAK. If nothing of yours stands there, don't add it, because the sender wrote the header`;
   const via = reporter.name;
   if (couldRepeat(reporter, ip))
-    return `hopwalk: "${via}" reports the private address ${address}, which is in the ranges of its own trust, and X-Forwarded-For has another address before it. If ${address} is one more proxy of yours, or a server that calls your API for a visitor, every visitor now gets its address, so set repeats: true on "${via}". Until then the address is only WEAK. If it is neither, as with Docker's gateway or a Kubernetes node, don't set it, because the sender wrote the header`;
+    return `hopwalk: "${via}" reports the private address ${address}, which is in the ranges of its own trust, and X-Forwarded-For has another address before it. If ${address} is one more proxy of yours, or a server that calls your API for a visitor, every visitor now gets its address, so set repeats: true on "${via}", or correct the trust of its own entry if it has one already. Until then the address is only WEAK. If it is neither, as with Docker's gateway or a Kubernetes node, don't set it, because the sender wrote the header`;
   return `hopwalk: "${via}" reports the private address ${address}, and X-Forwarded-For has another address before it. If ${address} is a proxy of yours, or a server that calls your API for a visitor, every visitor now gets its address, so add it to your settings after "${via}", or correct its trust if it is there already. Until then the address is only WEAK. If it is neither, as with Docker's gateway or a Kubernetes node, don't add it, because the sender wrote the header`;
 }
 
