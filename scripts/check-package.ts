@@ -216,6 +216,7 @@ function check(work: string): { packages: number; examples: number } {
         declaration: false,
         noEmit: true,
         rootDir: ".",
+        experimentalDecorators: true, // which NestJS needs
         // The alias that a new Next.js app has.
         paths: { "@/*": ["./docs/frameworks/nextjs.md/*.ts"] },
       },
