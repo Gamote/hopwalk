@@ -74,7 +74,9 @@ const hopwalk = new Hopwalk({
 });
 ```
 
-Every container in the network can connect to your app, so the address is `WEAK`. Give only the proxy a `ports` entry, and not the app. Docker [passes some requests on from the network's gateway](https://coolify.io/docs/troubleshoot/applications/wrong-client-ip), whose address is in the subnet too, so a visitor who reached the app's own port could make up an address. The gateway can also take the place of a visitor who comes to your proxy over IPv6. With `edge: true` you then get no address instead of the gateway's, and the page behind the link shows how to turn on IPv6 for the network.
+Every container in the network can connect to your app, so the address is `WEAK`. Give only the proxy a `ports` entry, and not the app. Docker [passes some requests on itself](https://coolify.io/docs/troubleshoot/applications/wrong-client-ip), and they come from the address that the host has in this network, its gateway address. It is in the subnet too, so a visitor who reached the app's own port could make up an address. The gateway address can also take the place of a visitor who comes to your proxy over IPv6. With `edge: true` you then get no address instead of this one. The page behind the link shows how to turn on IPv6 for the network, which gives it a second subnet to add to `trust`.
+
+If a CDN stands in front of your proxy, it goes second in the list, and `edge: true` moves to it. `cloudflare` has it built in.
 
 The addresses of a CDN come with its list, so update that package regularly. And if your proxy moves to a network that you don't trust yet, `clientWith` returns nothing until you add it. [Troubleshooting](troubleshooting.md#not_trusted) shows how to find the address.
 
@@ -150,18 +152,18 @@ Any pod can connect from that network, so the address is `WEAK`. A cluster can h
 
 ### Keep the visitor's address on the way in
 
-By default, Kubernetes [replaces the visitor's address with a node's](https://kubernetes.io/docs/tasks/access-application-cluster/create-external-load-balancer/#preserving-the-client-source-ip) on the way to the ingress, which then reports the node as the visitor. What helps depends on the load balancer in front of the cluster:
+By default, Kubernetes [replaces the visitor's address](https://kubernetes.io/docs/tasks/access-application-cluster/create-external-load-balancer/#preserving-the-client-source-ip) on the way to the ingress with that of a node, which is one of the machines in your cluster. The ingress then reports the node as the visitor. What helps depends on the load balancer in front of the cluster:
 
 - If it passes connections on unchanged, set `externalTrafficPolicy: Local` on the ingress's Service.
 - If it opens connections of its own, let it send the [PROXY protocol](#proxy-protocol), and turn that on in the ingress as well.
 
-Istio's guide [names the load balancers of each kind](https://istio.io/latest/docs/tasks/security/authorization/authz-ingress/). Cilium's own ingress [keeps the address with either policy](https://docs.cilium.io/en/stable/network/servicemesh/ingress/).
+Istio's guide [names the load balancers of each kind](https://istio.io/latest/docs/tasks/security/authorization/authz-ingress/). For a Network Load Balancer on AWS, [two more things](#network-load-balancer) have to be true. Cilium's own ingress [keeps the address with either policy](https://docs.cilium.io/en/stable/network/servicemesh/ingress/).
 
-`edge: true` protects you if this goes wrong. hopwalk then refuses a private address from the ingress, so a node's address ends in `REPORT_INVALID` and not in a wrong visitor. If people also use the app from your own network, you need [`edge: { allowPrivate: true }`](../reference/settings.md#edge), which lets a node's address through as well. Check then that two visitors get two different addresses.
+With `edge: true`, hopwalk refuses a private address from the ingress, so a node's private address ends in `REPORT_INVALID` and not in a wrong visitor. A public one still gets through, and so does every one if you write [`edge: { allowPrivate: true }`](../reference/settings.md#edge) for people in your own network. So open the app from a device whose address you know, and check that hopwalk gives you exactly this one. That two visitors get two different addresses proves nothing, since each can have come through another node.
 
 ### A proxy in front of the ingress
 
-A CDN or an HTTP load balancer in front of the ingress goes second in the list, and `edge: true` moves to it. The ingress then has to add to `X-Forwarded-For` instead of replacing it:
+A CDN or an HTTP load balancer in front of the ingress goes second in the list. `edge: true` moves to it, except for `cloudflare`, which has it built in. The ingress has to see the address of this proxy and not a node's, so the section above applies here too. It also has to add to `X-Forwarded-For` instead of replacing it:
 
 | Ingress or gateway                                                                                                                            | What to set                                              |
 | --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
@@ -213,7 +215,7 @@ A Network Load Balancer works on connections and doesn't read the request, so it
 - "Preserve client IP addresses" is on for the target group. With TCP or TLS it is off by default if you registered your targets by IP address.
 - Your visitors and your targets use the same version of IP. When an IPv6 visitor reaches an IPv4 target, or the other way round, AWS puts the load balancer's own address there.
 
-If one of them isn't true, hopwalk takes the load balancer for the visitor and gives you its private address as `STRONG`, which an allow-list for your own network would let in. In that case, and for requests through AWS PrivateLink, turn on the PROXY protocol for the target group and use [the settings for it](#proxy-protocol).
+If one of them isn't true, hopwalk takes the load balancer for the visitor and gives you its address as `STRONG`. That is usually a private one, which an allow-list for your own network would let in. In that case, and for requests through AWS PrivateLink, turn on the PROXY protocol for the target group and use [the settings for it](#proxy-protocol).
 
 ## Google Cloud load balancer
 

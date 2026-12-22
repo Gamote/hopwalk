@@ -74,7 +74,7 @@ The proxy sent something that isn't one address. The last lines of `explain()` s
 
 - a port after the address, as in `203.0.113.7:4711`, which needs `allowPort: true`
 - a header such as `X-Real-IP` that arrived twice, because the proxy passes on the visitor's own instead of overwriting it (you also see `DUPLICATE_HEADER`)
-- a private address such as `10.0.0.5` from a proxy with `edge: true`, which needs `edge: { allowPrivate: true }` if your visitors can have one
+- a private address such as `10.0.0.5` from a proxy with `edge: true` (if it belongs to a machine of yours and not to the visitor, find out [what put it there](#i-get-the-proxys-address-or-the-same-one-for-everybody), and write `edge: { allowPrivate: true }` only if your visitors have private addresses themselves)
 - a word such as `unknown`, when the proxy doesn't know the address either
 
 ### `STARTED_AT_PROXY`
