@@ -73,7 +73,8 @@ If you forget to register the adapter, routes still get the visitor, but not for
 
 ```ts
 // list-guard.ts
-import { type CanActivate, ForbiddenException } from "@nestjs/common";
+import { type CanActivate, ForbiddenException, Logger } from "@nestjs/common";
+import { AccessRefusedError } from "hopwalk";
 import type { hopwalkFastify } from "./hopwalk.js";
 
 export function listGuard(list: ReturnType<typeof hopwalkFastify.allowOnly>): CanActivate {
@@ -82,6 +83,8 @@ export function listGuard(list: ReturnType<typeof hopwalkFastify.allowOnly>): Ca
       const http = context.switchToHttp();
       let allowed = false;
       list(http.getRequest(), http.getResponse(), (refused) => {
+        if (refused instanceof AccessRefusedError)
+          Logger.warn(`${refused.reason} ${refused.clientIp}`, "listGuard");
         if (refused) throw new ForbiddenException("Forbidden", { cause: refused });
         allowed = true;
       });
@@ -108,9 +111,9 @@ export class AdminController {
 }
 ```
 
-Everybody else gets NestJS's own answer with the status 403. NestJS doesn't log it. If you want to, an [exception filter](https://docs.nestjs.com/exception-filters) finds [the reason](../reference/codes.md#refused-requests) in the exception's `cause`.
+Everybody else gets NestJS's own answer with the status 403. NestJS doesn't log that by itself, so the guard writes down [the reason](../reference/codes.md#refused-requests) and the address.
 
-For all routes at once, write `app.useGlobalGuards(listGuard(...))` in `main.ts`. A guard covers only routes, so files that your app serves stay open. To cover them as well, give the list to Fastify, after the adapter: `app.getHttpAdapter().getInstance().addHook("onRequest", hopwalkFastify.allowOnly([...]))`. A stranger gets a 403 there too. NestJS 11 logs each of them as an error, and NestJS 12 logs nothing.
+For all routes at once, write `app.useGlobalGuards(listGuard(...))` in `main.ts`. A guard covers only routes, so files that your app serves stay open. To cover them as well, give the list to Fastify, after the adapter: `app.getHttpAdapter().getInstance().addHook("onRequest", hopwalkFastify.allowOnly([...]))`. A stranger gets a 403 there too. NestJS 11 logs each of them as an error. NestJS 12 logs nothing, but an [exception filter](https://docs.nestjs.com/exception-filters) finds the `AccessRefusedError` in the exception's `cause`.
 
 Don't use a list as a NestJS middleware, as in `consumer.apply(list).forRoutes("admin")`. On Fastify, a middleware gets another request object than the adapter does, and the list refuses everybody.
 

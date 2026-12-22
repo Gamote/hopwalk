@@ -86,6 +86,8 @@ export async function proxy() {
 export const config = { matcher: "/admin/:path*" };
 ```
 
+Next.js doesn't log whom you refuse. `console.warn(result.logFields())` in front of the answer writes down the address, and why there was none.
+
 In Next.js 15 the file is called `middleware.ts` and its function `middleware`, and `config` also needs `runtime: "nodejs"`.
 
 A server action has no path of its own. It is called at the path of the page that uses it, so a second page outside `matcher` opens it to everyone. Next.js therefore [advises you](https://nextjs.org/docs/app/api-reference/file-conventions/proxy#execution-order) to check inside the action as well, and you can ask `office` there in the same way.
