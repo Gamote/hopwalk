@@ -393,6 +393,28 @@ describe.each<[string, typeof StableFastify]>([
     ]);
   });
 
+  it.each<[boolean | number, string]>([
+    [true, "FRAMEWORK_TRUSTS_EVERY_PROXY"],
+    [2, "FRAMEWORK_COUNTS_PROXIES"],
+  ])(
+    "still warns when an app that never registered it asks first: trustProxy %j",
+    async (trustProxy, code) => {
+      const onWarning = vi.fn();
+      const adapter = fastifyAdapter(chain(onWarning), { input: fromLoadBalancer });
+      for (const isRegistered of [false, true]) {
+        const app = Fastify({ trustProxy: isRegistered && (trustProxy as boolean) });
+        if (isRegistered) await app.register(adapter);
+        app.get("/who", (request) => adapter.resolve(request).logFields());
+        await app.inject({ method: "GET", url: "/who", headers: viaCdn });
+        await app.close();
+      }
+      expect(onWarning.mock.calls.map(([warning]) => warning.code)).toEqual([
+        "ADAPTER_REGISTERED_LATE",
+        code,
+      ]);
+    },
+  );
+
   it("also counts a trust function as trusting every proxy", async () => {
     const onWarning = vi.fn();
     const app = Fastify({ trustProxy: () => true });

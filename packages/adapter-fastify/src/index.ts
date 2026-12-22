@@ -66,8 +66,7 @@ export interface FastifyAdapter<Proxies extends readonly AnyProxy[], Req> {
 const SKIP_OVERRIDE = Symbol.for("skip-override");
 
 /** What the app set as Fastify's `trustProxy`. */
-function trustProxySetting(app: FastifyLike | undefined): unknown {
-  if (app === undefined) return undefined;
+function trustProxySetting(app: FastifyLike): unknown {
   // Fastify leaves it out of its public `initialConfig`; its options sit under a symbol.
   const optionsKey = Object.getOwnPropertySymbols(app).find(
     (key) => key.description === "fastify.options",
@@ -99,10 +98,12 @@ export function fastifyAdapter<Proxies extends readonly AnyProxy[], Req>(
     name: "fastify",
     input: (request: FastifyRequestLike) => input(request.raw),
     trustsEveryProxy: () => {
+      if (registeredOn === undefined) return undefined;
       const setting = trustProxySetting(registeredOn);
       return setting === true || typeof setting === "function";
     },
     countsProxies: () => {
+      if (registeredOn === undefined) return undefined;
       const setting = trustProxySetting(registeredOn);
       return typeof setting === "number" && setting > 0;
     },
