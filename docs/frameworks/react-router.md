@@ -1,6 +1,6 @@
 # React Router
 
-This page is for [React Router as a framework](https://reactrouter.com/start/modes), on an Express server of your own. Tried with React Router 8 and 7. If a platform such as Vercel runs your app, start with [its page](../setups/README.md) instead.
+This page is for [React Router as a framework](https://reactrouter.com/start/modes), on an Express server of your own. If a platform such as Vercel runs your app, start with [its page](../setups/README.md) instead.
 
 A page in React Router gets only the headers of a request, and nothing there says who connected. Express knows it. So start from [the makers' template](https://github.com/remix-run/react-router-templates/tree/main/node-custom-server) with a server of its own, and let the adapter for Express do the work:
 

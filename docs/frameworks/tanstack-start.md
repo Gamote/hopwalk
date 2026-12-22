@@ -1,6 +1,6 @@
 # TanStack Start
 
-This page is for TanStack Start for React on your own server, built with [Nitro](https://tanstack.com/start/latest/docs/framework/react/guide/hosting) for Node. Tried with TanStack Start 1. If a platform such as Vercel runs your app, start with [its page](../setups/README.md) instead.
+This page is for TanStack Start for React on your own server, built with [Nitro](https://tanstack.com/start/latest/docs/framework/react/guide/hosting) for Node. If a platform such as Vercel runs your app, start with [its page](../setups/README.md) instead.
 
 ```sh
 pnpm add hopwalk @hopwalk/adapter-node

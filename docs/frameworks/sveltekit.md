@@ -1,6 +1,6 @@
 # SvelteKit
 
-This page is for SvelteKit on your own server, with [`@sveltejs/adapter-node`](https://svelte.dev/docs/kit/adapter-node). Tried with SvelteKit 2 and 3.
+This page is for SvelteKit on your own server, with [`@sveltejs/adapter-node`](https://svelte.dev/docs/kit/adapter-node).
 
 ```sh
 pnpm add hopwalk @hopwalk/adapter-node

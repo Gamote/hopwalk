@@ -1,6 +1,6 @@
 # Astro
 
-This page is for Astro on your own server, with [`@astrojs/node`](https://docs.astro.build/en/guides/integrations-guide/node/). Tried with Astro 7. If a platform such as Vercel runs your app, start with [its page](../setups/README.md) instead.
+This page is for Astro on your own server, with [`@astrojs/node`](https://docs.astro.build/en/guides/integrations-guide/node/). If a platform such as Vercel runs your app, start with [its page](../setups/README.md) instead.
 
 ```sh
 pnpm add hopwalk

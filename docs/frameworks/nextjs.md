@@ -1,6 +1,6 @@
 # Next.js
 
-This page is for Next.js on your own server, with `next start` or the [standalone output](https://nextjs.org/docs/app/api-reference/config/next-config-js/output). Tried with Next.js 15.5 and 16. If Vercel runs your app, use [its page](../setups/vercel.md) instead.
+This page is for Next.js on your own server, with `next start` or the [standalone output](https://nextjs.org/docs/app/api-reference/config/next-config-js/output). If Vercel runs your app, use [its page](../setups/vercel.md) instead.
 
 ```sh
 pnpm add hopwalk

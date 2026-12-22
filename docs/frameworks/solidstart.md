@@ -1,6 +1,6 @@
 # SolidStart
 
-This page is for [SolidStart](https://v1.solidjs.com/solid-start/v2) on your own server, built with [Nitro](https://nitro.build/deploy) for Node. Tried with SolidStart 2, which [runs on Solid 1](https://docs.solidjs.com/migration/from-solid-start). If a platform such as Vercel runs your app, start with [its page](../setups/README.md) instead.
+This page is for [SolidStart 2](https://v1.solidjs.com/solid-start/v2), which [runs on Solid 1](https://docs.solidjs.com/migration/from-solid-start). It is for your own server, built with [Nitro](https://nitro.build/deploy) for Node. If a platform such as Vercel runs your app, start with [its page](../setups/README.md) instead.
 
 ```sh
 pnpm add hopwalk @hopwalk/adapter-node

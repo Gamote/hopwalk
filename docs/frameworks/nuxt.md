@@ -1,6 +1,6 @@
 # Nuxt
 
-This page is for Nuxt on your own server, on Node, Bun or Deno. Tried with Nuxt 4. If a platform such as Vercel runs your app, start with [its page](../setups/README.md) instead.
+This page is for Nuxt on your own server, on Node, Bun or Deno. If a platform such as Vercel runs your app, start with [its page](../setups/README.md) instead.
 
 ```sh
 pnpm add hopwalk

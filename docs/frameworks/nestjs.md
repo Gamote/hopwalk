@@ -1,6 +1,6 @@
 # NestJS
 
-NestJS runs on Express or on Fastify, and you use hopwalk's adapter for the one below it. These examples are for Fastify, and [Express](#on-express) differs in two lines. Tried with NestJS 11 and 12.
+NestJS runs on Express or on Fastify, and you use hopwalk's adapter for the one below it. These examples are for Fastify, and [Express](#on-express) differs in two lines.
 
 ```sh
 pnpm add hopwalk @hopwalk/adapter-fastify
