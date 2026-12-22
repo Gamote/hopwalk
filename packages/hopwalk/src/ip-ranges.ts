@@ -38,7 +38,7 @@ interface RangesData {
   readonly tooWide: boolean;
 }
 
-const RANGES_DATA = Symbol("hopwalk.ranges");
+export const RANGES_DATA = Symbol("hopwalk.ranges");
 
 const DECIMAL = /^(?:0|[1-9][0-9]{0,2})$/;
 /** A character that is neither whitespace nor a control or format character. */
@@ -76,6 +76,11 @@ export function ipRanges<const W extends string = never>(
   const cidrs: Cidr[] = [];
   for (const item of list) {
     if (isIpRanges(item)) {
+      if ("replace" in item)
+        throw new HopwalkConfigError(
+          ConfigErrorCode.INVALID_RANGE,
+          "ipRanges can't take a set from replaceableRanges, because it would keep the first list for good; use that set alone, and put every range into its list",
+        );
       cidrs.push(...readRangesData(item).cidrs);
       continue;
     }
@@ -141,7 +146,7 @@ export function cidrContains(cidr: Cidr, ip: IpBytes): boolean {
 }
 
 /** Whether `inner` lies entirely inside `outer`. */
-function cidrWithin(inner: Cidr, outer: Cidr): boolean {
+export function cidrWithin(inner: Cidr, outer: Cidr): boolean {
   return (
     inner.version === outer.version &&
     inner.prefix >= outer.prefix &&
@@ -168,7 +173,7 @@ function halves({ version, bytes, prefix }: Cidr): readonly Cidr[] {
   return [bytes, upper].map((half) => ({ version, bytes: half, prefix: prefix + 1 }));
 }
 
-function cidrText(cidr: Cidr): string {
+export function cidrText(cidr: Cidr): string {
   return `${formatAddress({ version: cidr.version, bytes: cidr.bytes })}/${cidr.prefix}`;
 }
 
@@ -182,27 +187,32 @@ export function parseRange(text: string): Cidr | string {
   const addressText = slash < 0 ? text : text.slice(0, slash);
   const prefixText = slash < 0 ? undefined : text.slice(slash + 1);
   const base = parseAddress(addressText, { asRangeBase: true });
-  if (base === undefined) return `${JSON.stringify(text)} is not a range`;
+  if (base === undefined) return `${quote(text)} is not a range`;
   let version = base.version;
   let bytes = base.bytes;
   const maxPrefix = version === 4 ? 32 : 128;
   let prefix = maxPrefix;
   if (prefixText !== undefined) {
     if (!DECIMAL.test(prefixText) || Number(prefixText) > maxPrefix)
-      return `${JSON.stringify(text)} has an invalid prefix`;
+      return `${quote(text)} has an invalid prefix`;
     prefix = Number(prefixText);
   }
   if (version === 6 && isMapped(bytes)) {
-    if (prefix < 96) return `${JSON.stringify(text)} is an IPv4-mapped range shorter than /96`;
+    if (prefix < 96) return `${quote(text)} is an IPv4-mapped range shorter than /96`;
     version = 4;
     bytes = bytes.slice(12, 16);
     prefix -= 96;
   }
   for (let bit = prefix; bit < bytes.length * 8; bit++) {
     if (((bytes[bit >> 3] ?? 0) >> (7 - (bit & 7))) & 1)
-      return `${JSON.stringify(text)} has host bits set under its prefix`;
+      return `${quote(text)} has host bits set under its prefix`;
   }
   return { version, bytes, prefix };
+}
+
+/** The start is enough to see what it is, since a list that was downloaded may hold a whole page. */
+function quote(text: string): string {
+  return JSON.stringify(text.length > 60 ? `${text.slice(0, 60)}…` : text);
 }
 
 /** Text that parses as an address or a range: never a valid reason, since it was meant as a value. */
@@ -257,7 +267,7 @@ const NAMED_ELSEWHERE: ReadonlyMap<string, string> = new Map([
 function rangeOrThrow(text: string): Cidr {
   const parsed = parseRange(text);
   if (typeof parsed !== "string") return parsed;
-  const quoted = JSON.stringify(text);
+  const quoted = quote(text);
   const named = NAMED_ELSEWHERE.get(text);
   let message = parsed;
   if (named !== undefined)
@@ -283,7 +293,7 @@ function prefixMatches(network: Uint8Array, address: Uint8Array, prefix: number)
   return ((network[whole] ?? 0) & mask) === ((address[whole] ?? 0) & mask);
 }
 
-function cidrSize(cidr: Cidr): bigint {
+export function cidrSize(cidr: Cidr): bigint {
   return 2n ** BigInt((cidr.version === 4 ? 32 : 128) - cidr.prefix);
 }
 

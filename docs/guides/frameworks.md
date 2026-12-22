@@ -155,7 +155,7 @@ The answer comes from the proxy that the visitor connected to. For someone who w
 
 A group of routes can have an adapter of its own, for example because visitors reach it through another proxy. In Fastify, `request.protocol` is that adapter's answer in the plugin with those routes. Express doesn't tell which router asks, so there `req.protocol` is the answer of the first adapter that the request passed. Ask the other one with `resolve(req).protocol`.
 
-If a CDN connects straight to your app, keep its address list [up to date](choose-your-setup.md#cloudflare) before you add such a redirect. hopwalk can't tell a request from a range that the list doesn't have from one that went around the CDN. It then goes by the connection to your app, and when that is `http`, the redirect sends the visitor in a circle.
+If a CDN connects straight to your app, keep its address list [up to date](choose-your-setup.md#keep-a-cdns-list-up-to-date) before you add such a redirect. hopwalk can't tell a request from a range that the list doesn't have from one that went around the CDN. It then goes by the connection to your app, and when that is `http`, the redirect sends the visitor in a circle.
 
 Leave the route of your health check out of the redirect. A load balancer often calls it over `http`, and one on AWS [counts only the status 200 as healthy](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/target-group-health-checks.html), unless you change that.
 

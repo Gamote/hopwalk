@@ -66,6 +66,11 @@ export { type ProxyExtra, type ProxyReads, proxy } from "./proxy.js";
 export type { Edge, HealthCheck, RequiredOption } from "./proxy-spec.js";
 export { WhenNotFirst } from "./proxy-spec.js";
 export type { ReadContext, Report, ShownReport } from "./read-context.js";
+export {
+  type RangesReplacement,
+  type ReplaceableRanges,
+  replaceableRanges,
+} from "./replaceable-ranges.js";
 export type { HopwalkSettings, RequestType } from "./settings.js";
 export { requestType } from "./settings.js";
 export { StopReason } from "./stop-reason.js";

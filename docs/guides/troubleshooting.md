@@ -116,7 +116,7 @@ Otherwise a proxy is probably missing from the settings, and the warning `PROXY_
 
 A header arrived that only an optional proxy of yours writes, such as `CF-Connecting-IP`, but the request didn't come from that proxy. To find out why, look up the address in the `client` line of `explain()` in the list that your CDN publishes.
 
-If it is there, your own list is out of date, so replace all of it. If it isn't, someone wrote the CDN's header themselves. Their address is right, and there is nothing to change. Never add an address to `trust` that isn't in the CDN's list.
+If it is there, your own list is out of date, so [replace all of it](choose-your-setup.md#keep-a-cdns-list-up-to-date). If it isn't, someone wrote the CDN's header themselves. Their address is right, and there is nothing to change. Never add an address to `trust` that isn't in the CDN's list.
 
 When `trust` checks a secret instead of addresses, the secret was missing or wrong.
 

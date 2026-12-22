@@ -89,6 +89,11 @@ export const PRIVATE_CATEGORIES: readonly IpCategory[] = [
   IpCategory.PROTOCOL_ASSIGNMENTS,
 ];
 
+/** The ranges of these categories. */
+export const PRIVATE_RANGES: readonly Cidr[] = COMPILED.flatMap(([category, cidrs]) =>
+  PRIVATE_CATEGORIES.includes(category) ? cidrs : [],
+);
+
 const ALLOWED: Record<AddressSource, readonly IpCategory[]> = {
   [AddressSource.PROXY]: [
     IpCategory.GLOBAL,

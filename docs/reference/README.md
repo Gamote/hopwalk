@@ -26,6 +26,7 @@ Below is everything by name, each with a link to the place that explains it. For
 | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
 | [`awsAlb()`](settings.md#awsalb)                                                  | Your app runs behind an AWS Application Load Balancer                    |
 | [`cloudflare()`](settings.md#cloudflare)                                          | Your app runs behind Cloudflare                                          |
+| [`replaceableRanges()`](settings.md#replaceableranges)                            | Your app fetches a CDN's list of addresses while it runs                 |
 | [`specialRanges`](settings.md#specialranges)                                      | The proxy runs on the same machine, or anywhere in your private network  |
 | [`ipRanges()`](settings.md#ipranges)                                              | Only the proxy can use its addresses, or several lists share some        |
 | [`exclusiveConnection()`](settings.md#exclusiveconnection)                        | Your app listens on a Unix socket, or a platform such as Lambda calls it |

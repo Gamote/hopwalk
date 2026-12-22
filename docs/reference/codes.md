@@ -130,6 +130,8 @@ In a list of addresses:
 | `EMPTY_RANGES` <a name="empty_ranges"></a>                   | The list for `ipRanges`, `allowOnly` or `allowAllExcept` is empty.              |
 | `EXCLUSIVE_NOT_PRIVATE` <a name="exclusive_not_private"></a> | `exclusive` is used for public ranges, which others can have.                   |
 
+You also get `INVALID_RANGE` when you give a set from [`replaceableRanges`](settings.md#replaceableranges) to `ipRanges`.
+
 In `trust`:
 
 | Code                                                           | What is wrong                                                              |

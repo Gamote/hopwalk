@@ -32,6 +32,7 @@ You probably don't have to write yours from scratch, because [Choose your setup]
 - Recognize a proxy
   - [What `trust` takes](#what-trust-takes)
   - [`ipRanges`](#ipranges)
+  - [`replaceableRanges`](#replaceableranges)
   - [`specialRanges`](#specialranges)
   - [`credential`](#credential)
   - [`exclusiveConnection`](#exclusiveconnection)
@@ -295,6 +296,30 @@ As a second argument it takes `{ exclusive: "why" }`, your promise that only the
 
 hopwalk refuses a set with more public addresses than an IPv4 `/8` or an IPv6 `/16`, since that is nearly always a mistake.
 
+### `replaceableRanges`
+
+Makes a set like `ipRanges`, for a list that a CDN publishes. Your app can replace the list while it runs, and [Keep a CDN's list up to date](../guides/choose-your-setup.md#keep-a-cdns-list-up-to-date) shows how to download it.
+
+```ts
+import { replaceableRanges } from "hopwalk";
+import { cloudflareRanges } from "@hopwalk/ranges-cloudflare";
+
+const ranges = replaceableRanges(cloudflareRanges);
+
+const result = ranges.replace([...cloudflareRanges, "198.51.100.0/24"]);
+console.log(result); // { replaced: true, added: ["198.51.100.0/24"], removed: [] }
+```
+
+`replace` takes the whole new list and never throws. It keeps the old list and returns `{ replaced: false, message }` in these cases:
+
+- `ipRanges` would refuse the new one too, for example because it is empty or has something else than ranges in it.
+- The new one has less than three quarters of the old IPv4 addresses, or of the old IPv6 addresses.
+- It adds private or local addresses, such as `10.0.0.0/8` or `100.64.0.0/10`, and the old one had none.
+
+`describeSettings()` shows the list of that moment. Like any list that others share, the set alone makes an address `WEAK`, and there is no `exclusive` for it. You can give it to `trust`, `allowOnly` and `allowAllExcept`, but not to `ipRanges`, which would keep the first list for good.
+
+The checks at start, such as those of [`oneOf`](#oneof), see only the first list. If a later one overlaps with another member of a `oneOf`, the visitors who come through the shared addresses get no address.
+
 ### `specialRanges`
 
 Has ready-made sets for addresses with a special meaning. These are the ones you may need:
@@ -311,6 +336,8 @@ The others, such as `multicast` and `documentation`, are there for your own code
 ### `credential`
 
 Recognizes a proxy by something that only it can send, such as a shared secret or a client certificate. The first argument is a name for `describeSettings()`, and the second is your check, which must return exactly `true`.
+
+Never look up an address in a list there, as in `ranges.has(address)`. hopwalk takes a `credential` for proof and makes the address `STRONG`, but other customers of a CDN connect from the same addresses. Give the list to `trust` itself.
 
 [Write a proxy](../guides/write-a-proxy.md#check-a-secret) shows a check for a secret in a header. A check can also look at your framework's request, if you name its type in `requestType`:
 

@@ -153,7 +153,7 @@ A `WEAK` address is enough to refuse somebody. Behind a CDN, though, someone wit
 
 When a visitor connects to your app directly and their IPv4 address arrives inside an IPv6 one, as in `64:ff9b::203.0.113.7`, it counts as that IPv4 address in both lists. hopwalk doesn't take such an address from a proxy.
 
-These lists stay as they are while your app runs. If your app decides itself whom to block, keep the addresses in a `Set` and ask it in a hook of your own. This one imports the adapter from [a file of its own](frameworks.md#routes-in-several-files):
+These lists stay as they are while your app runs, apart from a [CDN's list that you replace](choose-your-setup.md#keep-a-cdns-list-up-to-date). If your app decides itself whom to block, keep the addresses in a `Set` and ask it in a hook of your own. This one imports the adapter from [a file of its own](frameworks.md#routes-in-several-files):
 
 ```ts
 import type { FastifyReply, FastifyRequest } from "fastify";

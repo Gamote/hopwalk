@@ -5,7 +5,9 @@ import { fastifyAdapter } from "@hopwalk/adapter-fastify";
 import { nodeInput } from "@hopwalk/adapter-node";
 import { awsAlb } from "@hopwalk/proxy-aws-alb";
 import { CloudflareAnomalyCode, cloudflare } from "@hopwalk/proxy-cloudflare";
+import { awsCloudfrontRanges } from "@hopwalk/ranges-aws-cloudfront";
 import { cloudflareRanges } from "@hopwalk/ranges-cloudflare";
+import { fastlyRanges } from "@hopwalk/ranges-fastly";
 import Fastify from "fastify";
 import {
   AnomalyCode,
@@ -23,6 +25,8 @@ import {
   ipRanges,
   oneOf,
   proxy,
+  type ReplaceableRanges,
+  replaceableRanges,
   specialRanges,
   unreadableInput,
 } from "hopwalk";
@@ -960,6 +964,86 @@ describe("an allow-list and a block list in every set-up", () => {
     adapter.capture(request);
     expect(adapter.allowOnly(["10.0.0.0/8"])(request)?.reason).toBe("NO_VISITOR");
     expect(adapter.allowAllExcept(LIST)(request)?.reason).toBe("NO_VISITOR");
+  });
+});
+
+describe("a CDN's list that the app replaces while it runs", () => {
+  const NEW = "198.51.100.0/24";
+  const edge = "198.51.100.9";
+  const headers = {
+    "x-forwarded-for": `203.0.113.7, ${edge}`,
+    "cf-connecting-ip": "203.0.113.7",
+    "x-secret": "right",
+  };
+  const secret = credential("secret", (input) => input.headers.get("x-secret") === "right");
+  const other = proxy({
+    name: "other",
+    trust: ["192.0.2.0/24"],
+    reads: { header: "x-other" },
+  });
+
+  it.each<[string, (trust: ReplaceableRanges) => AnyProxy]>([
+    ["in cloudflare", (trust) => cloudflare({ trust })],
+    ["next to a secret", (trust) => cloudflare({ trust: [trust, secret] })],
+    ["in a oneOf", (trust) => oneOf({ name: "cdn", members: [cloudflare({ trust }), other] })],
+    [
+      "in a proxy that repeats",
+      (trust) => proxy({ name: "cdn", trust, reads: { forwardedFor: 1 }, repeats: true }),
+    ],
+    [
+      "asked by a function",
+      (trust) =>
+        defineProxy({
+          name: "cdn",
+          trust: (at) => at.inRanges(trust),
+          reads: { headers: ["cf-connecting-ip"] },
+          read: (at) => at.header("cf-connecting-ip"),
+        }),
+    ],
+  ])("believes a new range from the next request on, %s", (_, behind) => {
+    const ranges = replaceableRanges(cloudflareRanges);
+    const hopwalk = new Hopwalk({
+      proxies: [awsAlb({ trust: LB }), behind(ranges)],
+      minimumAssurance: Assurance.WEAK,
+      onWarning: () => {},
+    });
+    const visitor = () =>
+      hopwalk.resolve({ connection: tcp("10.10.3.21"), headers: new Headers(headers) }).visitor?.ip;
+    expect(visitor()).toBeUndefined();
+    expect(ranges.replace([...cloudflareRanges, NEW]).replaced).toBe(true);
+    expect(visitor()).toBe("203.0.113.7");
+    ranges.replace(cloudflareRanges);
+    expect(visitor()).toBeUndefined();
+  });
+
+  const older = cloudflareRanges.flatMap((range) => {
+    if (range === "104.16.0.0/13") return ["104.16.0.0/12"];
+    return range === "104.24.0.0/14" ? [] : [range];
+  });
+  it.each<[string, readonly string[], readonly string[], boolean]>([
+    ["Cloudflare gave up part of a /12, as in 2021", older, cloudflareRanges, true],
+    [
+      "Cloudflare's IPv4 page ends two lines early",
+      cloudflareRanges,
+      cloudflareRanges.filter((range) => range !== "172.64.0.0/13" && range !== "131.0.72.0/22"),
+      false,
+    ],
+    ["the list is CloudFront's", cloudflareRanges, awsCloudfrontRanges, false],
+    [
+      "all but one of Cloudflare's ranges are new",
+      cloudflareRanges.slice(0, 1),
+      cloudflareRanges,
+      true,
+    ],
+    [
+      "all but one of CloudFront's are new",
+      awsCloudfrontRanges.slice(0, 1),
+      awsCloudfrontRanges,
+      true,
+    ],
+    ["all but one of Fastly's are new", fastlyRanges.slice(0, 1), fastlyRanges, true],
+  ])("%s", (_, old, next, replaced) => {
+    expect(replaceableRanges(old).replace(next).replaced).toBe(replaced);
   });
 });
 

@@ -13,6 +13,6 @@ console.log(`Cloudflare's ranges on ${cloudflareRangesAsOf}:`);
 for (const range of cloudflareRanges) console.log(range);
 ```
 
-Cloudflare changes its list now and then, so keep this package up to date. hopwalk treats a request from a range that is missing here as one that didn't come through Cloudflare.
+Cloudflare changes its list now and then, so keep this package up to date, or let your app [fetch the list while it runs](https://github.com/Gamote/hopwalk/blob/main/docs/guides/choose-your-setup.md#keep-a-cdns-list-up-to-date). hopwalk treats a request from a range that is missing here as one that didn't come through Cloudflare.
 
 [Choose your setup](https://github.com/Gamote/hopwalk/blob/main/docs/guides/choose-your-setup.md#cloudflare) shows how to use the list with hopwalk.
