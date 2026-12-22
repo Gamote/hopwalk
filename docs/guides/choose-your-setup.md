@@ -11,6 +11,7 @@ Find what stands in front of your app, copy the settings, and go through the poi
 | a Google Cloud load balancer                  | [Google Cloud load balancer](#google-cloud-load-balancer)                                |
 | a load balancer that sends the PROXY protocol | [PROXY protocol](#proxy-protocol)                                                        |
 | Cloudflare                                    | [Cloudflare](#cloudflare)                                                                |
+| Cloudflare, through a tunnel                  | [Cloudflare Tunnel](#cloudflare-tunnel)                                                  |
 | Fastly                                        | [Fastly](#fastly)                                                                        |
 | two CDNs, where each request uses one         | [Cloudflare or Fastly](#cloudflare-or-fastly)                                            |
 | CloudFront                                    | [CloudFront](#cloudfront)                                                                |
@@ -312,6 +313,33 @@ const cdn = cloudflare({
 ```
 
 Do the first two steps before the third. hopwalk can't check them, and takes your word for it.
+
+### Cloudflare Tunnel
+
+With a [tunnel](https://developers.cloudflare.com/tunnel/), Cloudflare never connects to your app. A program called `cloudflared` does that from your side, so you trust its address and don't need Cloudflare's list:
+
+```sh
+pnpm add @hopwalk/proxy-cloudflare
+```
+
+```ts
+import { Hopwalk, ipRanges, specialRanges } from "hopwalk";
+import { cloudflare } from "@hopwalk/proxy-cloudflare";
+
+const hopwalk = new Hopwalk({
+  proxies: [
+    cloudflare({
+      trust: ipRanges(specialRanges.loopback, {
+        exclusive: "only cloudflared connects to the app",
+      }),
+    }),
+  ],
+});
+```
+
+These settings are for a `cloudflared` on the same machine as your app. The address is `STRONG`, since only your own tunnel ends there, and Cloudflare [authenticates its traffic with the tunnel's credentials](https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/). For that to hold, let the app listen on `127.0.0.1`, and let no other program on the machine pass on requests from outside.
+
+If `cloudflared` runs in a container or on another machine, trust [the address it connects from](#find-the-addresses-of-your-proxy) instead. Keep `exclusive` only if nothing else can connect from there.
 
 ### Cloudflare in front of a load balancer
 
