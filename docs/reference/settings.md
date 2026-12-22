@@ -292,4 +292,4 @@ It works only for the first proxy, and never on a normal network connection, whe
 
 IPv6 addresses come back in their short form, so two equal addresses are also equal as text. `parseIp(text)` applies the same rules in your own code, and returns the address or `undefined`.
 
-A proxy can't report an address that no visitor can have, such as `0.0.0.0` or a multicast address. A private one is refused from `cloudflare`, and from a proxy with `edge: true`.
+A proxy can't report an address that no visitor can have, such as `0.0.0.0` or a multicast address. A private one is refused from `cloudflare`, and from a proxy with `edge: true`. That includes an IPv6 address that is made from a private IPv4 address (6to4), such as `2002:7f00:1::`, which holds `127.0.0.1`.

@@ -47,8 +47,11 @@ describe("what a value may be, by where it came from", () => {
     ["198.19.255.255", IpCategory.BENCHMARKING],
     ["2001:2::1", IpCategory.BENCHMARKING],
     ["192.0.0.1", IpCategory.PROTOCOL_ASSIGNMENTS],
+    ["2002:7f00:1::", IpCategory.SIX_TO_FOUR],
+    ["2002:a0a:321::1", IpCategory.SIX_TO_FOUR],
+    ["2002:a9fe:a9fe::1", IpCategory.SIX_TO_FOUR],
   ])(
-    "allows private, loopback, link-local and other addresses no visitor has from a proxy, never from an edge: %s",
+    "allows private, loopback, link-local and other addresses no visitor has, or 6to4 made from one, from a proxy, never from an edge: %s",
     (text, category) => {
       expect(ipCategory(bytes(text))).toBe(category);
       expect(allowed(text)).toEqual(privateRow);

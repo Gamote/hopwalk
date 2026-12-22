@@ -115,7 +115,13 @@ export function ipCategory(ip: IpBytes): IpCategory {
 
 /** Whether an address may be accepted from this source. */
 export function allowedFrom(ip: IpBytes, source: AddressSource): boolean {
-  return ALLOWED[source].includes(ipCategory(ip));
+  const category = ipCategory(ip);
+  if (!ALLOWED[source].includes(category)) return false;
+  if (category === IpCategory.SIX_TO_FOUR && source === AddressSource.EDGE) {
+    // A 6to4 address holds the IPv4 address of its network after the first two bytes.
+    return allowedFrom({ version: 4, bytes: ip.bytes.slice(2, 6) }, source);
+  }
+  return true;
 }
 
 function categoryRanges(category: IpCategory): readonly string[] {
