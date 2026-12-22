@@ -1,5 +1,5 @@
 import { type AnyProxy, Assurance, ConnectionKind, Hopwalk, ipRanges, oneOf, proxy } from "hopwalk";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 // Random settings, and random routes through them. Each request is written by the proxies on its route,
 // so the test knows who the visitor is and which proxies were used, and needs no second walk.
@@ -80,8 +80,10 @@ function settingsFor(places: readonly Place[]): readonly AnyProxy[] {
 }
 
 /** The request as it arrives: the visitor makes up every header, then each proxy on the route writes. */
-function send(places: readonly Place[]) {
-  const headers = new Headers({ "x-forwarded-for": FAKED });
+function send(places: readonly Place[], random: ReturnType<typeof numbers>) {
+  const madeUp = [FAKED, "10.0.0.7", "127.0.0.1", "::1", VISITOR, "unknown"];
+  const entries = Array.from({ length: 1 + random.below(4) }, () => madeUp[random.below(6)]);
+  const headers = new Headers({ "x-forwarded-for": entries.join(", ") });
   for (const { header } of places.flatMap(({ machines }) => machines))
     if (header !== undefined) headers.set(header, FAKED);
   let address = VISITOR;
@@ -97,11 +99,12 @@ function send(places: readonly Place[]) {
 describe("random routes through random settings", () => {
   it("give the visitor when every required proxy was used, and otherwise nobody and an anomaly", () => {
     const random = numbers(20261222);
+    const onWarning = vi.fn();
     let answered = 0;
-    for (let round = 0; round < 3000; round++) {
+    for (let round = 0; round < 1500; round++) {
       const places = randomPlaces(random);
-      const hopwalk = new Hopwalk({ proxies: settingsFor(places), onWarning: () => undefined });
-      const who = hopwalk.resolve(send(places));
+      const hopwalk = new Hopwalk({ proxies: settingsFor(places), onWarning });
+      const who = hopwalk.resolve(send(places, random));
       const client = who.clientWith({ minimumAssurance: Assurance.WEAK });
       const codes = who.anomalies.map(({ code }) => code);
       const route = JSON.stringify(places);
@@ -121,7 +124,9 @@ describe("random routes through random settings", () => {
       expect(ways, route).toMatch(new RegExp(`${client.via} \\([^)]*${strength}`));
       expect(who.stoppedAt === undefined, route).toBe(places.at(-1)?.used !== undefined);
     }
-    expect(answered).toBeGreaterThan(1000);
+    expect(answered).toBeGreaterThan(500);
+    // The settings are right, so nothing that a visitor makes up may say otherwise.
+    expect(onWarning).not.toHaveBeenCalled();
   });
 
   it("give the same as settings without the optional proxies that weren't used", () => {

@@ -16,7 +16,9 @@ import type { RequestState } from "./request-state.js";
 
 /**
  * Whether the address a walk ended at looks like that of a proxy the settings don't name: it is private,
- * and the next other address in X-Forwarded-For is from further out.
+ * and further left in X-Forwarded-For comes a public one. The private ones in between can be other
+ * proxies that are missing too. An entry that is no address ends the search, since nobody can say who
+ * wrote what is left of it.
  */
 export function proxyIsMissing(ip: IpBytes, state: RequestState): boolean {
   const category = ipCategory(ip);
@@ -28,7 +30,8 @@ export function proxyIsMissing(ip: IpBytes, state: RequestState): boolean {
     if (sameAddress(next.ip, ip)) continue;
     if (allowedFrom(next.ip, AddressSource.EDGE)) return true;
     // Only this machine connects from loopback, so any other address there came through a proxy on it.
-    return category === IpCategory.LOOPBACK && ipCategory(next.ip) !== IpCategory.LOOPBACK;
+    if (category === IpCategory.LOOPBACK && ipCategory(next.ip) !== IpCategory.LOOPBACK)
+      return true;
   }
 }
 

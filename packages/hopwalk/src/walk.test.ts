@@ -1112,6 +1112,32 @@ describe("a proxy that the settings don't name", () => {
     ["a machine inside that calls directly", [], "10.0.0.8", undefined, "STRONG"],
     ["the office behind a company proxy", [], "10.0.0.5", "10.50.1.1", "STRONG"],
     ["an entry that is no address", [], "10.0.0.5", "unknown", "STRONG"],
+    ["two in a row", [], "172.18.0.2", "203.0.113.7, 10.10.3.21", "WEAK"],
+    ["two in a row on this machine", [], "127.0.0.1", "203.0.113.7, ::1", "WEAK"],
+    ["the same, a visitor from the office", [], "127.0.0.1", "10.50.1.1, ::1", "WEAK"],
+    ["three in a row", [], "10.0.0.5", "203.0.113.7, 10.1.0.1, 192.168.4.2", "WEAK"],
+    [
+      "two behind a named one",
+      [balancer],
+      "10.10.3.21",
+      "203.0.113.7, 10.20.0.9, 10.30.0.9",
+      "WEAK",
+    ],
+    ["the office, by two machines inside", [], "10.0.0.5", "10.50.1.1, 10.60.0.2", "STRONG"],
+    [
+      "the office behind a forward proxy, by proxy",
+      [balancer],
+      "10.10.3.21",
+      "192.168.1.20, 10.50.1.1",
+      "STRONG",
+    ],
+    [
+      "nothing beyond an entry that is no address",
+      [],
+      "10.0.0.5",
+      "203.0.113.7, unknown, 10.60.0.2",
+      "STRONG",
+    ],
     ["a second one", [balancer], "10.10.3.21", "203.0.113.7, 10.20.0.9", "WEAK"],
     ["a third one", [balancer, second], "10.10.3.21", "203.0.113.7, 10.20.0.9, 10.10.0.9", "WEAK"],
     [
@@ -1182,6 +1208,16 @@ describe("a proxy that the settings don't name", () => {
       expect(result.warned).toEqual(expected === "WEAK" ? ["PROXY_NOT_IN_SETTINGS"] : []);
     },
   );
+
+  it("reads a header full of private addresses in one pass, however long it is", () => {
+    const entries = ["10.50.1.1", "192.168.4.2", "fd00::5", "10.0.0.5"];
+    const long = Array.from({ length: 50_000 }, (_, index) => entries[index % entries.length]);
+    const result = walkThrough([], {
+      connection: tcp("10.0.0.5"),
+      headers: { "x-forwarded-for": long.join(", ") },
+    });
+    expect(result.caller?.assurance).toBe("STRONG");
+  });
 
   it("leaves the address of a machine that the read recognised as it is", () => {
     const monitored = defineProxy({
