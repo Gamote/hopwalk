@@ -71,6 +71,7 @@ const untypedPages = [
   "solidstart",
   "sveltekit",
   "tanstack-start",
+  "trpc",
   "ws",
 ].map((name) => `docs/frameworks/${name}.md`);
 const untyped = `declare module "$app/env";
@@ -116,6 +117,14 @@ declare module "@sveltejs/kit/hooks" {
 }
 declare module "@tanstack/react-router";
 declare module "@tanstack/react-start";
+declare module "@trpc/server" {
+  export const initTRPC: { context<Context>(): { create(): any; readonly context?: Context } };
+  export const TRPCError: any;
+}
+declare module "@trpc/server/adapters/standalone" {
+  export type CreateHTTPContextOptions = any;
+  export const createHTTPServer: any;
+}
 declare module "astro" {
   export type APIRoute = any;
   export type MiddlewareHandler = any;

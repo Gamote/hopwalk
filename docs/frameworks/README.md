@@ -23,6 +23,7 @@ A website:
 GraphQL or tRPC:
 
 - [GraphQL](graphql.md)
+- [tRPC](trpc.md)
 
 Live connections:
 
