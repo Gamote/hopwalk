@@ -42,6 +42,8 @@ If you still don't know, deploy your app, send it a request through the proxy an
 
 If you forget a range, hopwalk doesn't recognize the proxy, and `clientWith` returns nothing. You notice that at once. A range that is too wide is the dangerous mistake, because anyone else who can connect from it can make up an address.
 
+A range that your CDN has given up is dangerous in the same way, since whoever uses those addresses now is taken for the CDN. Cloudflare's page [lists the ranges it removed](https://www.cloudflare.com/ips/), for example. So when you update a list yourself, replace all of it instead of adding what is new.
+
 ### Do I have to change the settings when my proxy's address changes?
 
 No, as long as the new address is inside a range that you trust. With `10.10.0.0/16` in `trust`, your load balancer can move from `10.10.3.21` to `10.10.7.4`, and nothing has to change.
@@ -359,7 +361,7 @@ const hopwalk = new Hopwalk({
 
 List the hostnames that skip Cloudflare rather than the ones that use it. Visitors can write any hostname, and this way an unknown one is refused. It is safe as long as `direct.example.com` reaches only routes that are meant to be reached directly.
 
-If visitors may skip Cloudflare everywhere, write `required: false` instead. Then keep the ranges up to date with extra care, because a request from a range that isn't in the list looks like a visitor, and you get Cloudflare's own address.
+If visitors may skip Cloudflare everywhere, write `required: false` instead. Keep the ranges up to date with extra care then, because [a missing one gives you a wrong address](../reference/settings.md#options-of-every-proxy) instead of none.
 
 ## Fastly
 

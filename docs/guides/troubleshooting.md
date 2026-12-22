@@ -66,7 +66,7 @@ It can also be a [health check](frameworks.md#health-checks) of your platform, s
 The request came from the proxy, but the address in `reads` wasn't there. The `read` lines at the end of `explain()` tell you why:
 
 - `missing` means that the proxy didn't send the header, and [Choose your setup](choose-your-setup.md) shows how to make it
-- `1 of 2 addresses` means that `X-Forwarded-For` is shorter than your settings say, as when you wrote `forwardedFor: 2` and the proxy adds only one
+- `1 of 2 addresses` means that `X-Forwarded-For` is shorter than your settings say, as when you wrote `forwardedFor: 2` and the proxy adds only one (correct this soon, because [a visitor can fill the gap](../reference/settings.md#reads))
 
 ### `REPORT_INVALID`
 
@@ -101,7 +101,7 @@ Otherwise a proxy is probably missing from the settings, so look up whose addres
 
 ## I get a made-up address
 
-Either the proxy passes on what the visitor wrote, as nginx does until you set [`proxy_set_header`](choose-your-setup.md#nginx-caddy-traefik-or-haproxy), or `trust` covers more than the proxy, and someone inside those ranges sends your app a header. It also happens when you read `request.ip` instead of hopwalk's result.
+Either the proxy passes on what the visitor wrote, as nginx does until you set [`proxy_set_header`](choose-your-setup.md#nginx-caddy-traefik-or-haproxy), or `trust` covers more than the proxy, and someone inside those ranges sends your app a header. A [`forwardedFor` that is too high](../reference/settings.md#reads) has the same effect. It also happens when you read `request.ip` instead of hopwalk's result.
 
 ## I see a warning
 

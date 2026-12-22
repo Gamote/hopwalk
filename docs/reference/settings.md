@@ -75,7 +75,9 @@ Returns your settings in words: how hopwalk recognizes each proxy, what it reads
 
 Without `trust`, your app doesn't start. Two proxies can't have the same `name`.
 
-Set `required: false` for a proxy that only some visitors come through. Be careful with `trust` then. If a range of the proxy is missing there, hopwalk takes the proxy for a visitor and gives you the proxy's own address. With a function you decide for each request: it gets the request's `headers` and `connection`, as in `(input) => input.headers.get("host") !== "direct.example.com"`, and only `false` lets a request skip the proxy.
+Set `required: false` for a proxy that only some visitors come through. Be careful with `trust` then. If a range of the proxy is missing there, hopwalk takes the proxy for a visitor who came directly, and `clientWith` gives you the proxy's own address. No anomaly tells you, and the address is even `STRONG` if the proxy connects straight to your app. Everyone who comes through that range then counts as one visitor in a rate limit or a block list.
+
+With a function you decide for each request, which is safer when you know the hostnames that skip the proxy: it gets the request's `headers` and `connection`, as in `(input) => input.headers.get("host") !== "direct.example.com"`, and only `false` lets a request skip the proxy.
 
 Use `treatAsStrong` when you have proof that hopwalk can't see, such as a client certificate that was checked before the request reached your app. The text is your reason, which `describeSettings()` prints so that a colleague can check whether it still holds. On a platform such as AWS Lambda it has no effect here, because hopwalk can't see who calls your code. There, give it to the connection, as in [`awsLambdaInput(event, { treatAsStrong })`](../guides/choose-your-setup.md#aws-lambda).
 
@@ -109,6 +111,8 @@ Which one you need depends on what your proxy does:
 - `{ forwardedFor: 1 }` is for a proxy that adds one address to the end of `X-Forwarded-For`. If yours adds two, write `2`, and hopwalk reads the first of them.
 - `{ header: "x-real-ip" }` is for a proxy that writes the address to a separate header. It must overwrite what the visitor sent in that header.
 - `{ proxyProtocol: true }` is for a proxy that sends the [PROXY protocol](../guides/choose-your-setup.md#proxy-protocol). It works only for the first proxy.
+
+Never write a higher number in `forwardedFor` than your proxy adds, because hopwalk would then read an address that the visitor wrote. Say the proxy adds one and you wrote `2`. Most visitors send no `X-Forwarded-For`, and you get no address for them. But for a visitor who sends a made-up one, you get exactly that, and with `exclusive` it is even `STRONG`. To find the right number, send your app a request with `X-Forwarded-For: 192.0.2.1`, log the header, and count the addresses that come after this one.
 
 When you use `header` and a proxy further out uses `forwardedFor`, or is `cloudflare`, hopwalk has to know whether the proxy in between also adds to `X-Forwarded-For`. If it doesn't, write `{ header: "x-real-ip", appendsForwardedFor: false }`. If it does, use `forwardedFor` for it.
 
