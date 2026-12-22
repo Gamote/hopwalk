@@ -75,7 +75,7 @@ A stop reason says why hopwalk couldn't follow the request to its end. [Troubles
 
 ## Warnings
 
-A warning tells you about a mistake in your code or your settings. You get each one once (`UNEXPECTED_ERROR` once for each function), and [Troubleshooting](../guides/troubleshooting.md#i-see-a-warning) says how to fix it.
+A warning tells you about a mistake in your code or your settings. You get each one once (`UNEXPECTED_ERROR` once for each function, and `PROXY_NOT_IN_SETTINGS` once for each place in your list), and [Troubleshooting](../guides/troubleshooting.md#i-see-a-warning) says how to fix it.
 
 | Code                                                                       | What it means                                                         |
 | -------------------------------------------------------------------------- | --------------------------------------------------------------------- |
@@ -83,6 +83,9 @@ A warning tells you about a mistake in your code or your settings. You get each 
 | `ADAPTER_REGISTERED_LATE` <a name="adapter_registered_late"></a>           | A request came that the adapter didn't see arrive.                    |
 | `FRAMEWORK_TRUSTS_EVERY_PROXY` <a name="framework_trusts_every_proxy"></a> | Your framework's own `request.ip` is whatever the visitor writes.     |
 | `UNEXPECTED_ERROR` <a name="unexpected_error"></a>                         | A function you gave hopwalk failed, and the warning has its error.    |
+| `PROXY_NOT_IN_SETTINGS` <a name="proxy_not_in_settings"></a>               | A proxy seems to be missing from your settings.                       |
+
+`PROXY_NOT_IN_SETTINGS` also comes when a server of yours calls your API for a visitor. [A frontend server that calls your API](../guides/choose-your-setup.md#a-frontend-server-that-calls-your-api) shows the settings for it. In both cases the address is only `WEAK`.
 
 ## Configuration errors
 

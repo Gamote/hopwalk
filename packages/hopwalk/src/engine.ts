@@ -85,7 +85,7 @@ export class Engine {
   }
 
   private resolveRequest(input: unknown): ClientAddress {
-    const state = new RequestState(input, (what, error) => this.warnings.failed(what, error));
+    const state = new RequestState(input, this.warnings);
     const walked = walk(this.settings.positions, state);
     const { caller, stoppedAt } = walked;
     const { anomalies, dropped } = state.anomalies.capped();

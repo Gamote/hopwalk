@@ -43,6 +43,8 @@ $ curl -H "X-Forwarded-For: 192.0.2.1" http://127.0.0.1:3000
 
 The header makes no difference. You haven't named a proxy yet, so hopwalk takes the address of whoever connected, and none from a header.
 
+In its own terminal, the app now shows the warning `PROXY_NOT_IN_SETTINGS`. A request from this machine with another address in that header is what a forgotten proxy looks like. Here you wrote the header yourself, so there is nothing to fix.
+
 In the code, the visitor is called the client. `clientWith` returns the client's address if hopwalk is sure enough of it, and `minimumAssurance` says how sure you need to be. `WEAK` is fine for this guide, and [How it works](how-it-works.md#weak-and-strong) explains the choice.
 
 ## 2. Add a proxy

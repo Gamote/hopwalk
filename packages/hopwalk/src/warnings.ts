@@ -19,12 +19,18 @@ export const WarningCode = {
    * `input`, the headers' `get`. The warning's `error` says why.
    */
   UNEXPECTED_ERROR: "UNEXPECTED_ERROR",
+  /**
+   * An address looks like that of a proxy the settings don't name, the only one or one further out, so
+   * every visitor gets it. It is given only as `WEAK`.
+   */
+  PROXY_NOT_IN_SETTINGS: "PROXY_NOT_IN_SETTINGS",
 } as const;
 export type WarningCode = (typeof WarningCode)[keyof typeof WarningCode];
 
 /**
- * A warning, through `onWarning`, or `console.warn` without it: once per code per instance, and
- * `UNEXPECTED_ERROR` once for each function that failed.
+ * A warning, through `onWarning`, or `console.warn` without it: once per code per instance,
+ * `UNEXPECTED_ERROR` once for each function that failed, and `PROXY_NOT_IN_SETTINGS` once for each
+ * place in the list where a proxy is missing.
  */
 export interface HopwalkWarning {
   readonly code: WarningCode;
@@ -45,6 +51,12 @@ export class Warnings {
 
   warn(code: WarningCode, message: string): void {
     this.once(code, { code, message: withCodeLink(message, code) });
+  }
+
+  /** Warns once for each place in the list of proxies. The message is written only when it is sent. */
+  warnAt(place: string, code: WarningCode, message: () => string): void {
+    const key = `${code} ${place}`;
+    if (!this.seen.has(key)) this.once(key, { code, message: withCodeLink(message(), code) });
   }
 
   /** Reports an error that the result shows only as a code. `what` names the function that failed. */

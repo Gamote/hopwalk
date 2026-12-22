@@ -4,20 +4,15 @@ import { callUser } from "./call-user.js";
 import type { Position, ProxyDef } from "./define-proxy.js";
 import { FORWARDED_FOR } from "./headers.js";
 import { CONNECTION, ConnectionKind } from "./input.js";
-import { type IpBytes, sameAddress } from "./ip-parse.js";
-import {
-  AddressSource,
-  allowedFrom,
-  IpCategory,
-  ipCategory,
-  PRIVATE_CATEGORIES,
-} from "./ip-special.js";
+import type { IpBytes } from "./ip-parse.js";
 import type { RequiredOption } from "./proxy-spec.js";
 import { runRead } from "./read-context.js";
 import type { RequestState } from "./request-state.js";
 import { StopReason } from "./stop-reason.js";
 import { runCheck } from "./trust-context.js";
 import { runView } from "./view-context.js";
+import { WarningCode } from "./warnings.js";
+import { missingProxyMessage, proxyIsMissing } from "./wrong-settings.js";
 
 /** What happened at one proxy of the walk. */
 export const ProxyStatus = {
@@ -88,25 +83,6 @@ function forwardsNothing(proxy: ProxyDef, state: RequestState): boolean {
 }
 
 /**
- * Whether the address a walk ended at looks like that of a proxy the settings don't name: it is private,
- * and the next other address in X-Forwarded-For is from further out. A visitor from the internet can't
- * cause that, since theirs is public.
- */
-function proxyIsMissing(ip: IpBytes, state: RequestState): boolean {
-  const category = ipCategory(ip);
-  if (!PRIVATE_CATEGORIES.includes(category)) return false;
-  for (let index = state.cursor; ; index += 1) {
-    const next = state.forwardedFor().read(index, { allowPort: true });
-    if (next.kind !== "address") return false;
-    // A proxy that is read by a header can add the same address here as well.
-    if (sameAddress(next.ip, ip)) continue;
-    if (allowedFrom(next.ip, AddressSource.EDGE)) return true;
-    // Only this machine connects from loopback, so any other address there came through a proxy on it.
-    return category === IpCategory.LOOPBACK && ipCategory(next.ip) !== IpCategory.LOOPBACK;
-  }
-}
-
-/**
  * Walks outward from the connection through the proxies, nearest the app first: each proxy is checked,
  * then read, and its report becomes the current address. A failed check stops the walk with the
  * current address as the caller; a trusted proxy without a valid report leaves no caller; a request
@@ -133,7 +109,7 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
   try {
     return walkProxies();
   } catch (error) {
-    state.failed("resolving a request", error);
+    state.warnings.failed("resolving a request", error);
     return internalError(at);
   }
 
@@ -164,11 +140,15 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
       infrastructure: false,
     };
     let path: Assurance = startAssurance;
-    const callerNow = (): CallerData | undefined => {
+    const callerNow = (skipped?: string): CallerData | undefined => {
       const { ip, via, infrastructure } = current;
       if (ip === undefined) return undefined;
-      if (path === Assurance.STRONG && !notFullyTrusted && proxyIsMissing(ip, state))
+      if (!infrastructure && !notFullyTrusted && proxyIsMissing(ip, state)) {
         path = Assurance.WEAK;
+        state.warnings.warnAt(via, WarningCode.PROXY_NOT_IN_SETTINGS, () =>
+          missingProxyMessage({ ip, via, skipped }),
+        );
+      }
       return { ip, via, assurance: path, infrastructure };
     };
     const checkFailed = (
@@ -186,7 +166,7 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
         state.raise(AnomalyCode.REQUIRED_PROXY_NOT_TRUSTED, { proxy: name });
         notFullyTrusted = true;
       }
-      return result(callerNow(), { proxy: name, reason });
+      return result(callerNow(name), { proxy: name, reason });
     };
 
     for (const [index, position] of positions.entries()) {

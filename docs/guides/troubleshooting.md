@@ -106,7 +106,7 @@ hopwalk couldn't read the request. Give the request to your adapter, as in `hopw
 
 Check first that you use `clientWith`. After a failed check, `result.client` holds whoever connected, and that can be a proxy.
 
-Otherwise a proxy is probably missing from the settings, so look up whose address it is and add that proxy. If it is a server of yours that calls your API, see [what to do with it](choose-your-setup.md#a-frontend-server-that-calls-your-api). It can also belong to something that replaced the visitor's address before your proxy saw it, as [a node in Kubernetes](choose-your-setup.md#keep-the-visitors-address-on-the-way-in), [a Network Load Balancer](choose-your-setup.md#network-load-balancer) or [Docker's gateway](choose-your-setup.md#do-i-have-to-change-the-settings-when-my-proxys-address-changes) does. If the proxy is there but marked as `required: false`, its range is missing from `trust`, and hopwalk takes it for a visitor. And if the proxy adds two addresses to `X-Forwarded-For` instead of one, it needs `forwardedFor: 2`.
+Otherwise a proxy is probably missing from the settings, and the warning `PROXY_NOT_IN_SETTINGS` often names its address. If you don't see one, look up whose address you get. Then add that proxy. If it is a server of yours that calls your API, see [what to do with it](choose-your-setup.md#a-frontend-server-that-calls-your-api). It can also belong to something that replaced the visitor's address before your proxy saw it, as [a node in Kubernetes](choose-your-setup.md#keep-the-visitors-address-on-the-way-in), [a Network Load Balancer](choose-your-setup.md#network-load-balancer) or [Docker's gateway](choose-your-setup.md#do-i-have-to-change-the-settings-when-my-proxys-address-changes) does. If the proxy is there but marked as `required: false`, its range is missing from `trust`, and hopwalk takes it for a visitor. And if the proxy adds two addresses to `X-Forwarded-For` instead of one, it needs `forwardedFor: 2`.
 
 ## I get a made-up address
 
@@ -119,6 +119,7 @@ hopwalk logs each warning once. To handle them yourself, pass `onWarning` in the
 - `ASSURANCE_UNREACHABLE` means that you ask for `STRONG`, but your settings can never give it. Ask for `WEAK`, or [make the address `STRONG`](../reference/settings.md#what-trust-takes).
 - `ADAPTER_REGISTERED_LATE` goes away when you register the adapter before your routes, on the app that serves them.
 - `FRAMEWORK_TRUSTS_EVERY_PROXY` is about `trustProxy` in Fastify and `trust proxy` in Express. With this setting, visitors choose what `request.ip` and `req.ip` say, so turn it off or don't use them.
+- `PROXY_NOT_IN_SETTINGS` names a private address that came with an address from outside before it in `X-Forwarded-For`. If a proxy of yours has it, add that proxy to `proxies`. If a server of yours has it, [see what your API needs](choose-your-setup.md#a-frontend-server-that-calls-your-api). If neither does, something replaced the visitor's address, and [this section](#i-get-the-proxys-address-or-the-same-one-for-everybody) names what it can be.
 - `UNEXPECTED_ERROR` means that a function you gave hopwalk failed, such as the `read` of your own proxy. The message names the function, and `error` in `onWarning` says why. The console doesn't show the error, because its text can contain parts of a request.
 
 ## hopwalk throws when my app starts

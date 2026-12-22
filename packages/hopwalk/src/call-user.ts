@@ -35,7 +35,7 @@ type UserOutcome =
 export function callUser(state: RequestState, what: string, run: () => unknown): UserOutcome {
   const outcome = settle(what, run);
   state.throwIfHeadersFailed();
-  if (!outcome.ok) state.failed(what, outcome.error);
+  if (!outcome.ok) state.warnings.failed(what, outcome.error);
   return outcome;
 }
 
@@ -77,13 +77,16 @@ export class Call {
     this.violation = true;
     const error = new DeclarationViolationError(`${this.env.def.name}: ${message}`);
     // Reported here too, since the function may catch it.
-    this.env.state.failed(this.what, error);
+    this.env.state.warnings.failed(this.what, error);
     throw error;
   }
 
   /** Reports that the function returned something its context didn't make. */
   wrongValue(expected: string): void {
-    this.env.state.failed(this.what, new TypeError(`${this.what} must return ${expected}`));
+    this.env.state.warnings.failed(
+      this.what,
+      new TypeError(`${this.what} must return ${expected}`),
+    );
   }
 
   /** The lower-case name of a header the proxy declared in `reads.headers`, or also in `reads.values`. */

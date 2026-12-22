@@ -349,18 +349,19 @@ describe("deployments", () => {
     expect(get).not.toHaveBeenCalled();
   });
 
-  it("a proxy missing from the settings, the only one or a second one: its address, only weak, so an allow-list for the inside stays closed", () => {
+  it("a proxy missing from the settings, the only one or a second one: its address, only weak, so an allow-list for the inside stays closed, and a warning", () => {
+    const onWarning = vi.fn();
     const inside = ipRanges([specialRanges.loopback, specialRanges.privateIpv4]);
-    const forgotten = new Hopwalk().resolve({
+    const forgotten = new Hopwalk({ onWarning }).resolve({
       connection: tcp("127.0.0.1"),
       headers: new Headers({ "x-forwarded-for": "203.0.113.7" }),
     });
-    const secondMissing = new Hopwalk({ proxies: [awsAlb({ trust: LB })] }).resolve({
+    const secondMissing = new Hopwalk({ proxies: [awsAlb({ trust: LB })], onWarning }).resolve({
       connection: tcp("10.10.3.21"),
       headers: new Headers({ "x-forwarded-for": "203.0.113.7, 10.10.0.9" }),
     });
     const nginx = proxy({ name: "nginx", trust: LB, reads: { header: "x-real-ip" } });
-    const secondMissingByHeader = new Hopwalk({ proxies: [nginx] }).resolve({
+    const secondMissingByHeader = new Hopwalk({ proxies: [nginx], onWarning }).resolve({
       connection: tcp("10.10.3.21"),
       headers: new Headers({
         "x-real-ip": "10.20.0.9",
@@ -378,6 +379,11 @@ describe("deployments", () => {
       expect(who.explain()).toContain(`client: ${ip} via `);
       expect(who.client?.assurance).toBe("WEAK");
     }
+    expect(onWarning.mock.calls.map(([{ code }]) => code)).toEqual([
+      "PROXY_NOT_IN_SETTINGS",
+      "PROXY_NOT_IN_SETTINGS",
+      "PROXY_NOT_IN_SETTINGS",
+    ]);
   });
 
   it("a frontend server that calls the API for a visitor: named as a proxy, the visitor; without the header, its own address", () => {

@@ -782,8 +782,24 @@ describe("a proxy that the settings don't name", () => {
       });
       expect(result.caller?.assurance).toBe(expected);
       expect(result.fullyTrusted).toBe(true);
+      expect(result.warned).toEqual(expected === "WEAK" ? ["PROXY_NOT_IN_SETTINGS"] : []);
     },
   );
+
+  it("leaves the address of a machine that the read recognised as it is", () => {
+    const monitored = defineProxy({
+      name: "lb",
+      trust: LB,
+      reads: { forwardedFor: 1 },
+      read: (at) => at.infrastructure(at.forwardedFor(1)),
+    });
+    const result = walkThrough([monitored], {
+      connection: tcp("10.10.3.21"),
+      headers: { "x-forwarded-for": "203.0.113.7, 10.20.0.9" },
+    });
+    expect(result.caller).toMatchObject({ assurance: "STRONG", infrastructure: true });
+    expect(result.warned).toEqual([]);
+  });
 
   it("leaves the address as it is after a stop at a required proxy, which clientWith refuses anyway", () => {
     const result = walkThrough([balancer], {
@@ -792,6 +808,7 @@ describe("a proxy that the settings don't name", () => {
     });
     expect(result.fullyTrusted).toBe(false);
     expect(result.caller?.assurance).toBe("STRONG");
+    expect(result.warned).toEqual([]);
   });
 });
 

@@ -15,6 +15,7 @@ import {
   unreadableInput,
 } from "./input.js";
 import { formatAddress, type IpBytes } from "./ip-parse.js";
+import type { Warnings } from "./warnings.js";
 
 /** One header read, for `explain()`: never the raw value. */
 export interface ReadLog {
@@ -37,12 +38,12 @@ export class RequestState {
   readonly reads: ReadLog[] = [];
   /** X-Forwarded-For entries passed so far, from the right: those a platform appended, then each proxy's. */
   cursor: number;
-  /** Reports an error that the result shows only as a code. */
-  readonly failed: (what: string, error: unknown) => void;
+  /** Where a mistake in the settings and an error of a user function are reported. */
+  readonly warnings: Warnings;
   private forwarded: ForwardedFor | undefined;
 
-  constructor(input: unknown, failed: (what: string, error: unknown) => void) {
-    this.failed = failed;
+  constructor(input: unknown, warnings: Warnings) {
+    this.warnings = warnings;
     const { connection, headers, request } = (
       typeof input === "object" && input !== null ? input : {}
     ) as {

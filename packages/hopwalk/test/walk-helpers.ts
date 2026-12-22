@@ -3,6 +3,7 @@ import { ConnectionKind, type HeaderSource } from "../src/input.js";
 import { formatAddress } from "../src/ip-parse.js";
 import { RequestState } from "../src/request-state.js";
 import { walk } from "../src/walk.js";
+import { Warnings } from "../src/warnings.js";
 
 /** Headers from a record whose array values are lines, joined as Fetch joins them; names without regard to case. */
 export function headersOf(
@@ -36,9 +37,10 @@ export function walkThrough(proxies: readonly unknown[], input: WalkInput) {
       : "get" in input.headers
         ? (input.headers as HeaderSource)
         : headersOf(input.headers as Record<string, string>);
+  const warned: string[] = [];
   const state = new RequestState(
     { connection: input.connection, headers, request: input.request },
-    () => undefined,
+    new Warnings(({ code }) => void warned.push(code)),
   );
   const outcome = walk(positions, state);
   const caller =
@@ -69,6 +71,7 @@ export function walkThrough(proxies: readonly unknown[], input: WalkInput) {
     codes: state.anomalies.all().map((anomaly) => anomaly.code),
     anomalies: state.anomalies.all(),
     cursor: state.cursor,
+    warned,
   };
 }
 
