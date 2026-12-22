@@ -66,6 +66,7 @@ const untypedPages = [
   "astro",
   "nuxt",
   "react-router",
+  "socket-io",
   "solidstart",
   "sveltekit",
   "tanstack-start",
@@ -117,6 +118,7 @@ declare module "react-router" {
   export const RouterContextProvider: any;
   export function createContext<T>(): { readonly defaultValue?: T };
 }
+declare module "socket.io";
 declare module "solid-js";
 declare module "solid-js/web";
 declare module "virtual:react-router/server-build";

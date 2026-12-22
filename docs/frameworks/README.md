@@ -23,6 +23,7 @@ A website:
 Live connections:
 
 - [`ws`](ws.md)
+- [Socket.IO](socket-io.md)
 
 Without a framework:
 
