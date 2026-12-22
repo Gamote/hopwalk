@@ -64,6 +64,7 @@ declare const Deno: {
  */
 const untypedPages = [
   "astro",
+  "elysia",
   "graphql",
   "nuxt",
   "react-router",
@@ -101,6 +102,7 @@ declare module "@apollo/server" {
   }
 }
 declare module "@apollo/server/standalone";
+declare module "@elysiajs/node";
 declare module "@nestjs/graphql";
 declare module "@react-router/express";
 declare module "@solidjs/router";
@@ -129,6 +131,7 @@ declare module "astro" {
   export type APIRoute = any;
   export type MiddlewareHandler = any;
 }
+declare module "elysia";
 declare module "graphql";
 declare module "h3" {
   export type H3Event = any;
