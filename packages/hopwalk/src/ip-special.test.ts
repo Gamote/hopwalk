@@ -50,6 +50,7 @@ describe("what a value may be, by where it came from", () => {
     ["2002:7f00:1::", IpCategory.SIX_TO_FOUR],
     ["2002:a0a:321::1", IpCategory.SIX_TO_FOUR],
     ["2002:a9fe:a9fe::1", IpCategory.SIX_TO_FOUR],
+    ["2002:e000:1::1", IpCategory.SIX_TO_FOUR],
   ])(
     "allows private, loopback, link-local and other addresses no visitor has, or 6to4 made from one, from a proxy, never from an edge: %s",
     (text, category) => {

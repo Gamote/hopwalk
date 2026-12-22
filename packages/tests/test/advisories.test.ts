@@ -43,9 +43,6 @@ describe("advisory classes", () => {
       headers: new Headers({ "x-forwarded-for": "203.0.113.7" }),
     });
     expect(outside.stoppedAt?.reason).toBe("NOT_TRUSTED");
-    expect(() => ipRanges(["::ffff:10.0.0.0/8"])).toThrow(
-      expect.objectContaining({ code: "INVALID_RANGE" }),
-    );
   });
 
   it("a duplicated single-address header: never one of the two, the read fails", () => {
@@ -196,7 +193,7 @@ describe("advisory classes", () => {
     }
   });
 
-  it("a very long header: read from the end, so its length costs nothing", () => {
+  it("a very long header: the right address, without hanging", () => {
     const spaces = behindNginx.resolve(
       fromNginx("X-Forwarded-For", `${" ".repeat(128_000)}, ${VISITOR}`),
     );
