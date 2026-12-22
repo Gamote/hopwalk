@@ -118,10 +118,11 @@ export const startInstance = createStart(() => ({ requestMiddleware: [csrf, offi
 
 The other middleware there protects your functions from [requests of other sites](https://tanstack.com/start/latest/docs/framework/react/guide/middleware#csrf-middleware). TanStack Start adds it by itself only as long as you don't have this file.
 
-Nitro answers some requests before your app runs, and then no list in the app is asked:
+Some things stay open in any case, because Nitro answers them before it asks your app:
 
 - The files in `public/`, and every path that a [route rule](https://nitro.build/docs/routing#route-rules) with `proxy` passes on to another server. To close these, put the list into your load balancer.
 - A page or a route that a rule with `cache` or `swr` stores. Everyone gets [the stored answer](../guides/allow-or-block-addresses.md#what-a-list-covers), so don't store what a list protects.
+- [WebSockets](https://nitro.build/docs/websocket#upgrade), if you switched them on. Ask in the handler's `upgrade(request)`, with `hopwalk.resolve(nodeInput(request.runtime.node.req))`, and refuse a stranger with `throw new Response("Forbidden", { status: 403 })`.
 
 ## Where to go next
 

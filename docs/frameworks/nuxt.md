@@ -111,6 +111,8 @@ export default defineEventHandler((event) => {
 
 Three things stay open even then, because Nuxt answers them before it asks a middleware: pages made while building, the files in `public/`, and every path that [a route rule](https://nuxt.com/docs/4.x/guide/concepts/rendering#route-rules) with `proxy` passes on to another server. To close them too, put the list into nginx.
 
+[WebSockets](https://v2.nitro.build/guide/websocket) stay open as well, if you switched them on. Ask in the handler's `upgrade(request)`, where `resolveRequest(request)` works too, and refuse a stranger with `throw new Response("Forbidden", { status: 403 })`.
+
 ## Keep the secret in your app
 
 The secret arrives with the other headers, and a route rule with `proxy` passes all of them on to the other server. Whoever runs that server could then make up addresses in your app. Empty the header in the rule:
