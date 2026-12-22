@@ -44,7 +44,8 @@ export function nodeInput(req: NodeRequestLike): HopwalkInput {
 function socketConnection(socket: object): Connection {
   if (listensOnUnixSocket(socket)) return { kind: ConnectionKind.UNIX_SOCKET };
   const { remoteAddress } = socket as { remoteAddress?: unknown };
-  return typeof remoteAddress === "string"
+  // Empty when a framework makes up a request inside the app, as Nuxt does for `useFetch`.
+  return typeof remoteAddress === "string" && remoteAddress !== ""
     ? { kind: ConnectionKind.TCP, address: remoteAddress }
     : { kind: ConnectionKind.TCP };
 }

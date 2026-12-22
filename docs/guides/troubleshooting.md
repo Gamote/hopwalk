@@ -96,7 +96,7 @@ This is the proxy's own health check. There is no visitor, and nothing to fix.
 
 ### `NO_CONNECTION`
 
-There was no address to start from. If the visitor had already disconnected, [register the adapter](../frameworks/README.md) before your routes. In [Next.js](../frameworks/nextjs.md) there never is one, so the secret of your proxy was missing or wrong. If the request came through a Unix socket, or a load balancer called your Lambda function, [add the proxy with `exclusiveConnection`](../setups/README.md).
+There was no address to start from. If the visitor had already disconnected, [register the adapter](../frameworks/README.md) before your routes. In [Next.js](../frameworks/nextjs.md) there never is one, so the secret of your proxy was missing or wrong. When your app calls its own API, as [Nuxt](../frameworks/nuxt.md) does while it renders a page, nobody connects either, and only [a secret](write-a-proxy.md#check-a-secret) can prove the proxy. If the request came through a Unix socket, or a load balancer called your Lambda function, [add the proxy with `exclusiveConnection`](../setups/README.md).
 
 ### `AMBIGUOUS_PROXY`
 

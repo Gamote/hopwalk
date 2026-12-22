@@ -6,8 +6,15 @@ import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Fastify from "fastify";
-import type { HopwalkInput } from "hopwalk";
-import { afterAll, describe, expect, it } from "vitest";
+import {
+  credential,
+  exclusiveConnection,
+  Hopwalk,
+  type HopwalkInput,
+  ipRanges,
+  proxy,
+} from "hopwalk";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { nodeInput } from "./index.js";
 
 const dir = mkdtempSync(path.join(tmpdir(), "hopwalk-node-"));
@@ -215,6 +222,45 @@ describe("nodeInput never throws", () => {
   it("gives TCP without an address when the client left", () => {
     expect(nodeInput({ socket: { remoteAddress: undefined }, rawHeaders: [] }).connection).toEqual({
       kind: "TCP",
+    });
+  });
+});
+
+describe("a request that a framework makes up inside the app, whose address is empty", () => {
+  const madeUp = (...rawHeaders: string[]) => ({ socket: { remoteAddress: "" }, rawHeaders });
+  const settings = { name: "nginx", reads: { forwardedFor: 1 }, edge: true } as const;
+  const bySecret = proxy({
+    ...settings,
+    trust: credential("secret", (input) => input.headers.get("x-secret") === "right"),
+  });
+  const byList = proxy({
+    ...settings,
+    trust: ipRanges(["10.10.0.0/16"], { exclusive: "only the proxy is in this network" }),
+  });
+  const byPromise = proxy({ ...settings, trust: exclusiveConnection("only nginx") });
+  const forwarded = ["X-Forwarded-For", "198.51.100.7, 203.0.113.9"];
+
+  it.each<[string, typeof bySecret, string[], string | undefined, string | undefined]>([
+    ["the right secret", bySecret, ["X-Secret", "right"], "203.0.113.9", undefined],
+    ["a wrong secret", bySecret, ["X-Secret", "wrong"], undefined, "NO_CONNECTION"],
+    ["no secret", bySecret, [], undefined, "NO_CONNECTION"],
+    ["a list of addresses", byList, [], undefined, "NO_CONNECTION"],
+    ["exclusiveConnection", byPromise, [], undefined, "NO_CONNECTION"],
+  ])("has a visitor only when the proxy proves itself: %s", (_, nginx, headers, ip, reason) => {
+    const onWarning = vi.fn();
+    const result = new Hopwalk({ proxies: [nginx], onWarning }).resolve(
+      nodeInput(madeUp(...forwarded, ...headers)),
+    );
+    expect(result.visitor?.ip).toBe(ip);
+    expect(result.visitor?.assurance).toBe(ip && "STRONG");
+    expect(result.stoppedAt?.reason).toBe(reason);
+    expect(onWarning).not.toHaveBeenCalled();
+  });
+
+  it.each([" ", "localhost", "10.10.3.21:80"])("leaves any other text as it is: %j", (address) => {
+    expect(nodeInput({ socket: { remoteAddress: address }, rawHeaders: [] }).connection).toEqual({
+      kind: "TCP",
+      address,
     });
   });
 });
