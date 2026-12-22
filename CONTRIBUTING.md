@@ -52,4 +52,6 @@ Each `packages/ranges-*` folder holds a copy of a list that a vendor publishes:
 | CloudFront | [AWS's list](https://ip-ranges.amazonaws.com/ip-ranges.json), where the `service` is `CLOUDFRONT_ORIGIN_FACING` |
 | Fastly     | [Fastly's list](https://api.fastly.com/public-ip-list)                                                          |
 
-`node scripts/check-ranges.ts` says which ranges were added or removed, and a workflow runs it every week. Make the same change in the package's `src/index.ts`, set its date to today, and update the number of ranges in its test.
+Every Monday a workflow compares them. When a list changed, it opens a pull request with the new one. It fails when a list can't be read, or when less than three quarters of its addresses are left, because it was probably cut off. It never merges or releases anything. The checks of its pull request wait until you click [Approve workflows to run](https://docs.github.com/en/actions/concepts/security/github_token). Compare the new ranges with the vendor's page before you merge, because apps will believe whoever connects from them.
+
+To do the same by hand, run `node scripts/check-ranges.ts`, which says what changed, and then `node scripts/check-ranges.ts --write`. It updates the package with its date and its test, and writes the change note. If it refuses a list that is right after all, change these files yourself.

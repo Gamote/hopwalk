@@ -1,19 +1,59 @@
-# Fails when an address list that a vendor publishes differs from the copy in packages/ranges-*/.
+# Opens a pull request when a vendor's address list differs from the copy in packages/ranges-*/, and fails
+# when a list can't be read or looks wrong. Whether a new one is right, and when it is released, a person
+# decides.
 name: Address ranges
 on:
   workflow_dispatch:
   schedule:
     - cron: "17 6 * * 1"
+concurrency:
+  group: address-ranges
 permissions:
-  contents: read
+  contents: write
+  pull-requests: write
 jobs:
-  compare:
+  update:
     runs-on: ubuntu-latest
+    env:
+      BRANCH: address-ranges
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Also when somebody starts it on another branch, whose commits would come along otherwise.
+          ref: main
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-      - run: node scripts/check-ranges.ts
+      - run: node scripts/check-ranges.ts --write 2>&1 | tee "$RUNNER_TEMP/lists.txt"
+        # Named, bash fails when a command before the `|` does.
+        shell: bash
+      # Without `!cancelled()`, one list that can't be read would hold back the others.
+      - if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add packages .changeset
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --create "$BRANCH"
+          git commit --message "feat: take over the vendors' new address lists"
+          gh auth setup-git
+          git push --force origin "$BRANCH"
+          {
+            echo "A vendor changed its address list. Apps will believe whoever connects from an added range, and visitors who come through a removed one get no address. So compare both with the vendor's page before you merge. CONTRIBUTING.md has the links."
+            echo
+            echo "This branch is written anew on every Monday with a change until it is merged, so a commit that you add here gets lost then."
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/lists.txt"
+            echo '```'
+          } > "$RUNNER_TEMP/body.md"
+          # By owner and branch, because a fork can have a branch of the same name.
+          open=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:$BRANCH" --jq ".[].number")
+          if [ -n "$open" ]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/pulls/$open" --field body=@"$RUNNER_TEMP/body.md" --silent
+          else
+            gh pr create --base main --head "$BRANCH" --title "feat: take over the vendors' new address lists" --body-file "$RUNNER_TEMP/body.md"
+          fi
