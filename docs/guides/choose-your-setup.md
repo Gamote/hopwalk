@@ -79,7 +79,7 @@ const hopwalk = new Hopwalk({
 });
 ```
 
-Every container in the network can connect to your app, so the address is `WEAK`. Give only the proxy a `ports` entry, and not the app. Docker [passes some requests on itself](https://coolify.io/docs/troubleshoot/applications/wrong-client-ip), and they come from the address that the host has in this network, its gateway address. It is in the subnet too, so a visitor who reached the app's own port could make up an address. The gateway address can also take the place of a visitor who comes to your proxy over IPv6. With `edge: true` you then get no address instead of this one. The page behind the link shows how to turn on IPv6 for the network, which gives it a second subnet to add to `trust`. Don't use [`repeats`](../reference/settings.md#repeats) with the whole subnet, because the gateway's address would then count as one more proxy, and a visitor behind it could make up an address.
+Every container in the network can connect to your app, so the address is `WEAK`. Give only the proxy a `ports` entry, and not the app. Docker [passes some requests on itself](https://coolify.io/docs/troubleshoot/applications/wrong-client-ip), and they come from the address that the host has in this network, its gateway address. It is in the subnet too, so a visitor who reached the app's own port could make up an address. The gateway address can also take the place of a visitor who comes to your proxy over IPv6. With `edge: true` you then get no address instead of this one. The page behind the link shows how to turn on IPv6 for the network, which gives it a second subnet to add to `trust`. For the same reason, [`repeats`](../reference/settings.md#repeats) isn't safe with the whole subnet.
 
 If a CDN stands in front of your proxy, it goes second in the list, and `edge: true` moves to it. `cloudflare` has it built in.
 
@@ -192,7 +192,7 @@ const hopwalk = new Hopwalk({
 
 hopwalk then goes on from proxy to proxy until it finds an address outside this network, and that is the visitor's. The address is `WEAK`, as with one proxy.
 
-Do this only after the [section above](#keep-the-visitors-address-on-the-way-in), and leave the nodes out of `trust`. If a node still takes the visitor's place and its address is in `trust`, hopwalk counts it as one more proxy, and `edge: true` doesn't refuse it. A visitor who makes up an `X-Forwarded-For` then chooses their address. The same goes for several entries in `proxies` with the same range.
+Do this only after the [section above](#keep-the-visitors-address-on-the-way-in), and leave the nodes out of `trust`. While a node takes the visitor's place and its address is in `trust`, [a visitor can choose their own](../reference/settings.md#repeats).
 
 On Amazon EKS, pods and nodes [share their subnets](https://docs.aws.amazon.com/eks/latest/userguide/cni-custom-network.html) unless you change that, so you can't leave the nodes out. Use `repeats` there only once the ingress sees the visitor's own address, and check that as described above.
 
@@ -507,7 +507,7 @@ The address is `WEAK`, as with each of the two alone. [Fastly](#fastly) needs it
 pnpm add @hopwalk/proxy-aws-alb @hopwalk/proxy-cloudflare @hopwalk/ranges-cloudflare
 ```
 
-When requests reach your app on two ways, each with proxies of its own, give `oneOf` a list for each way that has more than one proxy. Here visitors come through Cloudflare and a load balancer, and your colleagues through a gateway in your own network:
+When requests can reach your app in two ways, each with proxies of its own, give `oneOf` a list for each way that has more than one proxy. Here visitors come through Cloudflare and a load balancer, and your colleagues through a gateway in your own network:
 
 ```ts
 import { Assurance, Hopwalk, ipRanges, oneOf, proxy } from "hopwalk";
@@ -532,11 +532,13 @@ const hopwalk = new Hopwalk({
 });
 ```
 
-You write a list like `proxies` itself, with the proxy nearest to your app first. hopwalk sees which way a request took by the proxy that connects to your app, and from there on every proxy in that list is required. So someone who goes around Cloudflare, straight to the load balancer, is refused. If you put `cloudflare` behind both with `required: false` instead, nobody would notice them.
+You write a list like `proxies` itself, with the proxy nearest to your app first. hopwalk sees which way a request took by the proxy that connects to your app, and from there on every proxy in that list is required, unless you mark one as `required: false`. So someone who goes around Cloudflare, straight to the load balancer, is refused. If you put `cloudflare` behind both with `required: false` instead, nobody would notice them.
 
 The address of a visitor is `WEAK` here, as with Cloudflare alone, and that of a colleague is `STRONG`.
 
-The two ways have to begin at different addresses. If the load balancer and the gateway connect from the same ones, let each send a secret of its own and check it with a [`credential`](../reference/settings.md#credential). Your app can also listen on two ports, one for each way, with a `Hopwalk` of its own for each. Your firewall then has to keep the two apart.
+If Cloudflare stands on both ways, put `cloudflare` in both lists and give one of them a `name` of its own.
+
+The two ways have to begin at different addresses. If the load balancer and the gateway connect from the same ones, your app can listen on two ports, one for each way, with a `Hopwalk` of its own for each. Your firewall then has to keep the two apart. Proxies that can add a header to a request, such as [nginx](#nginx-caddy-traefik-or-haproxy), may instead each send a secret of their own, which you check with a [`credential`](../reference/settings.md#credential). An AWS load balancer has [no setting for that](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/header-modification.html).
 
 ## CloudFront
 

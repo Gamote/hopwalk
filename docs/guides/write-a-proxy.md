@@ -94,7 +94,7 @@ The first three take `{ allowPort: true }` when a port follows the address.
 `at.report` is for a header with a form of its own, such as JSON or a signed token. Read the header with `at.value`, and hand over what you find in it, or `undefined` when there is nothing. The [Lambda Web Adapter](choose-your-setup.md#with-the-lambda-web-adapter) is an example. hopwalk checks the text like any other address, but it can't see where you took it from:
 
 - Take a field that your proxy writes itself. In a list that a visitor can begin, the first entry is theirs.
-- Name the header in `headers`, although it holds more than an address, so that hopwalk can warn you when it comes without its proxy.
+- Name the header in `headers`, although it holds more than an address. If the proxy is optional and the header comes without it, the result then has the anomaly [`HEADER_WITHOUT_ITS_PROXY`](../reference/codes.md#header_without_its_proxy).
 - For `X-Forwarded-For`, use `at.forwardedFor(n)`. hopwalk refuses that header in `headers` and in `values`, because a visitor can write its first entries.
 - In a proxy with [`repeats`](../reference/settings.md#repeats), `at.report` counts as an error of your code, because that proxy reads one more address for each time it repeats.
 
