@@ -1113,6 +1113,17 @@ describe("a proxy that the settings don't name", () => {
     trust: LB,
     reads: { header: "x-real-ip", appendsForwardedFor: false },
   });
+  const inner = proxy({
+    name: "inner",
+    trust: ipRanges(["10.20.0.0/16"], { exclusive: "only it has these addresses" }),
+    reads: { header: "x-inner" },
+  });
+  const edge = proxy({
+    name: "edge",
+    trust: ipRanges(["198.51.100.10/32"]),
+    reads: { header: "x-edge" },
+    treatAsStrong: "the edge signs every request",
+  });
 
   it.each([
     ["nginx on this machine, a visitor", [], "127.0.0.1", "203.0.113.7", "WEAK"],
@@ -1207,6 +1218,20 @@ describe("a proxy that the settings don't name", () => {
       "STRONG",
     ],
     ["the same, read by header", [both], "10.10.3.21", "10.20.0.9, 10.20.0.9", "STRONG"],
+    [
+      "the office, by named proxies whose addresses are in the header",
+      [both, inner, edge],
+      "10.10.3.21",
+      "10.50.1.1, 198.51.100.10, 10.20.0.9",
+      "STRONG",
+    ],
+    [
+      "one before the outermost of them",
+      [both, inner, edge],
+      "10.10.3.21",
+      "203.0.113.7, 10.50.1.1, 198.51.100.10, 10.20.0.9",
+      "WEAK",
+    ],
   ])(
     "makes the address weak only where one is missing: %s",
     (_, proxies, address, header, expected) => {
@@ -1214,6 +1239,8 @@ describe("a proxy that the settings don't name", () => {
         connection: { kind: ConnectionKind.TCP, address },
         headers: {
           "x-real-ip": "10.20.0.9",
+          "x-inner": "198.51.100.10",
+          "x-edge": "10.50.1.1",
           ...(header === undefined ? {} : { "x-forwarded-for": header }),
         },
       });

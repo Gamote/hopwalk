@@ -25,15 +25,21 @@ const MOST_ENTRIES = 32;
  * and further left in X-Forwarded-For comes a public one. The private ones in between can be other
  * proxies that are missing too. An entry that is no address ends the search, since nobody can say who
  * wrote what is left of it.
+ *
+ * `known` are the addresses of the walk, `ip` included. A proxy that is read by a header can leave them
+ * in X-Forwarded-For, where they show nothing new.
  */
-export function proxyIsMissing(ip: IpBytes, state: RequestState): boolean {
+export function proxyIsMissing(
+  ip: IpBytes,
+  known: readonly IpBytes[],
+  state: RequestState,
+): boolean {
   const category = ipCategory(ip);
   if (!PRIVATE_CATEGORIES.includes(category)) return false;
   for (let index = state.cursor; index < state.cursor + MOST_ENTRIES; index += 1) {
     const next = state.forwardedFor().read(index, { allowPort: true });
     if (next.kind !== "address") return false;
-    // A proxy that is read by a header can add the same address here as well.
-    if (sameAddress(next.ip, ip)) continue;
+    if (known.some((address) => sameAddress(address, next.ip))) continue;
     if (allowedFrom(next.ip, AddressSource.EDGE)) return true;
     // Only this machine connects from loopback, so any other address there came through a proxy on it.
     if (category === IpCategory.LOOPBACK && ipCategory(next.ip) !== IpCategory.LOOPBACK)

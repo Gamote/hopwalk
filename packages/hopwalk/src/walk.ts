@@ -171,6 +171,8 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
       via: CONNECTION,
       infrastructure: false,
     };
+    /** The connection's address, and each one that a proxy reported. */
+    const known: IpBytes[] = startIp === undefined ? [] : [startIp];
     let path: Assurance = startAssurance;
     /** Whether no proxy was used yet, so that the current address is the connection's. */
     let isFirst = true;
@@ -179,7 +181,7 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
     const callerNow = (): CallerData | undefined => {
       const { ip, via, infrastructure } = current;
       if (ip === undefined) return undefined;
-      const isProxy = !infrastructure && !notFullyTrusted && proxyIsMissing(ip, state);
+      const isProxy = !infrastructure && !notFullyTrusted && proxyIsMissing(ip, known, state);
       if (isProxy)
         state.warnings.warnAt(via, WarningCode.PROXY_NOT_IN_SETTINGS, () =>
           missingProxyMessage(ip, via),
@@ -332,6 +334,7 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
       state.cursor = cursorBefore + proxy.reads.forwardedFor;
       setRecord({ status: ProxyStatus.TRUSTED, assurance, reported: read.ip });
       current = { ip: read.ip, via: proxy.name, infrastructure: read.infrastructure };
+      known.push(read.ip);
       isFirst = false;
       const view = runView(env, read.ip, cursorBefore);
       if ("failed" in view) state.raise(AnomalyCode.TRUST_CHECK_ERROR, { proxy: proxy.name });
