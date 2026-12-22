@@ -42,7 +42,7 @@ A middleware that comes before the adapter still gets the visitor, unless they l
 
 Don't use `ctx.ip`, and leave Koa's setting [`proxy`](https://github.com/koajs/koa/blob/master/docs/api/index.md#settings) off. With it, `ctx.ip` is the first address in `X-Forwarded-For`, which is whatever the visitor writes. hopwalk warns you when it is on.
 
-You don't need it for `https` either. Name the header of your proxy in your settings, as [http or https](../guides/http-or-https.md) shows. `ctx.protocol`, `ctx.secure`, `ctx.href` and secure cookies are then right.
+You don't need it for `https` either. Name the header of your proxy in your settings, as [http or https](../guides/http-or-https.md) shows. `ctx.protocol`, `ctx.secure`, `ctx.href` and secure cookies are then right. Koa makes one exception for `ctx.href`: when the first line of a request holds a whole address, it is what the visitor wrote.
 
 ## Let only some addresses in
 
