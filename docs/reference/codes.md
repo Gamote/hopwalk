@@ -37,7 +37,7 @@ Something is wrong, and you get no visitor, apart from the three exceptions belo
 | `CLOUDFLARE_HEADERS_DISAGREE` <a name="cloudflare_headers_disagree"></a> | Cloudflare's headers don't all hold the same address.                                   |
 | `FOREIGN_WORKER` <a name="foreign_worker"></a>                           | The request comes from a Worker whose zone isn't in `workerZones`.                      |
 
-`REPORT_MISSING` means that the header isn't there, or that `X-Forwarded-For` has fewer addresses than `forwardedFor` says. `REPORT_INVALID` also appears when [your own proxy](../guides/write-a-proxy.md) stops with one of its own reasons.
+`REPORT_MISSING` means that the header isn't there, or that `X-Forwarded-For` has fewer addresses than `forwardedFor` says. `REPORT_INVALID` also appears when `azureFrontDoor` stops with `OTHER_PROFILE`, or [your own proxy](../guides/write-a-proxy.md) with one of its own reasons.
 
 After `CLOUDFLARE_HEADERS_DISAGREE` you still get the address from `CF-Connecting-IP`. Often the reason is a Worker that calls your app directly. In a test, it is usually a missing header, because Cloudflare sends the address in `X-Forwarded-For` as well. You also still get the address when the function that failed with `TRUST_CHECK_ERROR` was a `view`.
 
@@ -156,11 +156,11 @@ In what a proxy reads, and the order of the proxies:
 | `INVALID_HEALTH_CHECK` <a name="invalid_health_check"></a>                         | The `userAgent` can never match.                                                    |
 | `HEALTH_CHECK_WITH_PROXY_PROTOCOL` <a name="health_check_with_proxy_protocol"></a> | `healthCheck` is used together with `proxyProtocol`.                                |
 
-With `POSITIONAL_READ_BEYOND`, your list is probably in the wrong order, as in `[cloudflare, loadBalancer]`. The proxy nearest to your app comes first, so write `[loadBalancer, cloudflare]`. The outermost proxy is `cloudflare`, or the one with `edge`. `awsAlb` and every proxy with `forwardedFor` read `X-Forwarded-For`.
+With `POSITIONAL_READ_BEYOND`, your list is probably in the wrong order, as in `[cloudflare, loadBalancer]`. The proxy nearest to your app comes first, so write `[loadBalancer, cloudflare]`. The outermost proxy is `azureFrontDoor`, `cloudflare`, or the one with `edge`. `awsAlb` and every proxy with `forwardedFor` read `X-Forwarded-For`.
 
 `FORWARDED_FOR_AS_SINGLE_HEADER` also comes for `x-forwarded-for` in the `values` of `defineProxy`. Declare `forwardedFor` with the number of addresses that the proxy adds, and look at them with [`at.parsedForwardedFor`](../guides/write-a-proxy.md#read-the-address-with-your-own-code). Only those are certain, since a visitor can write everything before them.
 
-`HEADER_READ_BEFORE_POSITIONAL` is about the proxy with its own header, given as `header`, or in the `headers` or `values` of `defineProxy`. If it adds an address to `X-Forwarded-For` as well, use `forwardedFor` for it. If it adds none, write `appendsForwardedFor: false` next to the `header`. `cloudflare` counts as a proxy that reads `X-Forwarded-For`, because hopwalk compares that header with Cloudflare's own.
+`HEADER_READ_BEFORE_POSITIONAL` is about the proxy with its own header, given as `header`, or in the `headers` or `values` of `defineProxy`. If it adds an address to `X-Forwarded-For` as well, use `forwardedFor` for it. If it adds none, write `appendsForwardedFor: false` next to the `header`. `azureFrontDoor` reads `X-Forwarded-For` too, and so does `cloudflare`, because hopwalk compares that header with Cloudflare's own.
 
 Everywhere else:
 

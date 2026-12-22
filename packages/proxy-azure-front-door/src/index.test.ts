@@ -71,7 +71,8 @@ describe("azureFrontDoor", () => {
 
   it.each<[string, string | undefined]>([
     ["another profile's", OTHER_PROFILE],
-    ["ours beside another one", `${PROFILE}, ${OTHER_PROFILE}`],
+    ["ours before another one", `${PROFILE}, ${OTHER_PROFILE}`],
+    ["ours after another one", `${OTHER_PROFILE}, ${PROFILE}`],
     ["empty", ""],
     ["missing", undefined],
   ])("gives nobody when the ID is %s", (_, id) => {
@@ -152,7 +153,7 @@ describe("azureFrontDoor", () => {
 
   it("says when an optional one sent the request from a range that the list lacks", () => {
     const stale = azureFrontDoor({
-      trust: azureFrontDoorRanges.filter((range) => range !== "147.243.0.0/16"),
+      trust: azureFrontDoorRanges.filter((range) => !range.startsWith("147.243.")),
       profileId: PROFILE,
       required: false,
     });

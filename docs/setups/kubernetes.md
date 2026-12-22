@@ -62,7 +62,7 @@ On Amazon EKS, pods and nodes [share their subnets](https://docs.aws.amazon.com/
 
 ## A proxy in front of the ingress
 
-A CDN or an HTTP load balancer in front of the ingress goes second in the list. `edge: true` moves to it, except for `cloudflare`, which has it built in. The ingress has to see the address of this proxy and not a node's, so the section above applies here too. It also has to add to `X-Forwarded-For` instead of replacing it:
+A CDN or an HTTP load balancer in front of the ingress goes second in the list. `edge: true` moves to it, except for `azureFrontDoor` and `cloudflare`, which have it built in. The ingress has to see the address of this proxy and not a node's, so the section above applies here too. It also has to add to `X-Forwarded-For` instead of replacing it:
 
 | Ingress or gateway                                                                                                                            | What to set                                              |
 | --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
