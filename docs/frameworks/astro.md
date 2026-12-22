@@ -65,7 +65,7 @@ The address is `STRONG`, thanks to the secret. `treatAsStrong` says so, because 
 
 ## Let only some addresses in
 
-[A list of addresses](../guides/allow-or-block-addresses.md) belongs into Astro's [middleware](https://docs.astro.build/en/guides/middleware/). A path can be written in several ways, so ask for the route that Astro found, and not for the path:
+[A list of addresses](../guides/allow-or-block-addresses.md) belongs into Astro's [middleware](https://docs.astro.build/en/guides/middleware/). A path can be written in several ways, so don't compare it. Ask which file Astro found for it. `routePattern` starts with `/admin` for everything in `src/pages/admin/`:
 
 ```ts
 // src/middleware.ts
@@ -87,13 +87,13 @@ export const onRequest: MiddlewareHandler = (context, next) => {
 };
 ```
 
-Three things stay open:
+Some things stay open:
 
-- [Actions](https://docs.astro.build/en/guides/actions/) and [server islands](https://docs.astro.build/en/guides/server-islands/), also those of a page under `/admin`. Each has an address of its own, `/_actions/...` and `/_server-islands/...`. Ask for the visitor inside, or leave out the line with `routePattern`, so that the list covers the whole app.
-- Pages that Astro makes while building.
-- The files in `public/`.
+- Files outside that folder that answer under `/admin` as well, such as `src/pages/[...slug].astro` or `src/pages/[section]/things.astro`.
+- [Actions](https://docs.astro.build/en/guides/actions/) and [server islands](https://docs.astro.build/en/guides/server-islands/), also those of a page under `/admin`. Each has an address of its own, `/_actions/...` and `/_server-islands/...`. Ask for the visitor inside.
+- Pages that Astro makes while building, and the files in `public/`. Astro sends them without asking the middleware. To close them too, put the list into nginx.
 
-Astro sends the last two without asking the middleware. To close them as well, put the list into nginx.
+To close everything but the last point, leave `routePattern` out of the condition, so that the list covers the whole app.
 
 ## Keep the secret in your app
 
