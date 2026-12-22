@@ -57,6 +57,9 @@ export interface KoaAdapter<Proxies extends readonly AnyProxy[]> {
   ): (ctx: KoaContextLike, next: () => Promise<void>) => Promise<void>;
 }
 
+/** Koa's requests whose `protocol` is an adapter's answer. */
+const withProtocol = new WeakSet<object>();
+
 /** Whether Koa's `proxy` is on, and whether its `maxIpsCount` limits which entry of the header it takes. */
 function proxySetting(ctx: KoaContextLike): { trusts: boolean; counts: boolean } {
   const { proxy, maxIpsCount } = ctx.app as { proxy?: unknown; maxIpsCount?: unknown };
@@ -68,9 +71,9 @@ function proxySetting(ctx: KoaContextLike): { trusts: boolean; counts: boolean }
  * middleware, then `hopwalkKoa.resolve(ctx)` where the app needs it. It captures the input when each request
  * arrives, before the client can leave. `resolve(ctx)` builds the input late, and warns once, for a request
  * the middleware did not see. `ctx.protocol`, and with it `ctx.secure`, `ctx.href` and the cookies, say what
- * the visitor used, and stay Koa's own where hopwalk doesn't know it; after two adapters they are the first
- * one's. With a declared `requestType`, Koa's context is passed as `input.request`. On the first request it
- * warns when Koa's `proxy` is on, since the client can then choose what `ctx.ip` says.
+ * the visitor used, and stay Koa's or the app's own where hopwalk doesn't know it; after two adapters they
+ * are the first one's. With a declared `requestType`, Koa's context is passed as `input.request`. On the
+ * first request it warns when Koa's `proxy` is on, since the client can then choose what `ctx.ip` says.
  */
 export function koaAdapter<Proxies extends readonly AnyProxy[], Req>(
   hopwalk: Hopwalk<Proxies, Req> & KoaCompatible<Req>,
@@ -91,14 +94,19 @@ export function koaAdapter<Proxies extends readonly AnyProxy[], Req>(
   const middleware = (ctx: KoaContextLike, next: () => Promise<void>) => {
     adapter.capture(ctx);
     const { request } = ctx;
-    // Koa's own is on the prototype, so one that is here already is another adapter's, or the app's.
-    if (!Object.hasOwn(request, "protocol"))
-      Object.defineProperty(request, "protocol", {
+    // From the first adapter only: a session reads it after the route, and it must not change until then.
+    if (!withProtocol.has(request)) {
+      withProtocol.add(request);
+      const own = Object.getOwnPropertyDescriptor(request, "protocol");
+      const before = own
+        ? Object.defineProperty({}, "protocol", own)
+        : Object.getPrototypeOf(request);
+      // Leaves one of the app's own that can't be replaced, where Object.defineProperty would throw.
+      Reflect.defineProperty(request, "protocol", {
         configurable: true,
-        get: () =>
-          adapter.resolve(ctx).protocol ??
-          Reflect.get(Object.getPrototypeOf(request), "protocol", request),
+        get: () => adapter.resolve(ctx).protocol ?? Reflect.get(before, "protocol", request),
       });
+    }
     return next();
   };
   const guard =

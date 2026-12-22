@@ -2,9 +2,11 @@ import { request as httpRequest, type IncomingMessage } from "node:http";
 import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import { text } from "node:stream/consumers";
+import { setTimeout } from "node:timers/promises";
 import { nodeInput } from "@hopwalk/adapter-node";
 import {
   type AnyProxy,
+  Assurance,
   ConnectionKind,
   credential,
   Hopwalk,
@@ -60,9 +62,11 @@ async function serve<T>(
   }
 }
 
+/** Behind a proxy that says nothing about the protocol. */
+const silent = () => koaAdapter(behind(specialRanges.loopback));
 /** The app's own answer for the protocol. */
-const put = (): Koa.Middleware => (ctx, next) => {
-  Object.defineProperty(ctx.request, "protocol", { value: "https" });
+const put = (own: PropertyDescriptor) => (): Koa.Middleware => (ctx, next) => {
+  Object.defineProperty(ctx.request, "protocol", own);
   return next();
 };
 
@@ -95,9 +99,9 @@ describe.each([
     app.use(adapter);
     app.use((ctx) => {
       ctx.body = "bye";
-      setTimeout(() => {
+      void setTimeout(50).then(() => {
         afterwards = adapter.resolve(ctx).visitor?.ip;
-      }, 50);
+      });
     });
     await serve(app, async (ask) => {
       await ask("/", "X-Forwarded-For", "203.0.113.7");
@@ -120,7 +124,8 @@ describe.each([
     app.use(visitors);
     app.use(strangers);
     app.use((ctx, next) => lists[ctx.path]?.(ctx, next));
-    app.use((ctx) => {
+    app.use(async (ctx) => {
+      await setTimeout(1);
       ctx.body = "in";
     });
     await serve(app, async (ask) => {
@@ -147,22 +152,34 @@ describe.each([
   it.each<[string, string, boolean, (() => Koa.Middleware)[], object?]>([
     ["what the proxy says", "https", true, [nginx]],
     ["the app's own connection around the proxy", "http", false, [elsewhere]],
+    ["Koa's own when no proxy says it", "http", false, [silent]],
+    ["Koa's own with the setting proxy on", "https", true, [silent], { proxy: true }],
+    ["that of the first of two adapters", "https", true, [nginx, elsewhere]],
     [
-      "Koa's own when no proxy says it",
-      "http",
-      false,
-      [() => koaAdapter(behind(specialRanges.loopback))],
-    ],
-    [
-      "Koa's own with the setting proxy on",
+      "what the app put there before the adapter, when no proxy says it",
       "https",
       true,
-      [() => koaAdapter(behind(specialRanges.loopback))],
-      { proxy: true },
+      [put({ configurable: true, value: "https" }), silent],
     ],
-    ["that of the first of two adapters", "https", true, [nginx, elsewhere]],
-    ["what the app put there before the adapter", "https", true, [put, elsewhere]],
-    ["what the app puts there after the adapter", "https", true, [elsewhere, put]],
+    [
+      "what a getter of the app says, when no proxy says it",
+      "https",
+      true,
+      [put({ configurable: true, get: () => "https" }), silent],
+    ],
+    [
+      "the app's own connection also when the app copied the header of a visitor",
+      "http",
+      false,
+      [put({ configurable: true, value: "https" }), elsewhere],
+    ],
+    ["the app's own when it can't be replaced", "http", false, [put({ value: "http" }), nginx]],
+    [
+      "what the app puts there after the adapter",
+      "https",
+      true,
+      [elsewhere, put({ value: "https" })],
+    ],
   ])(
     "makes every way to ask for the protocol say %s",
     async (_title, protocol, secure, adapters, options) => {
@@ -203,7 +220,7 @@ describe.each([
         proxies: [
           proxy({ name: "nginx", trust: specialRanges.loopback, reads: { forwardedFor: 1 } }),
         ],
-        minimumAssurance: "WEAK",
+        minimumAssurance: Assurance.WEAK,
         onWarning,
       }),
     );
@@ -234,6 +251,20 @@ describe.each([
     await serve(app, (ask) => ask("/"));
     expect(onWarning.mock.calls.map(([{ code }]) => code)).toEqual(codes);
   });
+});
+
+it("refuses at start a list for strong addresses when the settings can never give one", () => {
+  const adapter = koaAdapter(
+    new Hopwalk({
+      proxies: [
+        proxy({ name: "nginx", trust: specialRanges.loopback, reads: { forwardedFor: 1 } }),
+      ],
+    }),
+  );
+  expect(() => adapter.allowOnly(["203.0.113.0/24"])).toThrow(/STRONG/);
+  expect(() =>
+    adapter.allowOnly(["203.0.113.0/24"], { minimumAssurance: Assurance.WEAK }),
+  ).not.toThrow();
 });
 
 describe("the options", () => {
