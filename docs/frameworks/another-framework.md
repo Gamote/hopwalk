@@ -117,26 +117,3 @@ export const hopwalkFastify = fastifyAdapter(hopwalk, {
   }),
 });
 ```
-
-## Pass hopwalk to a function
-
-If one file holds your settings and another creates the app, let the function take a `Hopwalk` with any list of proxies. A test can then pass different settings:
-
-```ts
-import Fastify from "fastify";
-import type { AnyProxy, Hopwalk } from "hopwalk";
-import { fastifyAdapter } from "@hopwalk/adapter-fastify";
-
-export async function createApp<Proxies extends readonly AnyProxy[]>(hopwalk: Hopwalk<Proxies>) {
-  const hopwalkFastify = fastifyAdapter(hopwalk);
-  const app = Fastify();
-  await app.register(hopwalkFastify);
-  app.get("/", (request) => {
-    const { visitor } = hopwalkFastify.resolve(request);
-    return { ip: visitor?.ip ?? "unknown" };
-  });
-  return app;
-}
-```
-
-Plain `Hopwalk` as the type would accept only settings without any proxies.

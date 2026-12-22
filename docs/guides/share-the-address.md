@@ -34,6 +34,29 @@ export async function routes(app: FastifyInstance) {
 
 So does the file that creates the app, which registers `hopwalkFastify` before `routes`. In Express it is the same with `expressAdapter`.
 
+## Pass hopwalk to a function
+
+If one file holds your settings and another creates the app, let the function take a `Hopwalk` with any list of proxies. A test can then pass different settings:
+
+```ts
+import Fastify from "fastify";
+import type { AnyProxy, Hopwalk } from "hopwalk";
+import { fastifyAdapter } from "@hopwalk/adapter-fastify";
+
+export async function createApp<Proxies extends readonly AnyProxy[]>(hopwalk: Hopwalk<Proxies>) {
+  const hopwalkFastify = fastifyAdapter(hopwalk);
+  const app = Fastify();
+  await app.register(hopwalkFastify);
+  app.get("/", (request) => {
+    const { visitor } = hopwalkFastify.resolve(request);
+    return { ip: visitor?.ip ?? "unknown" };
+  });
+  return app;
+}
+```
+
+Plain `Hopwalk` as the type would accept only settings without any proxies.
+
 ## Put the address on the request
 
 hopwalk doesn't add the visitor to the request. If you want to read the address there, add it yourself, right after the adapter and under a name that nothing else in your app uses. In Fastify you [decorate the request](https://fastify.dev/docs/latest/Reference/Decorators/):

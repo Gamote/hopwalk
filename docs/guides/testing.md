@@ -48,7 +48,7 @@ test("a visitor who goes around it", async () => {
 });
 ```
 
-These two tests are worth having in every app: one with a made-up address in front of the real one, and one that goes around the proxy. In your own project, import the function that creates your app, and [pass hopwalk to it](../frameworks/another-framework.md#pass-hopwalk-to-a-function) if a test needs other settings.
+These two tests are worth having in every app: one with a made-up address in front of the real one, and one that goes around the proxy. In your own project, import the function that creates your app, and [pass hopwalk to it](share-the-address.md#pass-hopwalk-to-a-function) if a test needs other settings.
 
 With more than one proxy, send what the last one sends. Behind Cloudflare and a load balancer, that is `cf-connecting-ip: 203.0.113.7` and `x-forwarded-for: 203.0.113.7, 172.68.4.9`, where the last address is one of Cloudflare's.
 

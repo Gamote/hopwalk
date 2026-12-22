@@ -185,4 +185,4 @@ export function country({ visitor }: ClientAddress, lookUp: (ip: string) => stri
 }
 ```
 
-To pass `hopwalk` itself to a function, see [Another framework](../frameworks/another-framework.md#pass-hopwalk-to-a-function).
+To pass `hopwalk` itself to a function, see [Share the address in your app](../guides/share-the-address.md#pass-hopwalk-to-a-function).
