@@ -15,6 +15,12 @@ import type { RequestState } from "./request-state.js";
 // way in, so each text also says when to change nothing.
 
 /**
+ * How many entries are searched for a visitor. Nobody has as many proxies in a row, and the sender can
+ * write more entries, but only to the left of what the proxies add.
+ */
+const MOST_ENTRIES = 32;
+
+/**
  * Whether the address a walk ended at looks like that of a proxy the settings don't name: it is private,
  * and further left in X-Forwarded-For comes a public one. The private ones in between can be other
  * proxies that are missing too. An entry that is no address ends the search, since nobody can say who
@@ -23,7 +29,7 @@ import type { RequestState } from "./request-state.js";
 export function proxyIsMissing(ip: IpBytes, state: RequestState): boolean {
   const category = ipCategory(ip);
   if (!PRIVATE_CATEGORIES.includes(category)) return false;
-  for (let index = state.cursor; ; index += 1) {
+  for (let index = state.cursor; index < state.cursor + MOST_ENTRIES; index += 1) {
     const next = state.forwardedFor().read(index, { allowPort: true });
     if (next.kind !== "address") return false;
     // A proxy that is read by a header can add the same address here as well.
@@ -33,6 +39,7 @@ export function proxyIsMissing(ip: IpBytes, state: RequestState): boolean {
     if (category === IpCategory.LOOPBACK && ipCategory(next.ip) !== IpCategory.LOOPBACK)
       return true;
   }
+  return false;
 }
 
 /** The text of `PROXY_NOT_IN_SETTINGS`. It names only a private address, never a visitor's. */

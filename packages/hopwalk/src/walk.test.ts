@@ -1209,15 +1209,20 @@ describe("a proxy that the settings don't name", () => {
     },
   );
 
-  it("reads a header full of private addresses in one pass, however long it is", () => {
-    const entries = ["10.50.1.1", "192.168.4.2", "fd00::5", "10.0.0.5"];
-    const long = Array.from({ length: 50_000 }, (_, index) => entries[index % entries.length]);
-    const result = walkThrough([], {
-      connection: tcp("10.0.0.5"),
-      headers: { "x-forwarded-for": long.join(", ") },
-    });
-    expect(result.caller?.assurance).toBe("STRONG");
-  });
+  it.each([
+    ["within them", 31, "WEAK"],
+    ["beyond them", 32, "STRONG"],
+  ])(
+    "looks at the last 32 addresses at most, so a long header costs little: %s",
+    (_, inside, expected) => {
+      const between = Array.from({ length: inside }, (_unused, index) => `10.1.0.${index % 3}`);
+      const result = walkThrough([], {
+        connection: tcp("10.0.0.5"),
+        headers: { "x-forwarded-for": ["203.0.113.7", ...between].join(", ") },
+      });
+      expect(result.caller?.assurance).toBe(expected);
+    },
+  );
 
   it("leaves the address of a machine that the read recognised as it is", () => {
     const monitored = defineProxy({
