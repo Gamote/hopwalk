@@ -63,6 +63,26 @@ describe("the settings are checked at construction", () => {
         } as never),
     ],
     [
+      "a proxy further out in a oneOf's list named like another proxy",
+      () =>
+        new Hopwalk({
+          proxies: [
+            alb(),
+            oneOf({
+              name: "way-in",
+              members: [
+                [
+                  proxy({ name: "a", trust: ["10.1.0.0/16"], reads: { forwardedFor: 1 } }),
+                  acme({ trust: acmeRanges }),
+                ],
+                proxy({ name: "b", trust: ["10.2.0.0/16"], reads: { forwardedFor: 1 } }),
+              ],
+            }),
+            acme({ trust: acmeRanges }),
+          ],
+        } as never),
+    ],
+    [
       "two unnamed proxies",
       () =>
         new Hopwalk({

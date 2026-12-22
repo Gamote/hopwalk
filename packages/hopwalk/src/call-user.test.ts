@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { tcp, walkThrough } from "../test/walk-helpers.js";
 import {
+  type AnyProxy,
   defineProxy,
   type HopwalkInput,
   ipRanges,
+  oneOf,
   proxy,
   specialRanges,
   type Trusted,
@@ -217,29 +219,45 @@ describe("a call outside the declarations fails, whatever the function returns",
 });
 
 describe("a header source that breaks its contract", () => {
-  it("makes the request INTERNAL_ERROR wherever it starts, even inside a user function that catches it", () => {
-    const catching = defineProxy({
-      ...base,
-      credentials: ["token"],
-      trust: (at: { credential(name: string, fn: (input: HopwalkInput) => boolean): unknown }) =>
-        at.credential("token", (input) => {
-          try {
-            return input.headers.get("x-token") === "s";
-          } catch {
-            return true;
-          }
+  it.each<[string, (proxy: AnyProxy) => AnyProxy]>([
+    ["a proxy", (proxy) => proxy],
+    [
+      "a member of a oneOf",
+      (proxy) =>
+        oneOf({
+          name: "way-in",
+          members: [
+            proxy,
+            defineProxy({ ...base, name: "other", trust: ["10.99.0.0/16"] } as unknown as Spec),
+          ] as never,
         }),
-    } as unknown as Spec);
-    const result = walkThrough([catching], {
-      connection: tcp("10.20.0.5"),
-      headers: {
-        get: () => {
-          throw new Error("broken source");
+    ],
+  ])(
+    "makes the request INTERNAL_ERROR at %s, even inside a user function that catches it",
+    (_, placed) => {
+      const catching = defineProxy({
+        ...base,
+        credentials: ["token"],
+        trust: (at: { credential(name: string, fn: (input: HopwalkInput) => boolean): unknown }) =>
+          at.credential("token", (input) => {
+            try {
+              return input.headers.get("x-token") === "s";
+            } catch {
+              return true;
+            }
+          }),
+      } as unknown as Spec);
+      const result = walkThrough([placed(catching)], {
+        connection: tcp("10.20.0.5"),
+        headers: {
+          get: () => {
+            throw new Error("broken source");
+          },
         },
-      },
-    });
-    expect(result.caller).toBeUndefined();
-    expect(result.stoppedAt).toEqual({ proxy: "gateway", reason: "INTERNAL_ERROR" });
-    expect(result.codes).toEqual(["INTERNAL_ERROR"]);
-  });
+      });
+      expect(result.caller).toBeUndefined();
+      expect(result.stoppedAt).toEqual({ proxy: "gateway", reason: "INTERNAL_ERROR" });
+      expect(result.codes).toEqual(["INTERNAL_ERROR"]);
+    },
+  );
 });

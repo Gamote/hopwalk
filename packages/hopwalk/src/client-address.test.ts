@@ -341,6 +341,35 @@ describe("explain()", () => {
       ],
     ],
     [
+      "a proxy that repeats and never reports an address outside its ranges",
+      () =>
+        new Hopwalk({
+          proxies: [
+            proxy({
+              name: "cluster",
+              trust: ["10.0.0.0/16"],
+              reads: { forwardedFor: 1 },
+              repeats: true,
+            }),
+          ],
+        }).resolve({
+          connection: tcp("10.0.9.9"),
+          headers: headersOf({ "x-forwarded-for": "10.0.5.2, 10.0.5.1" }),
+        }),
+      [
+        "connection: TCP 10.0.9.9",
+        "proxy cluster: REPORT_FAILED, WEAK, 3 in a row, reason REPORT_MISSING",
+        "client: none",
+        "fully trusted: no",
+        "stopped at: cluster, REPORT_MISSING",
+        "see https://github.com/Gamote/hopwalk/blob/main/docs/guides/troubleshooting.md#report_missing",
+        "anomaly: REPORT_MISSING, INTEGRITY (proxy cluster)",
+        "read x-forwarded-for: address, 9 characters, 10.0.5.1",
+        "read x-forwarded-for: address, 8 characters, 10.0.5.2",
+        "read x-forwarded-for: 2 of 3 addresses",
+      ],
+    ],
+    [
       "a platform start",
       () =>
         new Hopwalk().resolve({
