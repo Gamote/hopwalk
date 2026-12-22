@@ -80,6 +80,18 @@ describe("given something it can't read", () => {
     ["a Web request", new Request(`https://${secret}/`)],
     ["a kind in small letters", { connection: { kind: "tcp", address: secret }, headers }],
     ["a platform without a name", { connection: { kind: "PLATFORM", address: secret }, headers }],
+    [
+      "an object where the address belongs, as Bun's requestIP gives it",
+      { connection: { kind: ConnectionKind.TCP, address: { address: secret } }, headers },
+    ],
+    [
+      "a number for the address of a PROXY connection",
+      { connection: { kind: ConnectionKind.PROXY_PROTOCOL, address: 1, source: secret }, headers },
+    ],
+    [
+      "a list for a platform's address",
+      { connection: { kind: ConnectionKind.PLATFORM, name: "host", address: [secret] }, headers },
+    ],
     ["the unreadable input", unreadableInput()],
   ])("says once what it takes: %s", (_, given) => {
     const onWarning = vi.fn<(warning: HopwalkWarning) => void>();
@@ -91,7 +103,7 @@ describe("given something it can't read", () => {
         {
           code: "INPUT_UNREADABLE",
           message:
-            "hopwalk: resolve() was given something that isn't an input, so there is no visitor. It takes { connection, headers }, and connection.kind is one of ConnectionKind. If nodeInput() or another function made the input, give that function the request that it is made for. See https://github.com/Gamote/hopwalk/blob/main/docs/reference/codes.md#input_unreadable",
+            "hopwalk: resolve() was given something that isn't an input, so there is no visitor. It takes { connection, headers }. connection.kind is one of ConnectionKind, and connection.address is text. If nodeInput() or another function made the input, give that function the request that it is made for. See https://github.com/Gamote/hopwalk/blob/main/docs/reference/codes.md#input_unreadable",
         },
       ],
     ]);

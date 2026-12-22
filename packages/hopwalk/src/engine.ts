@@ -169,7 +169,7 @@ export class Engine {
       "resolve",
       WarningCode.INPUT_UNREADABLE,
       () =>
-        "hopwalk: resolve() was given something that isn't an input, so there is no visitor. It takes { connection, headers }, and connection.kind is one of ConnectionKind. If nodeInput() or another function made the input, give that function the request that it is made for",
+        "hopwalk: resolve() was given something that isn't an input, so there is no visitor. It takes { connection, headers }. connection.kind is one of ConnectionKind, and connection.address is text. If nodeInput() or another function made the input, give that function the request that it is made for",
     );
   }
 
