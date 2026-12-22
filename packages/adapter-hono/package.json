@@ -58,7 +58,7 @@
     "@hopwalk/adapter-node": "workspace:^"
   },
   "peerDependencies": {
-    "hono": ">=4",
+    "hono": ">=4.1",
     "hopwalk": "workspace:^"
   },
   "devDependencies": {
