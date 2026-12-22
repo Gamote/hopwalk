@@ -27,7 +27,7 @@ export type RequestOf<A> = A extends Hopwalk<infer _Proxies, infer Req> ? Req : 
 
 /**
  * Works out who connected, from the proxies in front of the app, nearest the app first.
- * `new Hopwalk()` with nothing configured gives the connection's own address and reads no header.
+ * `new Hopwalk()` with nothing configured gives the connection's own address, never one from a header.
  * The settings are checked when it is constructed, and a mistake throws `HopwalkConfigError`.
  * `resolve` never throws: a failure inside the library gives a result with `INTERNAL_ERROR` and no
  * client.

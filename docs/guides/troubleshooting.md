@@ -56,7 +56,7 @@ The output never contains the text of a header, so it is safe to log. It does co
 
 The line `stopped at` in `explain()` names the proxy and the reason, and the link after it leads to the reason below. A reason that comes from [your own proxy](write-a-proxy.md) has no link.
 
-If there is no such line, look at `fully trusted`. When it says `yes`, the address is `WEAK` and you asked for `STRONG`, and [What `trust` takes](../reference/settings.md#what-trust-takes) shows how to get a `STRONG` one. When it says `no`, the `anomaly` line tells you why. `FOREIGN_WORKER`, for example, means that a Cloudflare Worker sent the request. If it is yours, add its zone to [`workerZones`](../reference/settings.md#cloudflare).
+If there is no such line, look at `fully trusted`. When it says `yes`, the address is `WEAK` and you asked for `STRONG`, and [What `trust` takes](../reference/settings.md#what-trust-takes) shows how to get a `STRONG` one. If it is your proxy's address and not the visitor's, [a proxy is missing](#i-get-the-proxys-address-or-the-same-one-for-everybody). When it says `no`, the `anomaly` line tells you why. `FOREIGN_WORKER`, for example, means that a Cloudflare Worker sent the request. If it is yours, add its zone to [`workerZones`](../reference/settings.md#cloudflare).
 
 ### `NOT_TRUSTED`
 

@@ -349,6 +349,58 @@ describe("deployments", () => {
     expect(get).not.toHaveBeenCalled();
   });
 
+  it("a proxy missing from the settings, the only one or a second one: its address, only weak, so an allow-list for the inside stays closed", () => {
+    const inside = ipRanges([specialRanges.loopback, specialRanges.privateIpv4]);
+    const forgotten = new Hopwalk().resolve({
+      connection: tcp("127.0.0.1"),
+      headers: new Headers({ "x-forwarded-for": "203.0.113.7" }),
+    });
+    const secondMissing = new Hopwalk({ proxies: [awsAlb({ trust: LB })] }).resolve({
+      connection: tcp("10.10.3.21"),
+      headers: new Headers({ "x-forwarded-for": "203.0.113.7, 10.10.0.9" }),
+    });
+    for (const [who, ip] of [
+      [forgotten, "127.0.0.1"],
+      [secondMissing, "10.10.0.9"],
+    ] as const) {
+      expect(who.clientWith({ minimumAssurance: Assurance.WEAK })?.ip).toBe(ip);
+      const strong = who.clientWith({ minimumAssurance: Assurance.STRONG });
+      expect(strong !== undefined && inside.has(strong.ip)).toBe(false);
+      expect(who.explain()).toContain(`client: ${ip} via `);
+      expect(who.client?.assurance).toBe("WEAK");
+    }
+  });
+
+  it("a frontend server that calls the API for a visitor: named as a proxy, the visitor; without the header, its own address", () => {
+    const frontend = {
+      name: "frontend",
+      trust: ipRanges(["10.0.0.7"], { exclusive: "only the frontend server has this address" }),
+      reads: { forwardedFor: 1 },
+    } as const;
+    const ask = (
+      hopwalk: { resolve(input: HopwalkInput): ClientAddress },
+      address: string,
+      forwardedFor?: string,
+    ) =>
+      hopwalk
+        .resolve({
+          connection: tcp(address),
+          headers: new Headers(
+            forwardedFor === undefined ? {} : { "x-forwarded-for": forwardedFor },
+          ),
+        })
+        .clientWith({ minimumAssurance: Assurance.STRONG })?.ip;
+    const direct = new Hopwalk({ proxies: [proxy(frontend)] });
+    expect(ask(direct, "10.0.0.7", "203.0.113.7")).toBe("203.0.113.7");
+    expect(ask(direct, "10.0.0.7")).toBeUndefined();
+    const throughBalancer = new Hopwalk({
+      proxies: [awsAlb({ trust: LB }), proxy({ ...frontend, required: false })],
+    });
+    expect(ask(throughBalancer, "10.10.3.21", "203.0.113.7, 10.0.0.7")).toBe("203.0.113.7");
+    expect(ask(throughBalancer, "10.10.3.21", "192.0.2.1, 198.51.100.4")).toBe("198.51.100.4");
+    expect(ask(new Hopwalk(), "10.0.0.7")).toBe("10.0.0.7");
+  });
+
   it("nginx on loopback, exclusive, with X-Forwarded-For: the appended entry, strong", () => {
     const nginx = proxy({
       name: "nginx",

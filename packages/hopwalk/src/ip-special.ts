@@ -79,7 +79,7 @@ const COMPILED: readonly (readonly [IpCategory, readonly Cidr[]])[] = TABLE.map(
 );
 
 /** What a machine inside a network can have, and a visitor from the internet can't. */
-const PRIVATE_CATEGORIES: readonly IpCategory[] = [
+export const PRIVATE_CATEGORIES: readonly IpCategory[] = [
   IpCategory.PRIVATE_IPV4,
   IpCategory.LOOPBACK,
   IpCategory.LINK_LOCAL,

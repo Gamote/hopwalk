@@ -88,7 +88,7 @@ import { Hopwalk } from "hopwalk";
 const hopwalk = new Hopwalk();
 ```
 
-The visitor is whoever connects, and no header is read. The address is `STRONG`.
+The visitor is whoever connects, and hopwalk takes no address from a header. The address is `STRONG`, unless it looks like that of [a proxy missing from your settings](../how-it-works.md#a-proxy-missing-from-your-settings).
 
 ## nginx, Caddy, Traefik or HAProxy
 

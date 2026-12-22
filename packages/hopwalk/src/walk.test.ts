@@ -684,6 +684,86 @@ describe("the assurance of the caller", () => {
   });
 });
 
+describe("a proxy that the settings don't name", () => {
+  const balancer = proxy({ name: "lb", trust: LB, reads: { forwardedFor: 1 } });
+  const second = proxy({
+    name: "second",
+    trust: ipRanges(["10.10.0.9"], { exclusive: "only the second proxy has this address" }),
+    reads: { forwardedFor: 1 },
+  });
+  const cdn = {
+    name: "cdn",
+    trust: ["104.16.0.0/16"],
+    reads: { header: "cf-connecting-ip" },
+  } as const;
+  const byHeader = proxy({
+    name: "nginx",
+    trust: LB,
+    reads: { header: "x-real-ip", appendsForwardedFor: false },
+  });
+
+  it.each([
+    ["nginx on this machine, a visitor", [], "127.0.0.1", "203.0.113.7", "WEAK"],
+    ["nginx on this machine, a visitor from the office", [], "127.0.0.1", "10.50.1.1", "WEAK"],
+    ["a proxy on another machine", [], "10.0.0.5", "203.0.113.7", "WEAK"],
+    ["a proxy that connects over IPv6", [], "fd00::5", "2001:db8::7", "WEAK"],
+    ["a proxy that writes ports", [], "10.0.0.5", "203.0.113.7:4711", "WEAK"],
+    ["a visitor who writes one", [], "198.51.100.4", "203.0.113.7", "STRONG"],
+    ["curl on this machine", [], "127.0.0.1", undefined, "STRONG"],
+    ["a development server that adds its own", [], "127.0.0.1", "::1", "STRONG"],
+    ["a machine inside that calls directly", [], "10.0.0.8", undefined, "STRONG"],
+    ["the office behind a company proxy", [], "10.0.0.5", "10.50.1.1", "STRONG"],
+    ["an entry that is no address", [], "10.0.0.5", "unknown", "STRONG"],
+    ["a second one", [balancer], "10.10.3.21", "203.0.113.7, 10.20.0.9", "WEAK"],
+    ["a third one", [balancer, second], "10.10.3.21", "203.0.113.7, 10.20.0.9, 10.10.0.9", "WEAK"],
+    [
+      "one before an optional CDN",
+      [balancer, proxy({ ...cdn, required: false })],
+      "10.10.3.21",
+      "203.0.113.7, 10.20.0.9",
+      "WEAK",
+    ],
+    [
+      "one before a oneOf",
+      [balancer, oneOf({ name: "front", members: [proxy(cdn), second], required: false })],
+      "10.10.3.21",
+      "203.0.113.7, 10.20.0.9",
+      "WEAK",
+    ],
+    [
+      "a visitor who writes one, by proxy",
+      [balancer],
+      "10.10.3.21",
+      "192.0.2.1, 203.0.113.7",
+      "STRONG",
+    ],
+    ["a machine inside that calls by proxy", [balancer], "10.10.3.21", "10.10.5.7", "STRONG"],
+    ["one in front of a proxy read by header", [byHeader], "10.10.3.21", "203.0.113.7", "WEAK"],
+  ])(
+    "makes the address weak only where one is missing: %s",
+    (_, proxies, address, header, expected) => {
+      const result = walkThrough(proxies, {
+        connection: { kind: ConnectionKind.TCP, address },
+        headers: {
+          "x-real-ip": "10.20.0.9",
+          ...(header === undefined ? {} : { "x-forwarded-for": header }),
+        },
+      });
+      expect(result.caller?.assurance).toBe(expected);
+      expect(result.fullyTrusted).toBe(true);
+    },
+  );
+
+  it("leaves the address as it is after a stop at a required proxy, which clientWith refuses anyway", () => {
+    const result = walkThrough([balancer], {
+      connection: { kind: ConnectionKind.TCP, address: "127.0.0.1" },
+      headers: { "x-forwarded-for": "203.0.113.7" },
+    });
+    expect(result.fullyTrusted).toBe(false);
+    expect(result.caller?.assurance).toBe("STRONG");
+  });
+});
+
 describe("the X-Forwarded-For cursor", () => {
   it("starts after the entries a platform says it appended", () => {
     const front = proxy({

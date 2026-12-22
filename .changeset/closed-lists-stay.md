@@ -1,0 +1,11 @@
+---
+"hopwalk": minor
+"@hopwalk/adapter-aws-lambda": minor
+"@hopwalk/adapter-express": minor
+"@hopwalk/adapter-fastify": minor
+"@hopwalk/adapter-node": minor
+"@hopwalk/proxy-aws-alb": minor
+"@hopwalk/proxy-cloudflare": minor
+---
+
+An address that looks like that of a proxy missing from your settings is now `WEAK` instead of `STRONG`: a private one, when the next address in `X-Forwarded-For` is public. `clientWith({ minimumAssurance: Assurance.STRONG })` then returns nothing, so an allow-list for your own network no longer lets every visitor in because of a forgotten proxy. If you ask for `STRONG` and get no address any more, add that proxy to `proxies`. If the address belongs to a server of yours that calls your app itself, let it leave `X-Forwarded-For` out.

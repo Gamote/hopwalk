@@ -5,6 +5,13 @@ import type { Position, ProxyDef } from "./define-proxy.js";
 import { FORWARDED_FOR } from "./headers.js";
 import { CONNECTION, ConnectionKind } from "./input.js";
 import type { IpBytes } from "./ip-parse.js";
+import {
+  AddressSource,
+  allowedFrom,
+  IpCategory,
+  ipCategory,
+  PRIVATE_CATEGORIES,
+} from "./ip-special.js";
 import type { RequiredOption } from "./proxy-spec.js";
 import { runRead } from "./read-context.js";
 import type { RequestState } from "./request-state.js";
@@ -81,6 +88,21 @@ function forwardsNothing(proxy: ProxyDef, state: RequestState): boolean {
 }
 
 /**
+ * Whether the address a walk ended at looks like that of a proxy the settings don't name: it is private,
+ * and the next X-Forwarded-For entry is an address from further out. A visitor from the internet can't
+ * cause that, since theirs is public.
+ */
+function proxyIsMissing(ip: IpBytes, state: RequestState): boolean {
+  const category = ipCategory(ip);
+  if (!PRIVATE_CATEGORIES.includes(category)) return false;
+  const next = state.forwardedFor().read(state.cursor, { allowPort: true });
+  if (next.kind !== "address") return false;
+  if (allowedFrom(next.ip, AddressSource.EDGE)) return true;
+  // Only this machine connects from loopback, so any other address there came through a proxy on it.
+  return category === IpCategory.LOOPBACK && ipCategory(next.ip) !== IpCategory.LOOPBACK;
+}
+
+/**
  * Walks outward from the connection through the proxies, nearest the app first: each proxy is checked,
  * then read, and its report becomes the current address. A failed check stops the walk with the
  * current address as the caller; a trusted proxy without a valid report leaves no caller; a request
@@ -138,15 +160,13 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
       infrastructure: false,
     };
     let path: Assurance = startAssurance;
-    const callerNow = (): CallerData | undefined =>
-      current.ip === undefined
-        ? undefined
-        : {
-            ip: current.ip,
-            via: current.via,
-            assurance: path,
-            infrastructure: current.infrastructure,
-          };
+    const callerNow = (): CallerData | undefined => {
+      const { ip, via, infrastructure } = current;
+      if (ip === undefined) return undefined;
+      if (path === Assurance.STRONG && !notFullyTrusted && proxyIsMissing(ip, state))
+        path = Assurance.WEAK;
+      return { ip, via, assurance: path, infrastructure };
+    };
     const checkFailed = (
       name: string,
       reason: string,
