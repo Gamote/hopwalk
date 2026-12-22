@@ -77,7 +77,8 @@ import { resolveRequest } from "@/lib/visitor";
 const office = ipRanges(["198.51.100.0/24"]);
 
 export async function proxy(request: NextRequest) {
-  if (!request.nextUrl.pathname.toLowerCase().startsWith("/admin")) return;
+  const path = decodeURIComponent(request.nextUrl.pathname).toLowerCase();
+  if (!path.startsWith("/admin")) return;
   const result = await resolveRequest();
   const visitor = result.clientWith({ minimumAssurance: Assurance.STRONG });
   if (visitor === undefined || !office.has(visitor.ip)) {
@@ -87,9 +88,18 @@ export async function proxy(request: NextRequest) {
 }
 ```
 
-Next.js doesn't log whom you refuse, so the function does. It compares the path in small letters and has no [`matcher`](https://nextjs.org/docs/app/api-reference/file-conventions/proxy#matcher), because that one takes `/ADMIN` for another path than `/admin`. The [`rewrites`](https://nextjs.org/docs/app/api-reference/config/next-config-js/rewrites) of Next.js don't, so a stranger could get past the list to a path that is rewritten.
+Next.js doesn't log whom you refuse, so the function does. It decodes the path first, because `/%61dmin/plan.txt` leads to the same file as `/admin/plan.txt`. It compares in small letters and has no [`matcher`](https://nextjs.org/docs/app/api-reference/file-conventions/proxy#matcher), because that one takes `/ADMIN` for another path than `/admin`. The [`rewrites`](https://nextjs.org/docs/app/api-reference/config/next-config-js/rewrites) of Next.js don't, so a stranger could get past the list to a path that is rewritten.
 
 In Next.js 15 the file is called `middleware.ts` and its function `middleware`, and it needs `export const config = { runtime: "nodejs" }`. That works from 15.5 on.
+
+The list doesn't see what is under `/admin` when Next.js gives it out under another path as well:
+
+- An [intercepting route](https://nextjs.org/docs/app/api-reference/file-conventions/intercepting-routes) has a path of its own. Everybody gets the page in `app/@modal/(.)admin/users` under `/(.)admin/users`.
+- A rewrite of yours can lead to `/admin` from a path that isn't in the list.
+
+If you have one of these, leave out the two lines with `path`, so that the list covers the whole app.
+
+[`next/image`](https://nextjs.org/docs/app/api-reference/components/image) asks for a picture without the visitor's headers. So nobody sees one that the list covers, not even the office. Write [`unoptimized`](https://nextjs.org/docs/app/api-reference/components/image#unoptimized) on it, and the browser asks for the picture itself.
 
 A server action has no path of its own. It is called at the path of the page that uses it, so a second page outside the list opens it to everyone. In Next.js 15 it is enough that such a page uses anything from the same file. Next.js therefore [advises you](https://nextjs.org/docs/app/api-reference/file-conventions/proxy#execution-order) to check inside the action as well, and you can ask `office` there in the same way.
 
@@ -101,7 +111,8 @@ The secret arrives with the other headers, and Next.js passes all of them on whe
 import { type NextRequest, NextResponse } from "next/server";
 
 export function proxy(request: NextRequest) {
-  if (!request.nextUrl.pathname.toLowerCase().startsWith("/partner")) return;
+  const path = decodeURIComponent(request.nextUrl.pathname).toLowerCase();
+  if (!path.startsWith("/partner")) return;
   const headers = new Headers(request.headers);
   headers.delete("x-nginx-secret");
   return NextResponse.next({ request: { headers } });
