@@ -280,6 +280,74 @@ describe("the settings are checked at construction", () => {
     });
   });
 
+  describe("an entry behind a proxy that repeats", () => {
+    const reads = { forwardedFor: 1 } as const;
+    const pods = proxy({ name: "pods", trust: ["10.0.0.0/16"], reads, repeats: true });
+    const behind = (trust: unknown, name = "behind") =>
+      proxy({ name, trust: trust as readonly string[], reads });
+    const secret = credential("secret", (input) => input.headers.get("x-secret") === "1");
+    const inside = behind(["10.0.5.0/24"]);
+    const outside = behind(["172.64.0.0/13"], "outside");
+    const wayIn = (...members: readonly unknown[]) =>
+      oneOf({ name: "way-in", members: members as never });
+
+    it.each<[string, readonly AnyProxy[]]>([
+      ["the same ranges", [pods, behind(["10.0.0.0/16"])]],
+      ["a part of them", [pods, inside]],
+      ["a part of them, and a secret", [pods, behind([ipRanges(["10.0.5.0/24"]), secret])]],
+      [
+        "a part of them, behind one that isn't required",
+        [
+          proxy({
+            name: "pods",
+            trust: ["10.0.0.0/16"],
+            reads,
+            repeats: true,
+            required: false,
+          }),
+          inside,
+        ],
+      ],
+      ["a part of them, in a list of a oneOf", [wayIn([pods, inside], outside)]],
+      ["a part of them, as the first of a oneOf's member", [pods, wayIn(outside, [inside])]],
+    ])("is refused when it is trusted by %s", (_, proxies) => {
+      expect(() => new Hopwalk({ proxies })).toThrow(
+        expect.objectContaining({
+          code: ConfigErrorCode.INVALID_OPTION,
+          message: expect.stringContaining(
+            "behind can never be used, because every address in its trust is also in the trust of pods, which repeats",
+          ),
+        }),
+      );
+    });
+
+    it.each<[string, readonly AnyProxy[]]>([
+      ["ranges that are only partly inside", [pods, behind(["10.0.5.0/24", "10.9.0.0/16"])]],
+      ["a secret alone", [pods, behind(secret)]],
+      [
+        "a function",
+        [
+          pods,
+          defineProxy({
+            name: "behind",
+            trust: (at) => at.inRanges(ipRanges(["10.0.5.0/24"])),
+            reads,
+            read: (at) => at.forwardedFor(1),
+          }),
+        ],
+      ],
+      ["a part of them, with another proxy between the two", [pods, outside, inside]],
+      ["a part of them, and it is the nearer one", [inside, pods]],
+      ["a part of them, on another way", [wayIn(outside, [pods]), inside]],
+      [
+        "the same ranges, and nothing repeats",
+        [behind(["10.0.0.0/16"], "pods"), behind(["10.0.0.0/16"])],
+      ],
+    ])("starts when it is trusted by %s", (_, proxies) => {
+      expect(configErrorCode(() => new Hopwalk({ proxies }))).toBeUndefined();
+    });
+  });
+
   it("lets an edge with allowPrivate report a private address", () => {
     const office = proxy({
       name: "office",

@@ -11,9 +11,11 @@ import {
   type RequestOfProxy,
   type UniqueProxies,
 } from "./define-proxy.js";
+import { isWithin } from "./ip-ranges.js";
 import type { Problem } from "./literal-checks.js";
 import type { OneOfView } from "./one-of.js";
 import { WhenNotFirst } from "./proxy-spec.js";
+import { requiredRanges } from "./trust.js";
 import type { HopwalkWarning } from "./warnings.js";
 
 declare const REQUEST_TYPE_BRAND: unique symbol;
@@ -95,16 +97,23 @@ export function allNames(positions: readonly Position[]): readonly string[] {
 interface Placed {
   readonly proxy: ProxyDef;
   readonly nearer: readonly ProxyDef[];
+  /** The one directly before it on that way; undefined for the first. */
+  readonly nearest: Position | undefined;
 }
 
-function placed(positions: readonly Position[], nearer: readonly ProxyDef[] = []): Placed[] {
+function placed(
+  positions: readonly Position[],
+  nearer: readonly ProxyDef[] = [],
+  nearest?: Position,
+): Placed[] {
   let before = nearer;
-  return positions.flatMap((position) => {
+  return positions.flatMap((position, index) => {
     const here = before;
+    const nearestHere = index === 0 ? nearest : positions[index - 1];
     before = [...before, ...proxyDefs([position])];
     return position.kind === "one-of"
-      ? position.members.flatMap((member) => placed(member, here))
-      : [{ proxy: position, nearer: here }];
+      ? position.members.flatMap((member) => placed(member, here, nearestHere))
+      : [{ proxy: position, nearer: here, nearest: nearestHere }];
   });
 }
 
@@ -147,6 +156,17 @@ export function checkSettings(raw: unknown): {
   }
 
   const everywhere = placed(positions);
+  for (const { proxy, nearest } of everywhere) {
+    const ranges = requiredRanges(proxy.trust);
+    if (nearest?.kind !== "proxy" || nearest.repeats === undefined || ranges === undefined)
+      continue;
+    // Only directly behind it: a proxy between the two can report an address in these ranges.
+    if (isWithin(ranges, [nearest.repeats]))
+      throw new HopwalkConfigError(
+        ConfigErrorCode.INVALID_OPTION,
+        `${proxy.name} can never be used, because every address in its trust is also in the trust of ${nearest.name}, which repeats and takes them all; take ${proxy.name} out, or correct the ranges`,
+      );
+  }
   for (const { proxy, nearer } of everywhere) {
     if (nearer.length === 0) continue;
     const firstOnly =

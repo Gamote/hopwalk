@@ -18,6 +18,7 @@ import { isWithin } from "./ip-ranges.js";
 import type { Simplify, UnionToIntersection } from "./literal-checks.js";
 import { checkName, checkRequired, type RequiredOption, uniqueNames } from "./proxy-spec.js";
 import { allNames } from "./settings.js";
+import { requiredRanges } from "./trust.js";
 
 /** A `oneOf` position as the library holds it. */
 export interface OneOfDef {
@@ -144,20 +145,28 @@ function memberDef(member: unknown, name: string): OneOfMemberDef {
 }
 
 /**
- * Refuses a member that can never be chosen, because another one is trusted at each of its addresses.
- * Only between proxies that are trusted by ranges alone: a credential can tell two with the same ranges
- * apart, and nobody knows beforehand what a function will say.
+ * Refuses a member that can never be chosen, because at each of its addresses another one passes too,
+ * trusted by ranges alone. A credential of its own doesn't help it then: the other one still passes.
  */
 function refuseUnreachable(members: readonly OneOfMemberDef[], name: string): void {
-  const known = members.flatMap(([{ name: member, trust }]) =>
-    trust?.kind === "ranges" ? [{ member, ranges: trust.ranges }] : [],
-  );
-  for (const { member, ranges } of known) {
-    const other = known.find((one) => one.member !== member && isWithin(ranges, one.ranges));
-    if (other !== undefined)
-      throw new HopwalkConfigError(
-        ConfigErrorCode.ONE_OF_MEMBER_UNREACHABLE,
-        `${member} in ${name} can never be chosen, because every address in its trust is also in the trust of ${other.member}; correct the ranges, or give each of the two a credential of its own`,
+  const proxies = members.map(([first]) => first);
+  for (const { name: member, trust } of proxies) {
+    const ranges = requiredRanges(trust);
+    if (ranges === undefined) continue;
+    const coveredBy = (others: readonly ProxyDef[]) =>
+      isWithin(
+        ranges,
+        others.flatMap((other) => (other.trust?.kind === "ranges" ? [other.trust.ranges] : [])),
       );
+    const others = proxies.filter((other) => other.name !== member);
+    if (!coveredBy(others)) continue;
+    const needed = others.reduce((kept, other) => {
+      const without = kept.filter((one) => one !== other);
+      return coveredBy(without) ? without : kept;
+    }, others);
+    throw new HopwalkConfigError(
+      ConfigErrorCode.ONE_OF_MEMBER_UNREACHABLE,
+      `${member} in ${name} can never be chosen, because every address in its trust is also in the trust of ${needed.map((other) => other.name).join(" or ")}; correct the ranges, or give each of them a credential of its own`,
+    );
   }
 }

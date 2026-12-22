@@ -168,7 +168,7 @@ Every machine in these ranges can make up a visitor, so the address is `WEAK`. I
 This also follows from how it works:
 
 - `trust` has to be ranges and nothing else, and `reads` has to be `{ forwardedFor: 1 }`. If the nearest proxy sends a secret, give it an entry of its own, followed by the one that repeats with `required: false`.
-- No proxy further out can connect from the same ranges, because hopwalk would take it for one of these.
+- The next proxy in your list can't connect from the same ranges, because hopwalk would take it for one of these. If all its addresses are among them, your app doesn't start.
 - `edge: true` is about the address that is left at the end. The addresses of the proxies themselves may be private.
 
 ## `awsAlb`
@@ -252,7 +252,7 @@ A member is a proxy, or a list of proxies that stand one behind the other, the n
 
 A member can't have a `required` of its own, and neither can the first proxy of a list. The others in the list can.
 
-Exactly one member has to fit. When a request fits two, it gets no address, and the anomaly is [`AMBIGUOUS_PROXY`](codes.md#anomalies). If all addresses of one member also belong to another one, that would happen every time, so your app doesn't start. Two members can share their addresses only when you tell them apart by a [`credential`](#credential) each.
+Exactly one member has to fit. When a request fits two, it gets no address, and the anomaly is [`AMBIGUOUS_PROXY`](codes.md#anomalies). If other members are trusted by their addresses alone, and all addresses of one member are among theirs, that would happen every time, so your app doesn't start. Two members can share their addresses only when you tell them apart by a [`credential`](#credential) each.
 
 In the result, `result.at(name).view?.chosen` is the name of the proxy that the request came through, or `undefined` if it came through none. For a list, it is the name of its first proxy.
 

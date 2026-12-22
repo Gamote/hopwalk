@@ -149,9 +149,9 @@ function cidrWithin(inner: Cidr, outer: Cidr): boolean {
   );
 }
 
-/** Whether every address of `inner` is in `outer` too, however each of them is cut into ranges. */
-export function isWithin(inner: IpRanges, outer: IpRanges): boolean {
-  const { cidrs } = readRangesData(outer);
+/** Whether every address of `inner` is in one of `outer` too, however each of them is cut into ranges. */
+export function isWithin(inner: IpRanges, outer: readonly IpRanges[]): boolean {
+  const cidrs = outer.flatMap((set) => readRangesData(set).cidrs);
   return readRangesData(inner).cidrs.every((cidr) => isCovered(cidr, cidrs));
 }
 

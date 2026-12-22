@@ -254,6 +254,11 @@ export function planTrust(value: unknown, proxy: string): TrustPlan {
   return { kind: "parts", ranges: sets[0], credentials };
 }
 
+/** The ranges outside which this plan never passes, whatever else it asks for. */
+export function requiredRanges(plan: TrustPlan | undefined): IpRanges | undefined {
+  return plan === undefined || plan.kind === "exclusive-connection" ? undefined : plan.ranges;
+}
+
 /** The credential names a plan holds, unscoped. */
 export function credentialNames(plan: TrustPlan): readonly string[] {
   return plan.kind === "parts" ? plan.credentials.map(({ name }) => name) : [];

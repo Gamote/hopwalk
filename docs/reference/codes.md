@@ -145,16 +145,16 @@ Everywhere else:
 | ---------------------------------------------------------------------------- | --------------------------------------------------------------------- |
 | `ONE_OF_TOO_SMALL` <a name="one_of_too_small"></a>                           | A `oneOf` has fewer than two members.                                 |
 | `ONE_OF_MEMBER_REQUIRED` <a name="one_of_member_required"></a>               | A member of a `oneOf` has its own `required`. Put it on the `oneOf`.  |
-| `ONE_OF_MEMBER_UNREACHABLE` <a name="one_of_member_unreachable"></a>         | All addresses of one member of a `oneOf` also belong to another one.  |
+| `ONE_OF_MEMBER_UNREACHABLE` <a name="one_of_member_unreachable"></a>         | All addresses of one member of a `oneOf` also belong to others.       |
 | `DUPLICATE_NAME` <a name="duplicate_name"></a>                               | Two proxies, or two credentials of one proxy, have the same name.     |
 | `INVALID_NAME` <a name="invalid_name"></a>                                   | A name has a space or another character that isn't allowed.           |
 | `INVALID_REASON` <a name="invalid_reason"></a>                               | A reason is empty, or an address stands in its place.                 |
 | `CODE_CONFLICT` <a name="code_conflict"></a>                                 | Your own proxy uses a code that hopwalk or another proxy already has. |
-| `INVALID_OPTION` <a name="invalid_option"></a>                               | Another option has the wrong type.                                    |
+| `INVALID_OPTION` <a name="invalid_option"></a>                               | Another option has the wrong type, or can never work.                 |
 | `MINIMUM_ASSURANCE_UNREACHABLE` <a name="minimum_assurance_unreachable"></a> | `minimumAssurance` is `STRONG`, and your settings can't give that.    |
 
 After `MINIMUM_ASSURANCE_UNREACHABLE`, look at the proxies that the message names. Write `Assurance.WEAK` if [that is enough](../how-it-works.md#weak-and-strong), or [make their addresses `STRONG`](settings.md#what-trust-takes).
 
-After `ONE_OF_MEMBER_UNREACHABLE`, look for a range that is too wide or that you wrote twice. If the two proxies really connect from the same addresses, tell them apart by [a secret of each](settings.md#oneof).
+After `ONE_OF_MEMBER_UNREACHABLE`, look for a range that is too wide or that you wrote twice, in the members that the message names. If these proxies really connect from the same addresses, tell them apart by [a secret of each](settings.md#oneof). A secret for only one of them isn't enough, because the others are still trusted by their addresses.
 
-You also get `INVALID_OPTION` when `repeats` stands on a proxy [that can't have it](settings.md#repeats), and `DUPLICATE_NAME` for a proxy named `connection`, because hopwalk uses that name itself. `INVALID_NAME` can also be about `workerZones`, when an entry isn't a host name.
+You also get `INVALID_OPTION` when `repeats` stands on a proxy [that can't have it](settings.md#repeats), or when all addresses of the next proxy in your list belong to the one that repeats. You get `DUPLICATE_NAME` for a proxy named `connection`, because hopwalk uses that name itself. `INVALID_NAME` can also be about `workerZones`, when an entry isn't a host name.

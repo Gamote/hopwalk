@@ -122,35 +122,56 @@ describe("a member of a oneOf that can never be chosen", () => {
       read: (at) => at.forwardedFor(1),
     });
   const wide = known("wide", ["10.10.0.0/16"]);
+  const lower = known("lower", ["10.10.0.0/17", "192.0.2.0/25"]);
+  const upper = known("upper", ["10.10.128.0/17", "192.0.2.128/25"]);
 
-  it.each<[string, readonly unknown[], string]>([
-    ["the same ranges", [wide, known("other", ["10.10.0.0/16"])], "wide in way-in"],
-    ["a part of them", [wide, known("other", ["10.10.5.0/24"])], "other in way-in"],
+  it.each<[string, readonly unknown[], member: string, others: string]>([
+    ["the same ranges", [wide, known("other", ["10.10.0.0/16"])], "wide", "other"],
+    ["a part of them", [wide, known("other", ["10.10.5.0/24"])], "other", "wide"],
     [
       "a part of one of them",
       [known("other", ["10.10.5.0/24"]), known("more", ["192.0.2.0/24", "10.10.0.0/16"])],
-      "other in way-in",
+      "other",
+      "more",
     ],
     [
       "the same ones, exclusive",
       [wide, known("other", ipRanges(["10.10.0.0/16"], { exclusive: "only it connects" }))],
-      "wide in way-in",
+      "wide",
+      "other",
     ],
     [
       "the same ones, cut in another way",
       [known("other", ["10.10.0.0/17", "10.10.128.0/18", "10.10.192.0/18", "::1"]), wide],
-      "wide in way-in",
+      "wide",
+      "other",
     ],
     [
       "those of the first proxy in a list",
       [[wide, known("cdn", ["198.51.100.0/24"])], known("other", ["10.10.5.0/24"])],
-      "other in way-in",
+      "other",
+      "wide",
     ],
-  ])("is refused: %s", (_, members, named) => {
+    ["the same ones, and a secret only for this one", [wide, withSecret("a")], "a", "wide"],
+    [
+      "those of several others together, which are named without the rest",
+      [known("office", ["10.10.7.0/24", "10.20.0.0/16"]), lower, upper, wide],
+      "wide",
+      "lower or upper",
+    ],
+    [
+      "those of several others together, and a secret only for this one",
+      [lower, withSecret("a"), upper],
+      "a",
+      "lower or upper",
+    ],
+  ])("is refused: %s", (_, members, member, others) => {
     expect(() => oneOf({ name: "way-in", members: members as never })).toThrow(
       expect.objectContaining({
         code: ConfigErrorCode.ONE_OF_MEMBER_UNREACHABLE,
-        message: expect.stringContaining(`${named} can never be chosen`),
+        message: expect.stringContaining(
+          `${member} in way-in can never be chosen, because every address in its trust is also in the trust of ${others};`,
+        ),
       }),
     );
   });
@@ -163,7 +184,15 @@ describe("a member of a oneOf that can never be chosen", () => {
       [wide, known("other", ["10.10.0.0/17", "10.10.128.0/18", "192.0.2.1"])],
     ],
     ["the same ranges and a secret for each", [withSecret("a"), withSecret("b")]],
-    ["the same ranges and a secret for one", [wide, withSecret("a")]],
+    ["a secret and a part of its ranges", [known("other", ["10.10.0.0/17"]), withSecret("a")]],
+    [
+      "several others that leave a part to it",
+      [lower, known("other", ["10.10.128.0/18", "192.0.2.128/25"]), wide],
+    ],
+    [
+      "several others, one of them with a secret",
+      [lower, withSecret("a"), known("middle", ["10.10.64.0/18", "10.10.128.0/18"])],
+    ],
     ["the same ranges in a function", [wide, byFunction("other")]],
     [
       "the same ranges further out",
