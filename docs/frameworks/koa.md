@@ -34,15 +34,17 @@ app.listen(3000);
 
 Koa runs middlewares in the order in which you register them, and hopwalk belongs before all others. Node forgets a visitor's address once they disconnect, so the adapter saves it as soon as the request arrives. Behind a slow middleware it may already be gone.
 
-Cookies are the other reason. When something asks for `ctx.cookies` for the first time, Koa decides whether the connection is secure, and keeps that for the whole request. [`koa-session`](https://github.com/koajs/session) with a store asks as soon as a request comes, for example. If it does so before hopwalk is there, Koa decides without it. Behind a proxy with the certificate, a secure cookie then ends in a 500.
+Cookies are the other reason. When something asks for `ctx.cookies` for the first time, Koa decides whether the connection is secure, and keeps that for the whole request. [`koa-session`](https://github.com/koajs/session) with a store asks as soon as a request comes, for example. If it does so before hopwalk is there, Koa decides without it. Behind a proxy with the certificate, a secure cookie then ends in a 500. Koa keeps `ctx.URL` in the same way.
 
 A middleware that comes before the adapter still gets the visitor, unless they left early, and hopwalk logs the warning `ADAPTER_REGISTERED_LATE` once.
 
 ## Leave `proxy` off
 
-Don't use `ctx.ip`, and leave Koa's setting [`proxy`](https://github.com/koajs/koa/blob/master/docs/api/index.md#settings) off. With it, `ctx.ip` is the first address in `X-Forwarded-For`, which is whatever the visitor writes. hopwalk warns you when it is on.
+Don't use `ctx.ip`, and leave Koa's setting [`proxy`](https://github.com/koajs/koa/blob/master/docs/api/index.md#settings) off. With it, `ctx.ip` is the first address in `X-Forwarded-For`, which is whatever the visitor writes. With `maxIpsCount` it is another one, but somebody who goes around your proxy still chooses it. hopwalk warns you about both.
 
-You don't need it for `https` either. Name the header of your proxy in your settings, as [http or https](../guides/http-or-https.md) shows. `ctx.protocol`, `ctx.secure`, `ctx.href` and secure cookies are then right. Koa makes one exception for `ctx.href`: when the first line of a request holds a whole address, it is what the visitor wrote.
+You don't need it for `https` either. Name the header of your proxy in your settings, as [http or https](../guides/http-or-https.md) shows. `ctx.protocol`, `ctx.secure`, `ctx.href` and secure cookies are then right. Koa makes one exception: when the first line of a request holds a whole address, `ctx.href` and `ctx.URL` are what the visitor wrote.
+
+For the right host in them, let your proxy pass on `Host`, as with [`proxy_set_header Host $host;`](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header) in nginx.
 
 ## Let only some addresses in
 
@@ -87,7 +89,7 @@ app.listen(3000);
 
 Everybody else gets the status 403 and the word "Forbidden". Koa doesn't log that by itself. The listener for `error` writes down [the reason](../reference/codes.md#refused-requests) and the address, and leaves all other errors to Koa.
 
-To protect the whole app, write `app.use(hopwalkKoa.allowOnly([...]))` right after the adapter.
+`router.use("/admin", hopwalkKoa.allowOnly([...]))` covers all routes of the router under that path. To protect the whole app, write `app.use(hopwalkKoa.allowOnly([...]))` right after the adapter. Koa never sees the request that opens a WebSocket, so [ask the list there as well](../guides/allow-or-block-addresses.md#what-a-list-covers).
 
 ## Where to go next
 
