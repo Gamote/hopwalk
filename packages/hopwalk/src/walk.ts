@@ -168,18 +168,17 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
     let path: Assurance = startAssurance;
     /** Whether no proxy was used yet, so that the current address is the connection's. */
     let isFirst = true;
-    /** The positions that weren't used since the last one that was. */
-    let skipped: { readonly proxy: string; readonly reason: string }[] = [];
+    /** The last position that wasn't used since the last one that was. */
+    let skipped: { readonly proxy: string; readonly reason: string } | undefined;
     const callerNow = (): CallerData | undefined => {
       const { ip, via, infrastructure } = current;
       if (ip === undefined) return undefined;
-      if (!infrastructure && !notFullyTrusted && proxyIsMissing(ip, state)) {
-        path = Assurance.WEAK;
+      const isProxy = !infrastructure && !notFullyTrusted && proxyIsMissing(ip, state);
+      if (isProxy)
         state.warnings.warnAt(via, WarningCode.PROXY_NOT_IN_SETTINGS, () =>
-          missingProxyMessage({ ip, via, skipped: skipped.map(({ proxy }) => proxy) }),
+          missingProxyMessage(ip, via),
         );
-      }
-      return { ip, via, assurance: path, infrastructure };
+      return { ip, via, assurance: isProxy ? Assurance.WEAK : path, infrastructure };
     };
     /** The end of the walk, or undefined when it goes on because the proxy isn't required. */
     const checkFailed = (
@@ -191,7 +190,7 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
       records.set(name, { status: ProxyStatus.NOT_TRUSTED, reason });
       if (!isRequired(required, state, name)) {
         unused.push(...rejected);
-        skipped.push({ proxy: name, reason });
+        skipped = { proxy: name, reason };
         return undefined;
       }
       if (isFirst && startIp === undefined) {
@@ -273,7 +272,7 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
         return proxyHeaderUnread();
       at = proxy.name;
       expected.push(proxy);
-      skipped = [];
+      skipped = undefined;
       path = weakest(path, assurance);
       const setRecord = (record: ProxyRecordData) => {
         records.set(proxy.name, record);
@@ -336,6 +335,6 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
     if (current.ip === undefined) {
       return result(undefined, { proxy: CONNECTION, reason: StopReason.NO_CONNECTION });
     }
-    return result(callerNow(), skipped.at(-1));
+    return result(callerNow(), skipped);
   }
 }

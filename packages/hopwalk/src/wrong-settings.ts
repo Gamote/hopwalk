@@ -11,15 +11,8 @@ import {
 import type { RequestState } from "./request-state.js";
 
 // What a request can show about a mistake in the settings, and what the warning then says. A visitor
-// from the internet must not be able to cause any of it.
-
-/** Where a walk ended: at an address, reported by a proxy or the connection's own. */
-interface WalkEnd {
-  readonly ip: IpBytes;
-  readonly via: string;
-  /** The proxies that aren't required and whose `trust` doesn't have the address. */
-  readonly skipped: readonly string[];
-}
+// from the internet can cause it only where something replaces their address with a private one on the
+// way in, so each text also says when to change nothing.
 
 /**
  * Whether the address a walk ended at looks like that of a proxy the settings don't name: it is private,
@@ -40,21 +33,11 @@ export function proxyIsMissing(ip: IpBytes, state: RequestState): boolean {
 }
 
 /** The text of `PROXY_NOT_IN_SETTINGS`. It names only a private address, never a visitor's. */
-export function missingProxyMessage({ ip, via, skipped }: WalkEnd): string {
+export function missingProxyMessage(ip: IpBytes, via: string): string {
   const address = formatAddress(ip);
-  const names = skipped.map((name) => `"${name}"`).join(" or ");
-  if (via !== CONNECTION) {
-    const place = names === "" ? "" : `the trust of ${names}, or to `;
-    return `hopwalk: "${via}" reports the private address ${address}, and X-Forwarded-For has another address before it. If ${address} is a proxy of yours, or a server that calls your API for a visitor, every visitor now gets its address, so add it to ${place}your settings after "${via}". Until then the address is only WEAK`;
-  }
-  const [why, fix] =
-    names === ""
-      ? ["your settings name no proxy", "add the proxy to your settings"]
-      : [
-          `that address isn't in the trust of ${names}`,
-          `add it to ${skipped.length === 1 ? "that trust" : "the right one"}, or add the proxy to your settings`,
-        ];
-  return `hopwalk: a request came from ${address} with an X-Forwarded-For header, but ${why}. If a proxy stands in front of your app, every visitor now gets that address, so ${fix}. A server of yours that calls your API for a visitor is such a proxy too. Until then the address is only WEAK. If nothing of yours stands there, don't add it, because the sender wrote the header`;
+  return via === CONNECTION
+    ? `hopwalk: a request came from ${address} with an X-Forwarded-For header, but your settings name no proxy with that address. If a proxy stands in front of your app, every visitor now gets that address, so add the proxy to your settings. A server of yours that calls your API for a visitor is such a proxy too. Until then the address is only WEAK. If nothing of yours stands there, don't add it, because the sender wrote the header`
+    : `hopwalk: "${via}" reports the private address ${address}, and X-Forwarded-For has another address before it. If ${address} is a proxy of yours, or a server that calls your API for a visitor, every visitor now gets its address, so add it to your settings after "${via}". Until then the address is only WEAK. If it is neither, as with Docker's gateway or a Kubernetes node, don't add it, because the sender wrote the header`;
 }
 
 /**
