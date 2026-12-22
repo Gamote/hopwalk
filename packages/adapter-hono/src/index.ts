@@ -1,4 +1,5 @@
 import { type NodeRequestLike, nodeInput } from "@hopwalk/adapter-node";
+import type { MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import {
   type AccessRefusedError,
@@ -30,7 +31,10 @@ type HonoCompatible<Req> = unknown extends Req
       };
 
 /** A Hono middleware for `app.use`, or for a route in front of its handler. */
-export type HonoMiddleware = (c: HonoContextLike, next: () => Promise<void>) => Promise<void>;
+export type HonoMiddleware = (
+  c: HonoContextLike,
+  next: () => Promise<void>,
+) => ReturnType<MiddlewareHandler>;
 
 export interface HonoAdapterOptions {
   /**

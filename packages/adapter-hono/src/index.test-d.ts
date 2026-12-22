@@ -32,8 +32,17 @@ test("the app keeps its own bindings, variables and typed client", () => {
   expectTypeOf<Me>().toEqualTypeOf<{ ip: string }>();
 });
 
+test("a list goes before one route, several, or all methods", () => {
+  const list = hopwalkHono.allowAllExcept(["203.0.113.0/24"]);
+  const app = new Hono();
+  app.on("GET", ["/a", "/b"], list, (c) => c.text(""));
+  app.on(["GET", "PUT"], "/a", list, (c) => c.text(""));
+  app.all("/a", list, (c) => c.text(""));
+});
+
 test("Hono 4 takes the adapter and its lists", () => {
   const app = {} as Hono4;
+  app.on("GET", ["/a", "/b"], hopwalkHono, (c) => c.text(""));
   app.use(hopwalkHono);
   app.get("/", hopwalkHono.allowAllExcept(["203.0.113.0/24"]), (c) => c.text(""));
   hopwalkHono.resolve({} as Context4);
