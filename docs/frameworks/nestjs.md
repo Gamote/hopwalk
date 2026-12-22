@@ -56,9 +56,12 @@ class AppController {
 @Module({ controllers: [AppController] })
 class AppModule {}
 
-const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter());
-await app.register(hopwalkFastify);
-await app.listen(3000);
+async function bootstrap() {
+  const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter());
+  await app.register(hopwalkFastify);
+  await app.listen(3000);
+}
+void bootstrap();
 ```
 
 `visitor` is `undefined` when a check failed, or when hopwalk isn't as sure of the address as [`minimumAssurance`](../reference/settings.md#minimumassurance) asks for. So decide what your route does without an address. NestJS doesn't compare the type that you write behind `@Visitor()` with what the decorator gives, so copy it from here.
@@ -121,6 +124,10 @@ Don't use a list as a NestJS middleware, as in `consumer.apply(list).forRoutes("
 
 [`@nestjs/throttler`](https://docs.nestjs.com/security/rate-limiting) counts by the address of the connection, so all visitors behind your proxy share one limit. Give it [the key](../guides/limit-requests.md) from hopwalk instead:
 
+```sh
+pnpm add @nestjs/throttler
+```
+
 ```ts
 import { Module } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
@@ -139,6 +146,8 @@ import { hopwalkFastify } from "./hopwalk.js";
 })
 export class LimitModule {}
 ```
+
+The limit works once `LimitModule` is in the `imports` of your `AppModule`.
 
 ## On Express
 
