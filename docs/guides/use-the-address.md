@@ -4,7 +4,7 @@ This page shows how to limit, let in, block and log visitors by their address. W
 
 | For           | Ask for  | When there is no address          |
 | ------------- | -------- | --------------------------------- |
-| a rate limit  | `WEAK`   | count all those requests together |
+| a rate limit  | `WEAK`   | count by the connection's address |
 | an allow-list | `STRONG` | refuse                            |
 | a block list  | `WEAK`   | refuse                            |
 
@@ -37,7 +37,8 @@ await app.register(rateLimit, {
   keyGenerator: (request) => {
     const result = hopwalkFastify.resolve(request);
     const visitor = result.clientWith({ minimumAssurance: Assurance.WEAK });
-    return visitor === undefined ? "unknown" : normalizeIP(visitor.ip, 64);
+    if (visitor !== undefined) return normalizeIP(visitor.ip, 64);
+    return `direct:${normalizeIP(result.connection.ip ?? "unknown", 64)}`;
   },
 });
 
@@ -47,7 +48,9 @@ app.get("/health", { config: { rateLimit: false } }, () => "ok");
 
 A home usually gets a whole `/64` network of IPv6 addresses, so one visitor can use a new address for every request. `normalizeIP(ip, 64)` gives all of them the same key, and leaves IPv4 addresses as they are.
 
-Requests without an address share one limit. If they were let through instead, going around your proxy would be a way out of the limit. The health route has no limit at all, because [health checks](frameworks.md#health-checks) have no visitor and would use up that shared one.
+A request without a visitor is counted by the address that it connected from. Someone who goes around your proxy then uses up only their own limit. With one key for all of these requests, they could use up everybody's, and with no limit at all, going around the proxy would be a way out of it. The `direct:` in front keeps these keys apart from those of real visitors.
+
+If your proxy is the one that connects, but its address isn't in `trust` yet, all its visitors share one limit until you add it. The health route has no limit at all, because [health checks](frameworks.md#health-checks) have no visitor and would use up the one of the proxy.
 
 Behind a CDN, someone with an account there may get around a limit on a `WEAK` address. If that matters to you, [make the address `STRONG`](choose-your-setup.md#make-cloudflares-address-strong) first.
 
