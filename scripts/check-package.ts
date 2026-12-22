@@ -59,8 +59,8 @@ declare const Deno: {
 
 /**
  * The pages for frameworks that aren't installed here. Many bundle an app, so their examples import files
- * without an ending and use types that exist only inside such an app. The calls to hopwalk are checked, and
- * what comes out of the framework isn't, also where that is a result of hopwalk that went through it.
+ * without an ending and use types that exist only inside such an app. The calls to hopwalk are checked. What
+ * went through the framework, a result of hopwalk included, is checked only where the types below name it.
  */
 const untypedPages = [
   "astro",
@@ -94,7 +94,7 @@ declare module "*+types/home" {
 }
 declare module "*/hopwalk.js" {
   export const hopwalk: import("hopwalk").Hopwalk;
-  export const hopwalkFastify: any;
+  export const hopwalkFastify: import("@hopwalk/adapter-fastify").FastifyAdapter<readonly [], unknown>;
 }
 declare module "@apollo/server" {
   export class ApolloServer<Context> {
@@ -121,7 +121,20 @@ declare module "@sveltejs/kit/hooks" {
 declare module "@tanstack/react-router";
 declare module "@tanstack/react-start";
 declare module "@trpc/server" {
-  export const initTRPC: { context<Context>(): { create(): any; readonly context?: Context } };
+  interface Procedure<Ctx> {
+    use(run: (call: { ctx: Ctx; next(): any }) => any): Procedure<Ctx>;
+    input(parse: (value: unknown) => any): Procedure<Ctx>;
+    query(run: (call: { ctx: Ctx }) => any): any;
+    mutation(run: (call: { ctx: Ctx; input: any }) => any): any;
+  }
+  export const initTRPC: {
+    context<Context>(): {
+      create(): {
+        router(procedures: object): any;
+        readonly procedure: Procedure<Context extends (...input: any) => infer Ctx ? Ctx : Context>;
+      };
+    };
+  };
   export const TRPCError: any;
 }
 declare module "@trpc/server/adapters/standalone" {
@@ -132,7 +145,16 @@ declare module "astro" {
   export type APIRoute = any;
   export type MiddlewareHandler = any;
 }
-declare module "elysia";
+declare module "elysia" {
+  export class Elysia<Derived = {}> {
+    constructor(options?: any);
+    derive<More>(run: (context: any) => More): Elysia<Derived & More>;
+    onBeforeHandle(run: (context: Derived & { status: any }) => any): this;
+    get(path: string, run: (context: Derived) => any): this;
+    group(path: string, run: (group: Elysia<Derived>) => any): this;
+    listen(port: number): this;
+  }
+}
 declare module "graphql";
 declare module "h3" {
   export type H3Event = any;
@@ -158,7 +180,15 @@ declare module "socket.io";
 declare module "solid-js";
 declare module "solid-js/web";
 declare module "virtual:react-router/server-build";
-declare module "ws";
+declare module "ws" {
+  type Request = import("node:http").IncomingMessage;
+  export class WebSocketServer {
+    constructor(options: object);
+    on(event: "connection", run: (ws: any, req: Request) => void): void;
+    emit(event: "connection", ws: any, req: Request): void;
+    handleUpgrade(req: Request, socket: any, head: any, done: (ws: any) => void): void;
+  }
+}
 declare const defineNuxtConfig: any;
 interface ImportMeta {
   readonly prerender: boolean;
