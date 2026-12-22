@@ -109,13 +109,13 @@ describe("MOST_REQUESTS_WITHOUT_ADDRESS", () => {
       "one private address",
       [balancer],
       [visitor("10.20.0.9")],
-      `most often with NOT_TRUSTED at "load-balancer". Some came from 10.20.0.9. If that is your proxy, add its network to its trust. ${notTrusted}`,
+      `most often with NOT_TRUSTED at "load-balancer". Some came from 10.20.0.9. If that is "load-balancer", add its network to its trust. If it is another proxy of yours, add that one to your settings. ${notTrusted}`,
     ],
     [
       "several, at most three",
       [balancer],
       ["10.20.0.9", "10.20.0.10", "10.20.0.11", "10.20.0.12"].map(visitor),
-      `most often with NOT_TRUSTED at "load-balancer". Some came from 10.20.0.9, 10.20.0.10 and 10.20.0.11. If those are your proxy, add their network to its trust. ${notTrusted}`,
+      `most often with NOT_TRUSTED at "load-balancer". Some came from 10.20.0.9, 10.20.0.10 and 10.20.0.11. If those are "load-balancer", add their network to its trust. If they are another proxy of yours, add that one to your settings. ${notTrusted}`,
     ],
     [
       "only a public one, which is never named",

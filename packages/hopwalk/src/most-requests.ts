@@ -106,7 +106,7 @@ export class MostRequests {
     if (most === undefined) return;
     const { proxy, reason, senders } = most;
     const code = WarningCode.MOST_REQUESTS_WITHOUT_ADDRESS;
-    const text = `hopwalk: ${failed} of the last ${total} requests ended without an address, most often with ${reason} at "${proxy}"${whose(senders)}`;
+    const text = `hopwalk: ${failed} of the last ${total} requests ended without an address, most often with ${reason} at "${proxy}"${whose(senders, proxy)}`;
     const link = stopReasonLink(reason);
     const message = link === undefined ? withCodeLink(text, code) : `${text}. See ${link}`;
     this.warnings.send({ code, message });
@@ -120,11 +120,11 @@ function endedWithoutVisitor({ caller, stoppedAt, isComplete }: WalkSummary): bo
 }
 
 /** What to do about the private addresses that connected; nothing when there are none. */
-function whose(senders: readonly IpBytes[]): string {
+function whose(senders: readonly IpBytes[], proxy: string): string {
   const addresses = senders.map(formatAddress);
   const last = addresses.pop();
   if (last === undefined) return "";
   return addresses.length === 0
-    ? `. Some came from ${last}. If that is your proxy, add its network to its trust`
-    : `. Some came from ${addresses.join(", ")} and ${last}. If those are your proxy, add their network to its trust`;
+    ? `. Some came from ${last}. If that is "${proxy}", add its network to its trust. If it is another proxy of yours, add that one to your settings`
+    : `. Some came from ${addresses.join(", ")} and ${last}. If those are "${proxy}", add their network to its trust. If they are another proxy of yours, add that one to your settings`;
 }
