@@ -8,6 +8,8 @@ These pages show how to get the visitor's address in your framework. The example
 - [Next.js](nextjs.md)
 - [NestJS](nestjs.md)
 - [Node's own server](node.md)
+- [Bun's own server](bun.md)
+- [Deno's own server](deno.md)
 - [Another framework](another-framework.md)
 
 ## AWS Lambda, Vercel and Cloudflare Workers

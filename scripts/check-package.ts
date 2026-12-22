@@ -26,8 +26,8 @@ const unnameable =
   "A type the app's declarations name is not exported by any package: export it from the src/index.ts of the package it belongs to.";
 
 /**
- * What the examples use of Next.js, which is too large to install for its types alone. It can't notice
- * a change in Next.js.
+ * What the examples use of Next.js, which is too large to install for its types alone, and of Bun and
+ * Deno, whose types clash with Node's. It can't notice a change in any of them.
  */
 const notInstalled = `declare module "next/headers" {
   export function headers(): Promise<Headers>;
@@ -38,6 +38,21 @@ declare module "next/server" {
     static next(init: { request: { headers: Headers } }): NextResponse;
   }
 }
+declare const Bun: {
+  serve(options: {
+    port: number;
+    fetch(
+      request: Request,
+      server: { readonly url: URL; requestIP(request: Request): { address: string } | null },
+    ): Response;
+  }): void;
+};
+declare const Deno: {
+  serve(
+    options: { port: number },
+    handler: (request: Request, info: { remoteAddr: { hostname: string } }) => Response,
+  ): void;
+};
 `;
 
 interface Manifest {
