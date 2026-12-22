@@ -47,6 +47,11 @@ export function parseAddress(text: unknown, options: ParseOptions = {}): IpBytes
   return isUnspecified(unmapped) ? undefined : unmapped;
 }
 
+/** Whether two parsed addresses are the same one, however they were written. */
+export function sameAddress(a: IpBytes, b: IpBytes): boolean {
+  return a.version === b.version && a.bytes.every((byte, index) => byte === b.bytes[index]);
+}
+
 /** The canonical text of an address: dotted decimal, or RFC 5952 for IPv6. */
 export function formatAddress(ip: IpBytes): string {
   if (ip.version === 4) return Array.from(ip.bytes).join(".");

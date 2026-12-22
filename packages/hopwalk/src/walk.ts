@@ -4,7 +4,7 @@ import { callUser } from "./call-user.js";
 import type { Position, ProxyDef } from "./define-proxy.js";
 import { FORWARDED_FOR } from "./headers.js";
 import { CONNECTION, ConnectionKind } from "./input.js";
-import type { IpBytes } from "./ip-parse.js";
+import { type IpBytes, sameAddress } from "./ip-parse.js";
 import {
   AddressSource,
   allowedFrom,
@@ -89,17 +89,21 @@ function forwardsNothing(proxy: ProxyDef, state: RequestState): boolean {
 
 /**
  * Whether the address a walk ended at looks like that of a proxy the settings don't name: it is private,
- * and the next X-Forwarded-For entry is an address from further out. A visitor from the internet can't
+ * and the next other address in X-Forwarded-For is from further out. A visitor from the internet can't
  * cause that, since theirs is public.
  */
 function proxyIsMissing(ip: IpBytes, state: RequestState): boolean {
   const category = ipCategory(ip);
   if (!PRIVATE_CATEGORIES.includes(category)) return false;
-  const next = state.forwardedFor().read(state.cursor, { allowPort: true });
-  if (next.kind !== "address") return false;
-  if (allowedFrom(next.ip, AddressSource.EDGE)) return true;
-  // Only this machine connects from loopback, so any other address there came through a proxy on it.
-  return category === IpCategory.LOOPBACK && ipCategory(next.ip) !== IpCategory.LOOPBACK;
+  for (let index = state.cursor; ; index += 1) {
+    const next = state.forwardedFor().read(index, { allowPort: true });
+    if (next.kind !== "address") return false;
+    // A proxy that is read by a header can add the same address here as well.
+    if (sameAddress(next.ip, ip)) continue;
+    if (allowedFrom(next.ip, AddressSource.EDGE)) return true;
+    // Only this machine connects from loopback, so any other address there came through a proxy on it.
+    return category === IpCategory.LOOPBACK && ipCategory(next.ip) !== IpCategory.LOOPBACK;
+  }
 }
 
 /**

@@ -359,9 +359,18 @@ describe("deployments", () => {
       connection: tcp("10.10.3.21"),
       headers: new Headers({ "x-forwarded-for": "203.0.113.7, 10.10.0.9" }),
     });
+    const nginx = proxy({ name: "nginx", trust: LB, reads: { header: "x-real-ip" } });
+    const secondMissingByHeader = new Hopwalk({ proxies: [nginx] }).resolve({
+      connection: tcp("10.10.3.21"),
+      headers: new Headers({
+        "x-real-ip": "10.20.0.9",
+        "x-forwarded-for": "203.0.113.7, 10.20.0.9",
+      }),
+    });
     for (const [who, ip] of [
       [forgotten, "127.0.0.1"],
       [secondMissing, "10.10.0.9"],
+      [secondMissingByHeader, "10.20.0.9"],
     ] as const) {
       expect(who.clientWith({ minimumAssurance: Assurance.WEAK })?.ip).toBe(ip);
       const strong = who.clientWith({ minimumAssurance: Assurance.STRONG });

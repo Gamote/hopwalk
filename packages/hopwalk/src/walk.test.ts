@@ -696,6 +696,7 @@ describe("a proxy that the settings don't name", () => {
     trust: ["104.16.0.0/16"],
     reads: { header: "cf-connecting-ip" },
   } as const;
+  const both = proxy({ name: "nginx", trust: LB, reads: { header: "x-real-ip" } });
   const byHeader = proxy({
     name: "nginx",
     trust: LB,
@@ -739,6 +740,36 @@ describe("a proxy that the settings don't name", () => {
     ],
     ["a machine inside that calls by proxy", [balancer], "10.10.3.21", "10.10.5.7", "STRONG"],
     ["one in front of a proxy read by header", [byHeader], "10.10.3.21", "203.0.113.7", "WEAK"],
+    [
+      "one in front of a header that repeats it",
+      [both],
+      "10.10.3.21",
+      "203.0.113.7, 10.20.0.9",
+      "WEAK",
+    ],
+    [
+      "the same, repeated several times",
+      [both],
+      "10.10.3.21",
+      "203.0.113.7, 10.20.0.9, 10.20.0.9,10.20.0.9",
+      "WEAK",
+    ],
+    [
+      "the same, in another spelling",
+      [both],
+      "10.10.3.21",
+      "203.0.113.7, ::ffff:10.20.0.9",
+      "WEAK",
+    ],
+    ["two on this machine", [], "127.0.0.1", "203.0.113.7, 127.0.0.1", "WEAK"],
+    [
+      "a private visitor who comes twice",
+      [balancer],
+      "10.10.3.21",
+      "10.50.1.1, 10.50.1.1",
+      "STRONG",
+    ],
+    ["the same, read by header", [both], "10.10.3.21", "10.20.0.9, 10.20.0.9", "STRONG"],
   ])(
     "makes the address weak only where one is missing: %s",
     (_, proxies, address, header, expected) => {
