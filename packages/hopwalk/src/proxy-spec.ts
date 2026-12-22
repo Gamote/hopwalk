@@ -10,11 +10,14 @@ import { credentialCheck, type Trust, type TrustPlan } from "./trust.js";
 import type { TrustContext, Trusted, TrustFunction } from "./trust-context.js";
 import type { ViewContext } from "./view-context.js";
 
-/** What a `healthCheck` declaration does on a proxy that is not first. */
+/** What a `healthCheck` declaration does on a proxy that is not the first in the list. */
 export const WhenNotFirst = {
   /** Refused at start, `FIRST_PROXY_ONLY`: the default for a declaration the app writes. */
   REFUSE: "REFUSE",
-  /** Inactive there: for a preset that cannot know its position. */
+  /**
+   * Taken there, and recognised while no proxy before it was used: for a preset that cannot know its
+   * position.
+   */
   IGNORE: "IGNORE",
 } as const;
 export type WhenNotFirst = (typeof WhenNotFirst)[keyof typeof WhenNotFirst];
@@ -24,9 +27,10 @@ export type WhenNotFirst = (typeof WhenNotFirst)[keyof typeof WhenNotFirst];
  *
  * - `true`, the default: a request that skips the proxy is not fully trusted, and raises
  *   `REQUIRED_PROXY_NOT_TRUSTED`.
- * - `false`, for a proxy only some visitors come through: a request that skips it is fully trusted, and
- *   its client is whoever connected in the proxy's place. A mistake in the proxy's `trust`, such as a
- *   mistyped range, looks the same: the proxy's own address is then returned as the visitor's.
+ * - `false`, for a proxy only some visitors come through: for a request that skips it, the walk goes on
+ *   as if the proxy weren't in the list. A mistake in the proxy's `trust`, such as a mistyped range,
+ *   looks the same: when no other proxy follows, the proxy's own address is then returned as the
+ *   visitor's.
  * - A function decides per request, from the input without `request`. Only exactly `false` means not
  *   required.
  */

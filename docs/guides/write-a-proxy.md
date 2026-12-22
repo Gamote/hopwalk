@@ -116,12 +116,12 @@ Return one of these checks, or `undefined` to refuse:
 
 - `at.inRanges(set)` passes when the address is in an `ipRanges` set
 - `at.credential(name, check)` passes when `check` returns `true`
-- `at.exclusiveConnection()` passes on a Unix socket or a platform, and works only for the first proxy
+- `at.exclusiveConnection()` passes on a Unix socket or a platform, and works only while `at.isFirst` is `true`
 - `at.all(a, b)` passes when all of them pass
 - `at.treatAsStrong(reason, a)` makes a passed check `STRONG`
 - `at.reject(reason)` refuses with one of your `reasons`
 
-You can also look at `at.address`, `at.connection`, and `at.isFirst`, which says whether this proxy is the first one. You can't read headers here, except in a credential: until the proxy is trusted, a visitor may have written them.
+You can also look at `at.address`, `at.connection`, and `at.isFirst`, which says whether the connection itself has to come from this proxy, because the request used none of those before it. You can't read headers here, except in a credential: until the proxy is trusted, a visitor may have written them.
 
 ## What your functions have to do
 

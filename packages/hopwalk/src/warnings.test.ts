@@ -68,6 +68,13 @@ describe("PROXY_NOT_IN_SETTINGS", () => {
       `hopwalk: a request came from 10.0.0.5 with an X-Forwarded-For header, but that address isn't in the trust of "load-balancer". If a proxy stands in front of your app, every visitor now gets that address, so add it to that trust, or add the proxy to your settings. A server of yours that calls your API for a visitor is such a proxy too. Until then the address is only WEAK. If nothing of yours stands there, don't add it, because the sender wrote the header. ${link}`,
     ],
     [
+      "two optional ones, and this is neither",
+      [balancer, cdn],
+      "10.0.0.5",
+      "203.0.113.7",
+      `hopwalk: a request came from 10.0.0.5 with an X-Forwarded-For header, but that address isn't in the trust of "load-balancer" or "cdn". If a proxy stands in front of your app, every visitor now gets that address, so add it to the right one, or add the proxy to your settings. A server of yours that calls your API for a visitor is such a proxy too. Until then the address is only WEAK. If nothing of yours stands there, don't add it, because the sender wrote the header. ${link}`,
+    ],
+    [
       "a second one",
       [balancer],
       "10.10.3.21",

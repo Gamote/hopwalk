@@ -8,6 +8,7 @@ import { cloudflare } from "@hopwalk/proxy-cloudflare";
 import { cloudflareRanges } from "@hopwalk/ranges-cloudflare";
 import Fastify from "fastify";
 import {
+  type AnyProxy,
   Assurance,
   type ClientAddress,
   ConfigErrorCode,
@@ -339,6 +340,214 @@ describe("every way visitors arrive", () => {
       expect(who.client, given).toBeUndefined();
       expect(codes(who), given).toEqual(["INTERNAL_ERROR"]);
     }
+  });
+});
+
+describe("an optional proxy that the request didn't come through, with others after it", () => {
+  const VISITOR = "203.0.113.7";
+  const AROUND = "198.51.100.4";
+  const FAKED = "192.0.2.1";
+  const CLOUDFLARE = "172.68.4.9";
+  const LB_1 = "10.10.3.21";
+  const LB_2 = "10.10.0.9";
+  const range = ["10.10.0.0/16"] as const;
+  const twoBalancers = [
+    proxy({ name: "lb-1", trust: range, reads: { forwardedFor: 1 } }),
+    proxy({ name: "lb-2", trust: range, reads: { forwardedFor: 1 }, required: false }),
+    cloudflare({ trust: cloudflareRanges }),
+  ];
+  const nginxFirst = [
+    proxy({
+      name: "nginx",
+      trust: ["127.0.0.1"],
+      reads: { forwardedFor: 1 },
+      required: false,
+    }),
+    awsAlb({ trust: range }),
+  ];
+  const bothOptional = [
+    awsAlb({ trust: range, required: false }),
+    cloudflare({ trust: cloudflareRanges, required: false }),
+  ];
+  const viaCloudflare = { "cf-connecting-ip": VISITOR };
+  const madeUp = { "cf-connecting-ip": FAKED };
+
+  interface Case {
+    readonly proxies: readonly AnyProxy[];
+    readonly from: string;
+    readonly forwardedFor?: string;
+    readonly headers?: Record<string, string>;
+    /** The visitor's address and its strength; none when `clientWith` has to give nothing. */
+    readonly client?: readonly [ip: string, assurance: string];
+    readonly stoppedAt?: readonly [proxy: string, reason: string];
+    readonly codes?: readonly string[];
+  }
+  const missed = ["REQUIRED_PROXY_NOT_TRUSTED"];
+  it.each<[string, Case]>([
+    [
+      "through both load balancers",
+      {
+        proxies: twoBalancers,
+        from: LB_1,
+        forwardedFor: `${VISITOR}, ${CLOUDFLARE}, ${LB_2}`,
+        headers: viaCloudflare,
+        client: [VISITOR, "WEAK"],
+      },
+    ],
+    [
+      "through the first load balancer only",
+      {
+        proxies: twoBalancers,
+        from: LB_1,
+        forwardedFor: `${VISITOR}, ${CLOUDFLARE}`,
+        headers: viaCloudflare,
+        client: [VISITOR, "WEAK"],
+      },
+    ],
+    [
+      "around Cloudflare, through the first load balancer only",
+      {
+        proxies: twoBalancers,
+        from: LB_1,
+        forwardedFor: `${FAKED}, ${AROUND}`,
+        headers: madeUp,
+        stoppedAt: ["cloudflare", "NOT_TRUSTED"],
+        codes: missed,
+      },
+    ],
+    [
+      "around Cloudflare, through both load balancers",
+      {
+        proxies: twoBalancers,
+        from: LB_1,
+        forwardedFor: `${FAKED}, ${AROUND}, ${LB_2}`,
+        headers: madeUp,
+        stoppedAt: ["cloudflare", "NOT_TRUSTED"],
+        codes: missed,
+      },
+    ],
+    [
+      "around everything",
+      {
+        proxies: twoBalancers,
+        from: AROUND,
+        forwardedFor: FAKED,
+        headers: madeUp,
+        stoppedAt: ["lb-1", "NOT_TRUSTED"],
+        codes: missed,
+      },
+    ],
+    [
+      "through a load balancer that isn't in the settings",
+      {
+        proxies: twoBalancers,
+        from: LB_1,
+        forwardedFor: `${VISITOR}, ${CLOUDFLARE}, 10.20.0.7`,
+        headers: viaCloudflare,
+        stoppedAt: ["cloudflare", "NOT_TRUSTED"],
+        codes: missed,
+      },
+    ],
+    [
+      "through the optional nginx",
+      {
+        proxies: nginxFirst,
+        from: "127.0.0.1",
+        forwardedFor: `${VISITOR}, ${LB_1}`,
+        client: [VISITOR, "WEAK"],
+      },
+    ],
+    [
+      "without the optional nginx",
+      { proxies: nginxFirst, from: LB_1, forwardedFor: VISITOR, client: [VISITOR, "WEAK"] },
+    ],
+    [
+      "around the optional nginx and the load balancer",
+      {
+        proxies: nginxFirst,
+        from: AROUND,
+        forwardedFor: FAKED,
+        stoppedAt: ["aws-alb", "NOT_TRUSTED"],
+        codes: missed,
+      },
+    ],
+    [
+      "the load balancer's health check, without the optional nginx",
+      {
+        proxies: nginxFirst,
+        from: LB_1,
+        headers: { "user-agent": "ELB-HealthChecker/2.0" },
+        stoppedAt: ["aws-alb", "STARTED_AT_PROXY"],
+        codes: ["STARTED_AT_PROXY"],
+      },
+    ],
+    [
+      "directly, with both optional",
+      {
+        proxies: bothOptional,
+        from: VISITOR,
+        headers: madeUp,
+        client: [VISITOR, "STRONG"],
+        stoppedAt: ["cloudflare", "NOT_TRUSTED"],
+        codes: ["HEADER_WITHOUT_ITS_PROXY"],
+      },
+    ],
+    [
+      "through Cloudflare only, with both optional",
+      {
+        proxies: bothOptional,
+        from: CLOUDFLARE,
+        forwardedFor: VISITOR,
+        headers: viaCloudflare,
+        client: [VISITOR, "WEAK"],
+      },
+    ],
+    [
+      "through the load balancer only, with both optional",
+      {
+        proxies: bothOptional,
+        from: LB_1,
+        forwardedFor: `${FAKED}, ${VISITOR}`,
+        headers: madeUp,
+        client: [VISITOR, "WEAK"],
+        stoppedAt: ["cloudflare", "NOT_TRUSTED"],
+        codes: ["HEADER_WITHOUT_ITS_PROXY"],
+      },
+    ],
+  ])("%s", (_, { proxies, from, forwardedFor, headers, client, stoppedAt, codes = [] }) => {
+    const who = new Hopwalk({ proxies }).resolve({
+      connection: { kind: ConnectionKind.TCP, address: from },
+      headers: new Headers({
+        ...headers,
+        ...(forwardedFor === undefined ? {} : { "x-forwarded-for": forwardedFor }),
+      }),
+    });
+    const accepted = who.clientWith({ minimumAssurance: Assurance.WEAK });
+    expect(accepted && [accepted.ip, accepted.assurance]).toEqual(client);
+    expect(who.stoppedAt && [who.stoppedAt.proxy, who.stoppedAt.reason]).toEqual(stoppedAt);
+    expect(who.anomalies.map(({ code }) => code)).toEqual(codes);
+  });
+
+  it.each<[string, readonly AnyProxy[], string]>([
+    ["two load balancers", twoBalancers, "cloudflare (WEAK)"],
+    ["nginx first", nginxFirst, "aws-alb (WEAK)"],
+    ["both optional", bothOptional, "connection (STRONG), aws-alb (WEAK), cloudflare (WEAK)"],
+  ])("describeSettings() names only the ways that a visitor can come: %s", (_, proxies, vias) => {
+    expect(new Hopwalk({ proxies }).describeSettings()).toContain(
+      `a fully trusted client can come via: ${vias}`,
+    );
+  });
+
+  it("warns that nobody can have a strong address, when the optional proxy isn't the weak one", () => {
+    const onWarning = vi.fn();
+    const who = new Hopwalk({ proxies: nginxFirst, onWarning }).resolve({
+      connection: { kind: ConnectionKind.TCP, address: LB_1 },
+      headers: new Headers({ "x-forwarded-for": VISITOR }),
+    });
+    expect(who.clientWith({ minimumAssurance: Assurance.STRONG })).toBeUndefined();
+    expect(onWarning.mock.calls.map(([{ message }]) => message)).toEqual([
+      expect.stringContaining("returns nothing on every request"),
+    ]);
   });
 });
 

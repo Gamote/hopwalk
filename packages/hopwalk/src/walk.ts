@@ -8,6 +8,7 @@ import type { IpBytes } from "./ip-parse.js";
 import type { RequiredOption } from "./proxy-spec.js";
 import { runRead } from "./read-context.js";
 import type { RequestState } from "./request-state.js";
+import { proxyDefs } from "./settings.js";
 import { StopReason } from "./stop-reason.js";
 import { runCheck } from "./trust-context.js";
 import { runView } from "./view-context.js";
@@ -87,19 +88,23 @@ function forwardsNothing(proxy: ProxyDef, state: RequestState): boolean {
   return proxy.reads.forwardedFor === 0 || state.headers.get(FORWARDED_FOR) === null;
 }
 
-/** Whether an address header came that this proxy reads and that few others write. */
-function ownHeaderCame(proxy: ProxyDef, state: RequestState): boolean {
+/** Whether an address header came that this proxy reads, and that neither the others nor many products write. */
+function ownHeaderCame(proxy: ProxyDef, others: readonly ProxyDef[], state: RequestState): boolean {
   return proxy.reads.headers.some(
-    (header) => !SHARED_ADDRESS_HEADERS.includes(header) && state.headers.get(header) !== null,
+    (header) =>
+      !SHARED_ADDRESS_HEADERS.includes(header) &&
+      !others.some(({ reads }) => reads.headers.includes(header)) &&
+      state.headers.get(header) !== null,
   );
 }
 
 /**
  * Walks outward from the connection through the proxies, nearest the app first: each proxy is checked,
- * then read, and its report becomes the current address. A failed check stops the walk with the
- * current address as the caller; a trusted proxy without a valid report leaves no caller; a request
- * the first proxy started itself, its health check, makes its address the caller, as infrastructure.
- * Never throws.
+ * then read, and its report becomes the current address. A proxy that isn't required and fails its check
+ * wasn't used, and the next one is checked with the same address. Any other failed check stops the walk
+ * with the current address as the caller; a trusted proxy without a valid report leaves no caller; a
+ * request that a proxy started itself, its health check, makes its address the caller, as
+ * infrastructure. Never throws.
  */
 export function walk(positions: readonly Position[], state: RequestState): WalkSummary {
   const records = new Map<string, ProxyRecordData>();
@@ -118,8 +123,17 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
     return result(undefined, { proxy, reason: StopReason.INTERNAL_ERROR });
   };
   let at: string = CONNECTION;
+  /** The proxies that aren't required and whose check said no. */
+  const unused: ProxyDef[] = [];
+  /** Those that the request came through, and the required one that it didn't come through. */
+  const expected: ProxyDef[] = [];
   try {
-    return walkProxies();
+    const summary = walkProxies();
+    // Only the whole walk shows whether another proxy wrote the header.
+    for (const proxy of unused)
+      if (ownHeaderCame(proxy, expected, state))
+        state.raise(AnomalyCode.HEADER_WITHOUT_ITS_PROXY, { proxy: proxy.name });
+    return summary;
   } catch (error) {
     state.warnings.failed("resolving a request", error);
     return internalError(at);
@@ -152,41 +166,45 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
       infrastructure: false,
     };
     let path: Assurance = startAssurance;
-    const callerNow = (skipped?: string): CallerData | undefined => {
+    /** Whether no proxy was used yet, so that the current address is the connection's. */
+    let isFirst = true;
+    /** The positions that weren't used since the last one that was. */
+    let skipped: { readonly proxy: string; readonly reason: string }[] = [];
+    const callerNow = (): CallerData | undefined => {
       const { ip, via, infrastructure } = current;
       if (ip === undefined) return undefined;
       if (!infrastructure && !notFullyTrusted && proxyIsMissing(ip, state)) {
         path = Assurance.WEAK;
         state.warnings.warnAt(via, WarningCode.PROXY_NOT_IN_SETTINGS, () =>
-          missingProxyMessage({ ip, via, skipped }),
+          missingProxyMessage({ ip, via, skipped: skipped.map(({ proxy }) => proxy) }),
         );
       }
       return { ip, via, assurance: path, infrastructure };
     };
+    /** The end of the walk, or undefined when it goes on because the proxy isn't required. */
     const checkFailed = (
-      { name, required }: Position,
+      position: Position,
       reason: string,
       rejected: readonly ProxyDef[],
-      isFirst: boolean,
-    ): WalkSummary => {
+    ): WalkSummary | undefined => {
+      const { name, required } = position;
       records.set(name, { status: ProxyStatus.NOT_TRUSTED, reason });
+      if (!isRequired(required, state, name)) {
+        unused.push(...rejected);
+        skipped.push({ proxy: name, reason });
+        return undefined;
+      }
       if (isFirst && startIp === undefined) {
         // Nothing reached the proxy, so no bypass is reported.
         return result(undefined, { proxy: CONNECTION, reason: StopReason.NO_CONNECTION });
       }
-      if (isRequired(required, state, name)) {
-        state.raise(AnomalyCode.REQUIRED_PROXY_NOT_TRUSTED, { proxy: name });
-        notFullyTrusted = true;
-      } else {
-        for (const proxy of rejected)
-          if (ownHeaderCame(proxy, state))
-            state.raise(AnomalyCode.HEADER_WITHOUT_ITS_PROXY, { proxy: proxy.name });
-      }
-      return result(callerNow(name), { proxy: name, reason });
+      expected.push(...proxyDefs([position]));
+      state.raise(AnomalyCode.REQUIRED_PROXY_NOT_TRUSTED, { proxy: name });
+      notFullyTrusted = true;
+      return result(callerNow(), { proxy: name, reason });
     };
 
-    for (const [index, position] of positions.entries()) {
-      const isFirst = index === 0;
+    for (const position of positions) {
       at = position.name;
       listed.push(position.name);
       let proxy: ProxyDef;
@@ -215,8 +233,11 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
         }
         at = position.name;
         const [chosen] = passed;
-        if (chosen === undefined)
-          return checkFailed(position, StopReason.NOT_TRUSTED, rejected, isFirst);
+        if (chosen === undefined) {
+          const end = checkFailed(position, StopReason.NOT_TRUSTED, rejected);
+          if (end !== undefined) return end;
+          continue;
+        }
         if (passed.length > 1) {
           state.raise(AnomalyCode.AMBIGUOUS_PROXY, { proxy: position.name });
           const ambiguous = { status: ProxyStatus.NOT_TRUSTED, reason: StopReason.AMBIGUOUS_PROXY };
@@ -226,8 +247,6 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
         }
         proxy = chosen.member;
         assurance = chosen.assurance;
-        if (isFirst && start.kind === ConnectionKind.PROXY_PROTOCOL && !proxy.reads.proxyProtocol)
-          return proxyHeaderUnread();
         for (const anomaly of chosen.pending)
           state.raiseWith(anomaly.code, anomaly.class, { proxy: proxy.name });
         listed.push(proxy.name);
@@ -236,16 +255,25 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
         const outcome = runCheck({ state, def: position, address: current.ip, isFirst });
         for (const anomaly of outcome.pending)
           state.raiseWith(anomaly.code, anomaly.class, { proxy: position.name });
-        if (outcome.kind === "failed") {
+        if (outcome.kind === "failed")
           state.raise(AnomalyCode.TRUST_CHECK_ERROR, { proxy: position.name });
-          return checkFailed(position, StopReason.NOT_TRUSTED, [], isFirst);
+        if (outcome.kind !== "trusted") {
+          const end =
+            outcome.kind === "rejected"
+              ? checkFailed(position, outcome.reason, [position])
+              : checkFailed(position, StopReason.NOT_TRUSTED, []);
+          if (end !== undefined) return end;
+          continue;
         }
-        if (outcome.kind === "rejected")
-          return checkFailed(position, outcome.reason, [position], isFirst);
         proxy = position;
         assurance = outcome.assurance;
       }
+      // Only the machine that connects can have written a PROXY header, and this one doesn't.
+      if (isFirst && start.kind === ConnectionKind.PROXY_PROTOCOL && !proxy.reads.proxyProtocol)
+        return proxyHeaderUnread();
       at = proxy.name;
+      expected.push(proxy);
+      skipped = [];
       path = weakest(path, assurance);
       const setRecord = (record: ProxyRecordData) => {
         records.set(proxy.name, record);
@@ -299,6 +327,7 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
       state.cursor = cursorBefore + proxy.reads.forwardedFor;
       setRecord({ status: ProxyStatus.TRUSTED, assurance, reported: read.ip });
       current = { ip: read.ip, via: proxy.name, infrastructure: read.infrastructure };
+      isFirst = false;
       const view = runView(env, read.ip, cursorBefore);
       if ("failed" in view) state.raise(AnomalyCode.TRUST_CHECK_ERROR, { proxy: proxy.name });
       else if (view.value !== undefined) views.set(proxy.name, view.value);
@@ -307,6 +336,6 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
     if (current.ip === undefined) {
       return result(undefined, { proxy: CONNECTION, reason: StopReason.NO_CONNECTION });
     }
-    return result(callerNow(), undefined);
+    return result(callerNow(), skipped.at(-1));
   }
 }

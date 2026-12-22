@@ -32,14 +32,12 @@ export function strongIsReachableVia(reachability: Reachability, via: string): b
  * that can tag infrastructure or make a result not fully trusted is assumed not to.
  */
 export function computeReachability(positions: readonly Position[]): Reachability {
-  const byVia = new Map<string, Set<Assurance>>();
   let states: { via: string; path: Assurance }[] = [{ via: CONNECTION, path: Assurance.STRONG }];
-  const clientMayBe = () => {
-    for (const { via, path } of states) byVia.set(via, (byVia.get(via) ?? new Set()).add(path));
-  };
   for (const position of positions) {
-    if (position.required === false || typeof position.required === "function") clientMayBe();
     const next = new Map<string, { via: string; path: Assurance }>();
+    // Past a proxy that isn't required, the next one is checked with the same address.
+    if (position.required === false || typeof position.required === "function")
+      for (const state of states) next.set(`${state.via}|${state.path}`, state);
     for (const state of states)
       for (const proxy of proxyDefs([position]))
         for (const assurance of possibleAssurances(proxy)) {
@@ -48,6 +46,7 @@ export function computeReachability(positions: readonly Position[]): Reachabilit
         }
     states = [...next.values()];
   }
-  clientMayBe();
+  const byVia = new Map<string, Set<Assurance>>();
+  for (const { via, path } of states) byVia.set(via, (byVia.get(via) ?? new Set()).add(path));
   return byVia;
 }

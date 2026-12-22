@@ -684,6 +684,249 @@ describe("the assurance of the caller", () => {
   });
 });
 
+describe("the proxy after an optional one that the request didn't come through", () => {
+  const VISITOR = "203.0.113.7";
+  const STRANGER = "198.51.100.4";
+  const BALANCER = "10.10.3.21";
+  const reads = { forwardedFor: 1 } as const;
+  const optional = (options: object = {}) =>
+    proxy({ name: "inner", trust: ["127.0.0.1"], reads, required: false, ...options });
+  const balancer = (options: object = {}) => loadBalancer({ trust: ["10.10.0.0/16"], ...options });
+  const visitorBy = (via: string, assurance = "WEAK") => ({ ip: VISITOR, via, assurance });
+  const strangerBy = { ip: STRANGER, via: "connection", assurance: "STRONG" };
+  const proxyProtocol = (address: string) => ({
+    kind: ConnectionKind.PROXY_PROTOCOL,
+    address,
+    source: "192.0.2.1",
+  });
+  const platform = { kind: ConnectionKind.PLATFORM, name: "host", address: STRANGER } as const;
+  const socket = { kind: ConnectionKind.UNIX_SOCKET } as const;
+  const token = credential("token", (input) => input.headers.get("x-token") === "secret");
+  const fails = () => {
+    throw new Error("broken");
+  };
+  const byPromise = defineProxy({
+    name: "host",
+    trust: (at) => at.exclusiveConnection(),
+    reads,
+    read: (at) => at.forwardedFor(1),
+  });
+  const members = [
+    proxy({ name: "a", trust: ["127.0.0.1"], reads }),
+    proxy({ name: "b", trust: ["127.0.0.2"], reads }),
+  ] as const;
+  const group = oneOf({ name: "inner", members, required: false });
+
+  interface Case {
+    readonly proxies: readonly unknown[];
+    readonly connection: unknown;
+    readonly headers?: Record<string, string>;
+    readonly caller?: object;
+    readonly stoppedAt?: object;
+    readonly codes?: readonly string[];
+  }
+  const forwarded = { "x-forwarded-for": VISITOR };
+  const missed = {
+    caller: strangerBy,
+    stoppedAt: { proxy: "load-balancer", reason: "NOT_TRUSTED" },
+    codes: ["REQUIRED_PROXY_NOT_TRUSTED"],
+  };
+  it.each<[string, Case]>([
+    [
+      "is checked with the connection's address",
+      {
+        proxies: [optional(), balancer()],
+        connection: tcp(BALANCER),
+        headers: forwarded,
+        caller: visitorBy("load-balancer"),
+      },
+    ],
+    [
+      "has its health check recognised",
+      {
+        proxies: [optional(), balancer()],
+        connection: tcp(BALANCER),
+        headers: { "user-agent": "Health-Check/1" },
+        caller: { ip: BALANCER, infrastructure: true },
+        stoppedAt: { proxy: "load-balancer", reason: "STARTED_AT_PROXY" },
+        codes: ["STARTED_AT_PROXY"],
+      },
+    ],
+    [
+      "has no health check when the first one was used",
+      {
+        proxies: [optional(), balancer()],
+        connection: tcp("127.0.0.1"),
+        headers: { "user-agent": "Health-Check/1", "x-forwarded-for": BALANCER },
+        stoppedAt: { proxy: "load-balancer", reason: "REPORT_MISSING" },
+        codes: ["REPORT_MISSING"],
+      },
+    ],
+    [
+      "may promise that nothing else connects, on a platform",
+      {
+        proxies: [optional(), byPromise],
+        connection: platform,
+        headers: forwarded,
+        caller: visitorBy("host"),
+      },
+    ],
+    [
+      "isn't trusted by such a promise on an ordinary connection",
+      {
+        proxies: [optional(), byPromise],
+        connection: tcp(STRANGER),
+        headers: forwarded,
+        ...missed,
+        stoppedAt: { proxy: "host", reason: "NOT_TRUSTED" },
+      },
+    ],
+    [
+      "is known by its secret on a Unix socket",
+      {
+        proxies: [optional(), proxy({ name: "gateway", trust: token, reads })],
+        connection: socket,
+        headers: { ...forwarded, "x-token": "secret" },
+        caller: visitorBy("gateway", "STRONG"),
+      },
+    ],
+    [
+      "gives nothing on a Unix socket without the secret",
+      {
+        proxies: [optional(), proxy({ name: "gateway", trust: token, reads })],
+        connection: socket,
+        headers: forwarded,
+        stoppedAt: { proxy: "connection", reason: "NO_CONNECTION" },
+      },
+    ],
+    [
+      "is used when the first one reads the PROXY protocol and wasn't",
+      {
+        proxies: [optional({ reads: { proxyProtocol: true } }), balancer()],
+        connection: tcp(BALANCER),
+        headers: forwarded,
+        caller: visitorBy("load-balancer"),
+      },
+    ],
+    [
+      "doesn't hide a PROXY header that it can't have written",
+      {
+        proxies: [optional({ reads: { proxyProtocol: true } }), balancer()],
+        connection: proxyProtocol(BALANCER),
+        headers: forwarded,
+        stoppedAt: { proxy: "connection", reason: "NOT_TRUSTED" },
+        codes: ["PROXY_HEADER_UNREAD"],
+      },
+    ],
+    [
+      "is missed when a stranger writes a PROXY header",
+      {
+        proxies: [optional({ reads: { proxyProtocol: true } }), balancer()],
+        connection: proxyProtocol(STRANGER),
+        headers: forwarded,
+        ...missed,
+      },
+    ],
+    [
+      "follows a oneOf that was used",
+      {
+        proxies: [group, balancer()],
+        connection: tcp("127.0.0.2"),
+        headers: { "x-forwarded-for": `${VISITOR}, ${BALANCER}` },
+        caller: visitorBy("load-balancer"),
+      },
+    ],
+    [
+      "follows a oneOf that wasn't",
+      {
+        proxies: [group, balancer()],
+        connection: tcp(BALANCER),
+        headers: forwarded,
+        caller: visitorBy("load-balancer"),
+      },
+    ],
+    [
+      "is missed after a oneOf that wasn't used",
+      { proxies: [group, balancer()], connection: tcp(STRANGER), headers: forwarded, ...missed },
+    ],
+    [
+      "is checked when the check of the first one throws",
+      {
+        proxies: [optional({ trust: credential("own", fails) }), balancer()],
+        connection: tcp(BALANCER),
+        headers: forwarded,
+        caller: visitorBy("load-balancer"),
+        codes: ["TRUST_CHECK_ERROR"],
+      },
+    ],
+    [
+      "is checked when a function says that the first one isn't required",
+      {
+        proxies: [optional({ required: () => false }), balancer()],
+        connection: tcp(BALANCER),
+        headers: forwarded,
+        caller: visitorBy("load-balancer"),
+      },
+    ],
+    [
+      "isn't reached when a function says that the first one is required",
+      {
+        proxies: [optional({ required: () => true }), balancer()],
+        connection: tcp(BALANCER),
+        headers: forwarded,
+        caller: { ip: BALANCER },
+        stoppedAt: { proxy: "inner", reason: "NOT_TRUSTED" },
+        codes: ["REQUIRED_PROXY_NOT_TRUSTED"],
+      },
+    ],
+    [
+      "isn't there: the last optional one is named",
+      {
+        proxies: [optional(), balancer({ required: false })],
+        connection: tcp(STRANGER),
+        caller: strangerBy,
+        stoppedAt: { proxy: "load-balancer", reason: "NOT_TRUSTED" },
+      },
+    ],
+  ])("%s", (_, { proxies, connection, headers = {}, caller, stoppedAt, codes = [] }) => {
+    const result = walkThrough(proxies, { connection, headers });
+    expect(result.caller).toEqual(caller && expect.objectContaining(caller));
+    expect(result.stoppedAt).toEqual(stoppedAt);
+    expect(result.codes).toEqual(codes);
+  });
+
+  it("asks a required function once, and tells each check whether the connection is its own", () => {
+    const required = vi.fn(() => false);
+    const isFirst: boolean[] = [];
+    const watchful = defineProxy({
+      name: "watchful",
+      trust: (at) => {
+        isFirst.push(at.isFirst);
+        return undefined;
+      },
+      reads,
+      required: false,
+      read: (at) => at.forwardedFor(1),
+    });
+    const chain = [optional({ required }), watchful];
+    walkThrough(chain, { connection: tcp(STRANGER) });
+    expect(required).toHaveBeenCalledTimes(1);
+    walkThrough(chain, { connection: tcp("127.0.0.1"), headers: forwarded });
+    expect(isFirst).toEqual([true, false]);
+  });
+
+  it("keeps the record of the one that wasn't used, and gives a oneOf no chosen member", () => {
+    const result = walkThrough([group, balancer()], {
+      connection: tcp(BALANCER),
+      headers: forwarded,
+    });
+    expect(result.listed).toEqual(["inner", "load-balancer"]);
+    expect(result.records["inner"]).toMatchObject({ status: "NOT_TRUSTED", reason: "NOT_TRUSTED" });
+    expect(result.views["inner"]).toBeUndefined();
+    expect(result.fullyTrusted).toBe(true);
+  });
+});
+
 describe("a header of an optional proxy that the request didn't come through", () => {
   const MISSING_RANGE = "104.16.0.9";
   const STRANGER = "198.51.100.4";
@@ -762,6 +1005,29 @@ describe("a header of an optional proxy that the request didn't come through", (
       },
     ],
     [
+      "before one that was used",
+      {
+        proxies: [
+          cdn({ reads: { header: "cf-connecting-ip", appendsForwardedFor: false } }),
+          balancer,
+        ],
+        from: "10.10.3.21",
+        headers: { ...written, "x-forwarded-for": VISITOR },
+        names: ["cdn"],
+        client: VISITOR,
+      },
+    ],
+    [
+      "not when another one that was used writes it too",
+      {
+        proxies: [cdn({ name: "tunnel", trust: ["127.0.0.1"] }), cdn({ required: true })],
+        from: "172.68.4.9",
+        headers: written,
+        names: [],
+        client: VISITOR,
+      },
+    ],
+    [
       "not for a visitor who came directly",
       { proxies: [cdn()], from: STRANGER, headers: {}, names: [], client: STRANGER },
     ],
@@ -806,6 +1072,11 @@ describe("a header of an optional proxy that the request didn't come through", (
     const from = (options: object) =>
       walkThrough([cdn(options)], { connection: tcp(STRANGER), headers: written }).codes;
     expect(from({ required: true })).toEqual(["REQUIRED_PROXY_NOT_TRUSTED"]);
+    const tunnelFirst = walkThrough([cdn({ name: "tunnel" }), cdn({ required: true })], {
+      connection: tcp(STRANGER),
+      headers: written,
+    });
+    expect(tunnelFirst.codes).toEqual(["REQUIRED_PROXY_NOT_TRUSTED"]);
     expect(from({ trust: credential("token", fails) })).toEqual(["TRUST_CHECK_ERROR"]);
   });
 });

@@ -70,7 +70,7 @@ Is `true` when the request came the way your settings describe: through every re
 
 Is `undefined` when hopwalk got to the end. Otherwise it is `{ proxy, reason }`, such as `{ proxy: "load-balancer", reason: "NOT_TRUSTED" }`. When the connection itself was the problem, `proxy` is `"connection"`. [Codes](codes.md#stop-reasons) lists the reasons.
 
-A visitor who goes around a proxy with `required: false` is fine, but hopwalk still says here that it stopped at that proxy. To find requests that went wrong, look at `fullyTrusted` instead.
+A visitor who goes around a proxy with `required: false` is fine. If hopwalk uses no other proxy after it, this field still names it, or the last of them when there are several. To find requests that went wrong, look at `fullyTrusted` instead.
 
 ## `anomalies`
 

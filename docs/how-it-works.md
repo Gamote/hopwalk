@@ -23,7 +23,7 @@ For a visitor at `203.0.113.7` who comes through Cloudflare and your load balanc
 
 hopwalk never read the made-up `192.0.2.1`.
 
-hopwalk stops early when the address it has reached doesn't belong to the proxy, because the request went around it or the settings are wrong. It also stops when the proxy sent no address, or something that isn't one. Either way `clientWith` returns nothing, and [Troubleshooting](guides/troubleshooting.md) shows how to find out where it stopped. The exception is a proxy that you marked as `required: false`. Visitors may go around that one, so the address at that point is taken as the visitor's.
+hopwalk stops early when the address it has reached doesn't belong to the proxy, because the request went around it or the settings are wrong. It also stops when the proxy sent no address, or something that isn't one. Either way `clientWith` returns nothing, and [Troubleshooting](guides/troubleshooting.md) shows how to find out where it stopped. The exception is a proxy that you marked as `required: false`. Visitors may go around that one, so hopwalk goes on as if it weren't in the list: it checks the next proxy with the same address. After the last one, that address is the visitor's.
 
 ## Weak and strong
 

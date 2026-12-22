@@ -1,0 +1,168 @@
+import { type AnyProxy, Assurance, ConnectionKind, Hopwalk, ipRanges, oneOf, proxy } from "hopwalk";
+import { describe, expect, it } from "vitest";
+
+// Random settings, and random routes through them. Each request is written by the proxies on its route,
+// so the test knows who the visitor is and which proxies were used, and needs no second walk.
+
+const VISITOR = "203.0.113.7";
+const FAKED = "192.0.2.1";
+
+/** Random numbers that are the same on every run (mulberry32). */
+function numbers(seed: number) {
+  let state = seed;
+  const next = () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  return {
+    chance: (part: number) => next() < part,
+    below: (limit: number) => Math.floor(next() * limit),
+  };
+}
+
+/** One proxy that exists: what it is called, where it connects from, and what it writes. */
+interface Machine {
+  readonly name: string;
+  readonly address: string;
+  /** A header of its own, which it overwrites; without one it adds to X-Forwarded-For. */
+  readonly header: string | undefined;
+  readonly exclusive: boolean;
+}
+interface Place {
+  readonly machines: readonly Machine[];
+  readonly required: boolean;
+  /** The machine that the request comes through here, if any. */
+  readonly used: Machine | undefined;
+}
+
+function randomPlaces(random: ReturnType<typeof numbers>): readonly Place[] {
+  return Array.from({ length: 1 + random.below(4) }, (_, index) => {
+    const machines = Array.from({ length: random.chance(0.25) ? 2 : 1 }, (_unused, member) => {
+      const name = `p${index}${member}`;
+      return {
+        name,
+        address: `10.${index}.${member}.${1 + random.below(250)}`,
+        header: random.chance(0.4) ? `x-${name}` : undefined,
+        exclusive: random.chance(0.5),
+      };
+    });
+    const required = random.chance(0.5);
+    const isUsed = random.chance(required ? 0.85 : 0.5);
+    return {
+      machines,
+      required,
+      used: isUsed ? machines[random.below(machines.length)] : undefined,
+    };
+  });
+}
+
+function settingsFor(places: readonly Place[]): readonly AnyProxy[] {
+  return places.map(({ machines, required }, index) => {
+    const [only, ...others] = machines.map(({ name, address, header, exclusive }) => {
+      const range = [`${address.split(".").slice(0, 3).join(".")}.0/24`];
+      return {
+        name,
+        trust: ipRanges(range, exclusive ? { exclusive: "only it connects" } : {}),
+        reads:
+          header === undefined
+            ? { forwardedFor: 1 as const }
+            : { header, appendsForwardedFor: false as const },
+      };
+    });
+    if (only === undefined) throw new Error("a place without a machine");
+    const [second] = others;
+    return second === undefined
+      ? proxy({ ...only, required })
+      : oneOf({ name: `group${index}`, members: [proxy(only), proxy(second)], required });
+  });
+}
+
+/** The request as it arrives: the visitor makes up every header, then each proxy on the route writes. */
+function send(places: readonly Place[]) {
+  const headers = new Headers({ "x-forwarded-for": FAKED });
+  for (const { header } of places.flatMap(({ machines }) => machines))
+    if (header !== undefined) headers.set(header, FAKED);
+  let address = VISITOR;
+  for (const { used } of [...places].reverse()) {
+    if (used === undefined) continue;
+    if (used.header === undefined) headers.append("x-forwarded-for", address);
+    else headers.set(used.header, address);
+    address = used.address;
+  }
+  return { connection: { kind: ConnectionKind.TCP, address }, headers };
+}
+
+describe("random routes through random settings", () => {
+  it("give the visitor when every required proxy was used, and otherwise nobody and an anomaly", () => {
+    const random = numbers(20261222);
+    let answered = 0;
+    for (let round = 0; round < 3000; round++) {
+      const places = randomPlaces(random);
+      const hopwalk = new Hopwalk({ proxies: settingsFor(places), onWarning: () => undefined });
+      const who = hopwalk.resolve(send(places));
+      const client = who.clientWith({ minimumAssurance: Assurance.WEAK });
+      const codes = who.anomalies.map(({ code }) => code);
+      const route = JSON.stringify(places);
+
+      const complete = places.every(({ required, used }) => !required || used !== undefined);
+      expect(client?.ip, route).toBe(complete ? VISITOR : undefined);
+      expect(codes.includes("REQUIRED_PROXY_NOT_TRUSTED"), route).toBe(!complete);
+      expect(who.client?.ip, route).not.toBe(FAKED);
+      if (client === undefined) continue;
+
+      answered += 1;
+      const machines = places.flatMap(({ used }) => used ?? []);
+      expect(client.via, route).toBe(machines.at(-1)?.name ?? "connection");
+      const strength = machines.every(({ exclusive }) => exclusive) ? "STRONG" : "WEAK";
+      expect(client.assurance, route).toBe(strength);
+      const ways = hopwalk.describeSettings().split("can come via: ")[1]?.split("\n")[0];
+      expect(ways, route).toMatch(new RegExp(`${client.via} \\([^)]*${strength}`));
+      expect(who.stoppedAt === undefined, route).toBe(places.at(-1)?.used !== undefined);
+    }
+    expect(answered).toBeGreaterThan(1000);
+  });
+
+  it("give the same as settings without the optional proxies that weren't used", () => {
+    const random = numbers(7);
+    const ranges = ["10.10.0.0/16", "10.0.0.0/8", "127.0.0.1", "172.64.0.0/13"];
+    const senders = ["10.10.3.21", "10.99.0.1", "127.0.0.1", "172.68.4.9", VISITOR, FAKED];
+    const pick = (list: readonly string[]) => list[random.below(list.length)] as string;
+    let compared = 0;
+    for (let round = 0; round < 3000; round++) {
+      // The ranges overlap, and nothing on the way is honest.
+      const proxies = Array.from({ length: 2 + random.below(3) }, (_, index) =>
+        proxy({
+          name: `p${index}`,
+          trust: [pick(ranges)],
+          reads: { forwardedFor: 1 },
+          required: random.chance(0.4),
+        }),
+      );
+      const sent = Array.from({ length: random.below(5) }, () => pick(senders));
+      const request = {
+        connection: { kind: ConnectionKind.TCP, address: pick(senders) },
+        headers: new Headers(sent.length === 0 ? {} : { "x-forwarded-for": sent.join(", ") }),
+      };
+      const resolve = (list: readonly AnyProxy[]) =>
+        new Hopwalk({ proxies: list, onWarning: () => undefined }).resolve(request);
+      const who = resolve(proxies);
+      const passedBy = who.fullyTrusted ? who.proxies : who.proxies.slice(0, -1);
+      const unused: readonly string[] = passedBy
+        .filter(({ status }) => status === "NOT_TRUSTED")
+        .map(({ name }) => name);
+      if (unused.length === 0) continue;
+
+      compared += 1;
+      const without = resolve(proxies.filter((_, index) => !unused.includes(`p${index}`)));
+      const seen = ({ client, fullyTrusted, anomalies }: typeof who) => ({
+        client,
+        fullyTrusted,
+        anomalies,
+      });
+      expect(seen(who), JSON.stringify([who.proxies, sent])).toEqual(seen(without));
+    }
+    expect(compared).toBeGreaterThan(1000);
+  });
+});

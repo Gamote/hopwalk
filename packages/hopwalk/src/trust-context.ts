@@ -47,13 +47,13 @@ export interface TrustContext<
   readonly address: string | undefined;
   /** How the request reached the app, without the PROXY protocol source. */
   readonly connection: TrustConnection;
-  /** Whether this proxy is first, nearest the app (a member of a oneOf at the first position is). */
+  /** Whether the current address is the connection's: no proxy before this one was used. */
   readonly isFirst: boolean;
   /** Trusted when the current address is in the set: `STRONG` for an exclusive set, `WEAK` otherwise. */
   inRanges(set: IpRanges): Trusted | undefined;
   /**
    * The app's promise that nothing but this proxy can connect, as with `exclusiveConnection(reason)` in
-   * `trust`. First proxy only: `STRONG` on a Unix socket or a platform, never trusted over TCP. On a
+   * `trust`. Only while `isFirst`: `STRONG` on a Unix socket or a platform, never trusted over TCP. On a
    * platform the client is still `WEAK`, unless the connection says `treatAsStrong`.
    */
   exclusiveConnection(): Trusted | undefined;

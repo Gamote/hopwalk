@@ -17,8 +17,8 @@ import type { RequestState } from "./request-state.js";
 interface WalkEnd {
   readonly ip: IpBytes;
   readonly via: string;
-  /** The proxy that isn't required and whose `trust` doesn't have the address. */
-  readonly skipped: string | undefined;
+  /** The proxies that aren't required and whose `trust` doesn't have the address. */
+  readonly skipped: readonly string[];
 }
 
 /**
@@ -42,16 +42,17 @@ export function proxyIsMissing(ip: IpBytes, state: RequestState): boolean {
 /** The text of `PROXY_NOT_IN_SETTINGS`. It names only a private address, never a visitor's. */
 export function missingProxyMessage({ ip, via, skipped }: WalkEnd): string {
   const address = formatAddress(ip);
+  const names = skipped.map((name) => `"${name}"`).join(" or ");
   if (via !== CONNECTION) {
-    const place = skipped === undefined ? "" : `the trust of "${skipped}", or to `;
+    const place = names === "" ? "" : `the trust of ${names}, or to `;
     return `hopwalk: "${via}" reports the private address ${address}, and X-Forwarded-For has another address before it. If ${address} is a proxy of yours, or a server that calls your API for a visitor, every visitor now gets its address, so add it to ${place}your settings after "${via}". Until then the address is only WEAK`;
   }
   const [why, fix] =
-    skipped === undefined
+    names === ""
       ? ["your settings name no proxy", "add the proxy to your settings"]
       : [
-          `that address isn't in the trust of "${skipped}"`,
-          "add it to that trust, or add the proxy to your settings",
+          `that address isn't in the trust of ${names}`,
+          `add it to ${skipped.length === 1 ? "that trust" : "the right one"}, or add the proxy to your settings`,
         ];
   return `hopwalk: a request came from ${address} with an X-Forwarded-For header, but ${why}. If a proxy stands in front of your app, every visitor now gets that address, so ${fix}. A server of yours that calls your API for a visitor is such a proxy too. Until then the address is only WEAK. If nothing of yours stands there, don't add it, because the sender wrote the header`;
 }
