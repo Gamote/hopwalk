@@ -237,6 +237,8 @@ The ranges above are those of a global load balancer. A regional one connects fr
 
 Every Google Cloud customer shares the global ranges, so the address is `WEAK`. Your firewall should let in only the ranges that you trust here.
 
+If your app runs outside Google Cloud and the load balancer reaches it through an [internet network endpoint group](https://docs.cloud.google.com/load-balancing/docs/negs/internet-neg-concepts), the requests come from other addresses. For a global load balancer, trust the ranges [in Google's DNS record](https://docs.cloud.google.com/load-balancing/docs/firewall-rules) `_cloud-eoips.googleusercontent.com`. For a regional one, trust the addresses that you reserved for your Cloud NAT gateway.
+
 ## PROXY protocol
 
 The PROXY protocol sends the visitor's address ahead of the request, outside the headers. Node doesn't read it, so let a reverse proxy do that and write the address in a header. In nginx:
@@ -639,10 +641,15 @@ These hosts and CDNs say in their documentation what they send:
 | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
 | [Akamai](https://techdocs.akamai.com/property-mgr/docs/origin-server)                                                                        | `{ header: "true-client-ip" }`   |
 | [DigitalOcean App Platform](https://docs.digitalocean.com/support/where-can-i-find-the-client-ip-address-of-a-request-connecting-to-my-app/) | `{ header: "do-connecting-ip" }` |
-| [Fly.io](https://fly.io/docs/networking/request-headers/)                                                                                    | `{ forwardedFor: 2 }`            |
+| [Fly.io](https://docs.fly.io/networking/request-headers)                                                                                     | `{ forwardedFor: 2 }`            |
 | [Heroku](https://devcenter.heroku.com/articles/http-routing#heroku-headers)                                                                  | `{ forwardedFor: 1 }`            |
 | [Railway](https://docs.railway.com/networking/public-networking/specs-and-limits)                                                            | `{ header: "x-real-ip" }`        |
 
-Akamai sends its header only after you turn on "Send True Client IP Header". Leave "Allow Clients To Set True Client IP Header" off, or visitors can write it themselves. DigitalOcean and Railway don't say whether they replace a header that the visitor sent, so check that with a made-up one before you rely on the address.
+Akamai sends its header only after you turn on "Send True Client IP Header". Leave "Allow Clients To Set True Client IP Header" off, or visitors can write it themselves. DigitalOcean doesn't say whether it replaces a header that the visitor sent, so check that with a made-up one before you rely on the address.
+
+Railway and Fly.io publish no addresses for `trust`. Log the address that a few requests come from, and trust the whole [private range](../reference/settings.md#specialranges) that it belongs to, because the single address can change. Both also have a private network, over which your other services can reach the app and write the header themselves:
+
+- Railway's staff say that its edge [overwrites `X-Real-IP` on every request](https://station.railway.com/questions/need-authoritative-client-ip-proxy-tru-090eac86), as it works today and not as a promise. A request over [the private network](https://docs.railway.com/networking/private-networking) skips the edge, so leave the address `WEAK`.
+- On Fly.io, let the app listen on `0.0.0.0` and not on `::`. The private network uses only IPv6, so the app is then [reachable only through Fly's proxy](https://community.fly.io/t/security-guidance-verifying-fly-proxy-socket-peers-and-forwarded-headers/28891).
 
 If none of this fits, [write a proxy](write-a-proxy.md) with your own code.

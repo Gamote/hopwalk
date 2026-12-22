@@ -68,6 +68,8 @@ const hopwalk = new Hopwalk({
 
 A request from another profile gives no address, and `result.stoppedAt.reason` is `OTHER_PROFILE`. The address is `WEAK`, because the ranges are shared and the ID is no secret.
 
+Front Door also sends a header called `X-Azure-ClientIP`, which looks like the obvious choice. Don't read it, because [a visitor can overwrite it](https://learn.microsoft.com/en-us/azure/frontdoor/front-door-http-headers-protocol#from-the-front-door-to-the-backend).
+
 `defineProxy` takes `name`, `trust`, `required`, `treatAsStrong`, `edge` and `healthCheck`, [as `proxy` does](../reference/settings.md#options-of-every-proxy). The other options are its own:
 
 - `reads` declares everything your code reads: `headers` that hold an address, `values` with other text, `forwardedFor: n`, or `proxyProtocol: true`. Reading anything else is a compile error.
