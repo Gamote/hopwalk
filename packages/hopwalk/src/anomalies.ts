@@ -30,6 +30,12 @@ export const AnomalyCode = {
   TRUST_CHECK_ERROR: "TRUST_CHECK_ERROR",
   /** The connection carries a PROXY protocol source that no proxy in the settings reads. There is no client. */
   PROXY_HEADER_UNREAD: "PROXY_HEADER_UNREAD",
+  /**
+   * A header of a proxy that isn't required came, but the request isn't from that proxy. Either its
+   * `trust` lacks an address, or someone wrote the header. `clientWith` still gives the client, whoever
+   * sent the request.
+   */
+  HEADER_WITHOUT_ITS_PROXY: "HEADER_WITHOUT_ITS_PROXY",
   /** The input could not be read, such as the wrong object given to `resolve`. There is no client. */
   INTERNAL_ERROR: "INTERNAL_ERROR",
   /**
@@ -50,6 +56,7 @@ export const CoreAnomalyClasses = {
   [AnomalyCode.AMBIGUOUS_PROXY]: AnomalyClass.INTEGRITY,
   [AnomalyCode.TRUST_CHECK_ERROR]: AnomalyClass.INTEGRITY,
   [AnomalyCode.PROXY_HEADER_UNREAD]: AnomalyClass.INTEGRITY,
+  [AnomalyCode.HEADER_WITHOUT_ITS_PROXY]: AnomalyClass.INTEGRITY,
   [AnomalyCode.INTERNAL_ERROR]: AnomalyClass.INTEGRITY,
   [AnomalyCode.DUPLICATE_HEADER]: AnomalyClass.SUSPICIOUS,
   [AnomalyCode.STARTED_AT_PROXY]: AnomalyClass.INFO,

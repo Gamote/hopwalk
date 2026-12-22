@@ -130,7 +130,7 @@ describe("expressAdapter on a real server", () => {
     ]);
     expect(JSON.parse(twoLines)).toMatchObject({
       clientIp: "203.0.113.7",
-      anomalies: [],
+      anomalies: ["HEADER_WITHOUT_ITS_PROXY"],
     });
   });
 

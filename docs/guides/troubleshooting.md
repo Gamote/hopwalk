@@ -106,7 +106,15 @@ hopwalk couldn't read the request. Give the request to your adapter, as in `hopw
 
 Check first that you use `clientWith`. After a failed check, `result.client` holds whoever connected, and that can be a proxy.
 
-Otherwise a proxy is probably missing from the settings, and the warning `PROXY_NOT_IN_SETTINGS` often names its address. If you don't see one, look up whose address you get. Then add that proxy. If it is a server of yours that calls your API, see [what to do with it](choose-your-setup.md#a-frontend-server-that-calls-your-api). It can also belong to something that replaced the visitor's address before your proxy saw it, as [a node in Kubernetes](choose-your-setup.md#keep-the-visitors-address-on-the-way-in), [a Network Load Balancer](choose-your-setup.md#network-load-balancer) or [Docker's gateway](choose-your-setup.md#do-i-have-to-change-the-settings-when-my-proxys-address-changes) does. If the proxy is there but marked as `required: false`, its range is missing from `trust`, and hopwalk takes it for a visitor. And if the proxy adds two addresses to `X-Forwarded-For` instead of one, it needs `forwardedFor: 2`.
+Otherwise a proxy is probably missing from the settings, and the warning `PROXY_NOT_IN_SETTINGS` often names its address. If you don't see one, look up whose address you get. Then add that proxy. If it is a server of yours that calls your API, see [what to do with it](choose-your-setup.md#a-frontend-server-that-calls-your-api). It can also belong to something that replaced the visitor's address before your proxy saw it, as [a node in Kubernetes](choose-your-setup.md#keep-the-visitors-address-on-the-way-in), [a Network Load Balancer](choose-your-setup.md#network-load-balancer) or [Docker's gateway](choose-your-setup.md#do-i-have-to-change-the-settings-when-my-proxys-address-changes) does. If the proxy is there but marked as `required: false`, its range is missing from `trust`, and hopwalk takes it for a visitor. [`HEADER_WITHOUT_ITS_PROXY`](#header_without_its_proxy) then often comes with it. And if the proxy adds two addresses to `X-Forwarded-For` instead of one, it needs `forwardedFor: 2`.
+
+### `HEADER_WITHOUT_ITS_PROXY`
+
+A header arrived that only an optional proxy of yours writes, such as `CF-Connecting-IP`, but the request didn't come from that proxy. To find out why, look up the address in the `client` line of `explain()` in the list that your CDN publishes.
+
+If it is there, your own list is out of date, so replace all of it. If it isn't, someone wrote the CDN's header themselves. Their address is right, and there is nothing to change. Never add an address to `trust` that isn't in the CDN's list.
+
+When `trust` checks a secret instead of addresses, the secret was missing or wrong.
 
 ## I get a made-up address
 

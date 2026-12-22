@@ -2,7 +2,7 @@ import { type AnomalyClass, AnomalyCode } from "./anomalies.js";
 import { Assurance, weakest } from "./assurance.js";
 import { callUser } from "./call-user.js";
 import type { Position, ProxyDef } from "./define-proxy.js";
-import { FORWARDED_FOR } from "./headers.js";
+import { FORWARDED_FOR, SHARED_ADDRESS_HEADERS } from "./headers.js";
 import { CONNECTION, ConnectionKind } from "./input.js";
 import type { IpBytes } from "./ip-parse.js";
 import type { RequiredOption } from "./proxy-spec.js";
@@ -87,6 +87,13 @@ function forwardsNothing(proxy: ProxyDef, state: RequestState): boolean {
   return proxy.reads.forwardedFor === 0 || state.headers.get(FORWARDED_FOR) === null;
 }
 
+/** Whether an address header came that this proxy reads and that few others write. */
+function ownHeaderCame(proxy: ProxyDef, state: RequestState): boolean {
+  return proxy.reads.headers.some(
+    (header) => !SHARED_ADDRESS_HEADERS.includes(header) && state.headers.get(header) !== null,
+  );
+}
+
 /**
  * Walks outward from the connection through the proxies, nearest the app first: each proxy is checked,
  * then read, and its report becomes the current address. A failed check stops the walk with the
@@ -157,9 +164,9 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
       return { ip, via, assurance: path, infrastructure };
     };
     const checkFailed = (
-      name: string,
+      { name, required }: Position,
       reason: string,
-      required: Position["required"],
+      rejected: readonly ProxyDef[],
       isFirst: boolean,
     ): WalkSummary => {
       records.set(name, { status: ProxyStatus.NOT_TRUSTED, reason });
@@ -170,6 +177,10 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
       if (isRequired(required, state, name)) {
         state.raise(AnomalyCode.REQUIRED_PROXY_NOT_TRUSTED, { proxy: name });
         notFullyTrusted = true;
+      } else {
+        for (const proxy of rejected)
+          if (ownHeaderCame(proxy, state))
+            state.raise(AnomalyCode.HEADER_WITHOUT_ITS_PROXY, { proxy: proxy.name });
       }
       return result(callerNow(name), { proxy: name, reason });
     };
@@ -186,6 +197,7 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
           assurance: Assurance;
           pending: readonly { code: string; class: AnomalyClass }[];
         }[] = [];
+        const rejected: ProxyDef[] = [];
         for (const member of position.members) {
           at = member.name;
           const outcome = runCheck({ state, def: member, address: current.ip, isFirst });
@@ -195,6 +207,7 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
           }
           if (outcome.kind === "failed")
             state.raise(AnomalyCode.TRUST_CHECK_ERROR, { proxy: member.name });
+          else rejected.push(member);
           records.set(member.name, {
             status: ProxyStatus.NOT_TRUSTED,
             reason: outcome.kind === "rejected" ? outcome.reason : StopReason.NOT_TRUSTED,
@@ -203,7 +216,7 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
         at = position.name;
         const [chosen] = passed;
         if (chosen === undefined)
-          return checkFailed(position.name, StopReason.NOT_TRUSTED, position.required, isFirst);
+          return checkFailed(position, StopReason.NOT_TRUSTED, rejected, isFirst);
         if (passed.length > 1) {
           state.raise(AnomalyCode.AMBIGUOUS_PROXY, { proxy: position.name });
           const ambiguous = { status: ProxyStatus.NOT_TRUSTED, reason: StopReason.AMBIGUOUS_PROXY };
@@ -225,10 +238,10 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
           state.raiseWith(anomaly.code, anomaly.class, { proxy: position.name });
         if (outcome.kind === "failed") {
           state.raise(AnomalyCode.TRUST_CHECK_ERROR, { proxy: position.name });
-          return checkFailed(position.name, StopReason.NOT_TRUSTED, position.required, isFirst);
+          return checkFailed(position, StopReason.NOT_TRUSTED, [], isFirst);
         }
         if (outcome.kind === "rejected")
-          return checkFailed(position.name, outcome.reason, position.required, isFirst);
+          return checkFailed(position, outcome.reason, [position], isFirst);
         proxy = position;
         assurance = outcome.assurance;
       }

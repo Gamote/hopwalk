@@ -20,6 +20,13 @@ export const ADDRESS_HEADERS: readonly string[] = [
   "x-envoy-external-address",
 ];
 
+/** Those that more than one product writes, so that they don't tell which proxy a request came through. */
+export const SHARED_ADDRESS_HEADERS: readonly string[] = [
+  "x-real-ip",
+  "x-client-ip",
+  "true-client-ip",
+];
+
 const TOKEN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 
 /** An ASCII HTTP token: the form every configured name takes. */

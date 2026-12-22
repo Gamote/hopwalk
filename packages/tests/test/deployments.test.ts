@@ -132,7 +132,7 @@ describe("every way visitors arrive", () => {
     "fastly-client-ip": FAKED,
   };
 
-  it.each<[string, ClientAddress, string, Assurance]>([
+  it.each<[string, ClientAddress, string, Assurance, string[]?]>([
     [
       "straight to a server",
       straight.resolve(server(VISITOR, allFaked)),
@@ -193,12 +193,14 @@ describe("every way visitors arrive", () => {
       sometimesCloudflare.resolve(server(VISITOR, allFaked)),
       "connection",
       Assurance.STRONG,
+      ["HEADER_WITHOUT_ITS_PROXY"],
     ],
     [
       "sometimes through Cloudflare, this one straight to Lambda",
       sometimesCloudflare.resolve(functionUrl(VISITOR, allFaked)),
       "connection",
       Assurance.WEAK,
+      ["HEADER_WITHOUT_ITS_PROXY"],
     ],
     [
       "through Cloudflare or Fastly, this one through Cloudflare",
@@ -246,13 +248,13 @@ describe("every way visitors arrive", () => {
       "cloudflare",
       Assurance.WEAK,
     ],
-  ])("%s: the visitor, whatever the headers claim", (_, who, via, assurance) => {
+  ])("%s: the visitor, whatever the headers claim", (_, who, via, assurance, reported = []) => {
     expect(who.clientWith({ minimumAssurance: Assurance.WEAK })).toMatchObject({
       ip: VISITOR,
       via,
       assurance,
     });
-    expect(codes(who)).toEqual([]);
+    expect(codes(who)).toEqual(reported);
   });
 
   it.each<[string, ClientAddress]>([
@@ -403,6 +405,31 @@ describe("deployments", () => {
     expect(onWarning).not.toHaveBeenCalled();
     expect(ask("203.0.113.7")).toBeUndefined();
     expect(onWarning.mock.calls.map(([{ code }]) => code)).toEqual(["FORWARDED_FOR_TOO_HIGH"]);
+  });
+
+  it("an optional CDN with a range missing: its own address, and every such request says so", () => {
+    const hopwalk = new Hopwalk({
+      proxies: [
+        proxy({
+          name: "cdn",
+          trust: ["172.64.0.0/13"],
+          reads: { header: "cf-connecting-ip" },
+          required: false,
+        }),
+      ],
+    });
+    const ask = (address: string) =>
+      hopwalk.resolve({
+        connection: tcp(address),
+        headers: new Headers({ "cf-connecting-ip": "203.0.113.7" }),
+      });
+    expect(ask("172.68.4.9").logFields()).toMatchObject({ clientIp: "203.0.113.7", anomalies: [] });
+    for (let request = 0; request < 2; request++)
+      expect(ask("104.16.0.9").logFields()).toMatchObject({
+        clientIp: "104.16.0.9",
+        fullyTrusted: true,
+        anomalies: ["HEADER_WITHOUT_ITS_PROXY"],
+      });
   });
 
   it("a frontend server that calls the API for a visitor: named as a proxy, the visitor; without the header, its own address", () => {

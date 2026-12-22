@@ -684,6 +684,132 @@ describe("the assurance of the caller", () => {
   });
 });
 
+describe("a header of an optional proxy that the request didn't come through", () => {
+  const MISSING_RANGE = "104.16.0.9";
+  const STRANGER = "198.51.100.4";
+  const VISITOR = "203.0.113.7";
+  const written = { "cf-connecting-ip": VISITOR };
+  const cdn = (options: object = {}) =>
+    proxy({
+      name: "cdn",
+      trust: ["172.64.0.0/13"],
+      reads: { header: "cf-connecting-ip" },
+      required: false,
+      ...options,
+    });
+  const balancer = proxy({ name: "load-balancer", trust: LB, reads: { forwardedFor: 1 } });
+  const other = proxy({ name: "other", trust: ["151.101.0.0/16"], reads: { header: "x-other" } });
+  const member = proxy({
+    name: "member",
+    trust: ["172.64.0.0/13"],
+    reads: { header: "cf-connecting-ip" },
+  });
+  const fails = () => {
+    throw new Error("broken");
+  };
+
+  interface Case {
+    readonly proxies: readonly unknown[];
+    readonly from: string;
+    readonly headers: Record<string, string>;
+    /** The proxies that the anomalies name. */
+    readonly names: readonly string[];
+    readonly client: string;
+  }
+  it.each<[string, Case]>([
+    [
+      "a range is missing",
+      {
+        proxies: [cdn()],
+        from: MISSING_RANGE,
+        headers: written,
+        names: ["cdn"],
+        client: MISSING_RANGE,
+      },
+    ],
+    [
+      "a stranger wrote it",
+      { proxies: [cdn()], from: STRANGER, headers: written, names: ["cdn"], client: STRANGER },
+    ],
+    [
+      "a function says that it isn't required",
+      {
+        proxies: [cdn({ required: () => false })],
+        from: STRANGER,
+        headers: written,
+        names: ["cdn"],
+        client: STRANGER,
+      },
+    ],
+    [
+      "behind a load balancer",
+      {
+        proxies: [balancer, cdn()],
+        from: "10.10.3.21",
+        headers: { ...written, "x-forwarded-for": `${VISITOR}, ${MISSING_RANGE}` },
+        names: ["cdn"],
+        client: MISSING_RANGE,
+      },
+    ],
+    [
+      "in a oneOf, by the member that reads it",
+      {
+        proxies: [oneOf({ name: "front", members: [other, member], required: false })],
+        from: MISSING_RANGE,
+        headers: written,
+        names: ["member"],
+        client: MISSING_RANGE,
+      },
+    ],
+    [
+      "not for a visitor who came directly",
+      { proxies: [cdn()], from: STRANGER, headers: {}, names: [], client: STRANGER },
+    ],
+    [
+      "not for a visitor who came through it",
+      { proxies: [cdn()], from: "172.68.4.9", headers: written, names: [], client: VISITOR },
+    ],
+    [
+      "not for a header that several products write",
+      {
+        proxies: [cdn({ reads: { header: "x-real-ip" } })],
+        from: STRANGER,
+        headers: { "x-real-ip": VISITOR },
+        names: [],
+        client: STRANGER,
+      },
+    ],
+    [
+      "not for X-Forwarded-For",
+      {
+        proxies: [cdn({ reads: { forwardedFor: 1 } })],
+        from: STRANGER,
+        headers: { "x-forwarded-for": VISITOR },
+        names: [],
+        client: STRANGER,
+      },
+    ],
+  ])("is reported, and the address stays: %s", (_, { proxies, from, headers, names, client }) => {
+    const result = walkThrough(proxies, { connection: tcp(from), headers });
+    expect(result.anomalies).toEqual(
+      names.map((name) => ({
+        code: "HEADER_WITHOUT_ITS_PROXY",
+        class: "INTEGRITY",
+        concern: { proxy: name },
+      })),
+    );
+    expect(result.caller?.ip).toBe(client);
+    expect(result.fullyTrusted).toBe(true);
+  });
+
+  it("isn't reported beside a reason that says more", () => {
+    const from = (options: object) =>
+      walkThrough([cdn(options)], { connection: tcp(STRANGER), headers: written }).codes;
+    expect(from({ required: true })).toEqual(["REQUIRED_PROXY_NOT_TRUSTED"]);
+    expect(from({ trust: credential("token", fails) })).toEqual(["TRUST_CHECK_ERROR"]);
+  });
+});
+
 describe("a proxy that the settings don't name", () => {
   const balancer = proxy({ name: "lb", trust: LB, reads: { forwardedFor: 1 } });
   const second = proxy({

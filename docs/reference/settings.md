@@ -75,7 +75,7 @@ Returns your settings in words: how hopwalk recognizes each proxy, what it reads
 
 Without `trust`, your app doesn't start. Two proxies can't have the same `name`.
 
-Set `required: false` for a proxy that only some visitors come through. Be careful with `trust` then. If a range of the proxy is missing there, hopwalk takes the proxy for a visitor who came directly, and `clientWith` gives you the proxy's own address. No anomaly tells you, and the address is even `STRONG` if the proxy connects straight to your app. In a rate limit or a block list, everyone who comes through the same server of that proxy then counts as one visitor.
+Set `required: false` for a proxy that only some visitors come through. Be careful with `trust` then. If a range of the proxy is missing there, hopwalk takes the proxy for a visitor who came directly, and `clientWith` gives you the proxy's own address. The address is even `STRONG` if the proxy connects straight to your app. When the proxy has a header of its own, such as `CF-Connecting-IP`, the anomaly [`HEADER_WITHOUT_ITS_PROXY`](../guides/troubleshooting.md#header_without_its_proxy) tells you. In a rate limit or a block list, everyone who comes through the same server of that proxy then counts as one visitor.
 
 With a function you decide for each request, which is safer when you know the hostnames that skip the proxy: it gets the request's `headers` and `connection`, as in `(input) => input.headers.get("host") !== "direct.example.com"`, and only `false` lets a request skip the proxy.
 
