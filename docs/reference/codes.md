@@ -104,7 +104,7 @@ Correct the number soon after `FORWARDED_FOR_TOO_HIGH`, because a visitor can [c
 
 ## Refused requests
 
-When [a list of addresses](../guides/allow-or-block-addresses.md#let-only-some-addresses-in) refuses a request, the request ends with an `AccessRefusedError`. Its `statusCode` is 403, and its `reason` is one of these:
+When [a list of addresses](../guides/allow-or-block-addresses.md#let-only-some-addresses-in) refuses a request, the request ends with an `AccessRefusedError`. It has the status 403, as `status` and as `statusCode`, because some error handlers read only one of the two. `expose` is `true`, which tells them that a visitor may read its message, "Forbidden". Its `reason` is one of these:
 
 | Code          | Why the request was refused                                            |
 | ------------- | ---------------------------------------------------------------------- |

@@ -79,7 +79,7 @@ export function listed<Context>(refuse: Refuse<Context>) {
 }
 ```
 
-Koa answers such an error by its `statusCode`, 403. If your framework doesn't do that, answer with the 403 yourself.
+Koa answers such an error with its `status`, 403. If your framework doesn't do that, answer with the 403 yourself.
 
 If your framework has a proxy setting of its own, let hopwalk warn people about it. Two more functions of `createAdapter` answer how it is set: `trustsEveryProxy` returns `true` when the framework believes everyone, and `countsProxies` when it trusts a number of proxies without checking who connects. Both get the first request.
 

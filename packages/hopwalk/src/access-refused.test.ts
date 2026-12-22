@@ -251,7 +251,9 @@ describe("AccessRefusedError", () => {
     expect(error).toBeInstanceOf(Error);
     expect(error).toMatchObject({
       name: "AccessRefusedError",
+      status: 403,
       statusCode: 403,
+      expose: true,
       message: "Forbidden",
     });
     expect(`${error}`).toBe("AccessRefusedError: Forbidden");

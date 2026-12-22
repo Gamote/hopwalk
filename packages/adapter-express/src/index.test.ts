@@ -303,6 +303,22 @@ describe("allowOnly and allowAllExcept", () => {
     await server.close();
     expect(body).toBe('[403,"NOT_IN_LIST"]');
   });
+
+  it("end in a 403 when the app's own error handler reads only `status`", async () => {
+    const app = express();
+    const adapter = settings();
+    app.use(adapter, adapter.allowOnly(["198.51.100.0/24"]));
+    app.use(((error, _req, res, _next) => {
+      res.status(error.status || 500).send(error.message);
+    }) satisfies express.ErrorRequestHandler);
+    const server = await listen(app);
+    const response = await fetch(`http://127.0.0.1:${server.port}/`, {
+      headers: { "x-forwarded-for": "192.0.2.1" },
+    });
+    const answer = [response.status, await response.text()];
+    await server.close();
+    expect(answer).toEqual([403, "Forbidden"]);
+  });
 });
 
 describe("expressAdapter registered after the routes", () => {

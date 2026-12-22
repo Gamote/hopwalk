@@ -23,7 +23,11 @@ export type AccessRefusedReason = (typeof AccessRefusedReason)[keyof typeof Acce
  * 403 and the word "Forbidden". The reason and the address are for the log.
  */
 export class AccessRefusedError extends Error {
+  readonly status = 403;
+  /** The same as `status`, because some error handlers read only one of the two. */
   readonly statusCode = 403;
+  /** Tells an error handler that the visitor may read the message. */
+  readonly expose = true;
   readonly reason: AccessRefusedReason;
   /**
    * The last address that hopwalk could believe; undefined when there is none, or when a proxy objected to
