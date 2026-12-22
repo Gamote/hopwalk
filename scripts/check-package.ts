@@ -66,6 +66,7 @@ const untypedPages = [
   "astro",
   "elysia",
   "graphql",
+  "h3-and-nitro",
   "nuxt",
   "react-router",
   "socket-io",
@@ -135,8 +136,15 @@ declare module "elysia";
 declare module "graphql";
 declare module "h3" {
   export type H3Event = any;
+  export const H3: any;
   export const createError: any;
   export const defineEventHandler: any;
+  export const serve: any;
+}
+declare module "nitro/h3" {
+  export type H3Event = any;
+  export const defineHandler: any;
+  export const HTTPError: any;
 }
 declare module "rate-limiter-flexible";
 declare module "react-router" {

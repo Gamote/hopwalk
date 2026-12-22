@@ -10,7 +10,7 @@ If you are new to hopwalk, read these three in order:
 
 Connect hopwalk to what your app is built with:
 
-- A server or an API: [Fastify](frameworks/fastify.md), [Express](frameworks/express.md), [Hono](frameworks/hono.md), [Koa](frameworks/koa.md), [NestJS](frameworks/nestjs.md), [Elysia](frameworks/elysia.md)
+- A server or an API: [Fastify](frameworks/fastify.md), [Express](frameworks/express.md), [Hono](frameworks/hono.md), [Koa](frameworks/koa.md), [NestJS](frameworks/nestjs.md), [Elysia](frameworks/elysia.md), [h3 and Nitro](frameworks/h3-and-nitro.md)
 - A website: [Next.js](frameworks/nextjs.md), [Nuxt](frameworks/nuxt.md), [SvelteKit](frameworks/sveltekit.md), [Astro](frameworks/astro.md), [React Router](frameworks/react-router.md), [TanStack Start](frameworks/tanstack-start.md), [SolidStart](frameworks/solidstart.md)
 - GraphQL or tRPC: [GraphQL](frameworks/graphql.md), [tRPC](frameworks/trpc.md)
 - Live connections: [`ws`](frameworks/ws.md), [Socket.IO](frameworks/socket-io.md)
