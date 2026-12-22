@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { acme, acmeRanges, loadBalancer } from "../test/example-proxies.js";
 import { headersOf } from "../test/walk-helpers.js";
 import {
+  AnomalyClass,
   type AnyProxy,
   Assurance,
   type Connection,
@@ -233,6 +234,41 @@ describe("explain()", () => {
         "fully trusted: no",
         "stopped at: picky, wrong-data-center",
         "anomaly: REQUIRED_PROXY_NOT_TRUSTED, INTEGRITY (proxy picky)",
+      ],
+    ],
+    [
+      "an objection, and an optional proxy after it that wasn't used and isn't the reason",
+      () => {
+        const strict = defineProxy({
+          name: "strict",
+          trust: LB,
+          reads: { forwardedFor: 1 },
+          anomalies: { ODD: AnomalyClass.INTEGRITY },
+          read: (at) => {
+            at.notFullyTrusted("ODD");
+            return at.forwardedFor(1);
+          },
+        });
+        const cdn = proxy({
+          name: "cdn",
+          trust: ["172.64.0.0/13"],
+          reads: { header: "cf-connecting-ip" },
+          required: false,
+        });
+        return new Hopwalk({ proxies: [strict, cdn] }).resolve({
+          connection: tcp("10.10.3.21"),
+          headers: headersOf({ "x-forwarded-for": "203.0.113.7" }),
+        });
+      },
+      [
+        "connection: TCP 10.10.3.21",
+        "proxy strict: TRUSTED, STRONG, reported 203.0.113.7",
+        "proxy cdn: NOT_TRUSTED",
+        "client: 203.0.113.7 via strict, STRONG",
+        "fully trusted: no",
+        "stopped at: cdn, NOT_TRUSTED",
+        "anomaly: ODD, INTEGRITY (proxy strict)",
+        "read x-forwarded-for: address, 11 characters, 203.0.113.7",
       ],
     ],
     [

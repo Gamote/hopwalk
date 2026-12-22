@@ -65,6 +65,11 @@ export interface ProxyRecordData {
 export interface WalkSummary {
   readonly caller: CallerData | undefined;
   readonly stoppedAt: { readonly proxy: string; readonly reason: string } | undefined;
+  /**
+   * Whether the walk got past every proxy. `stoppedAt` then names at most one that isn't required and
+   * wasn't used, which is no reason for anything.
+   */
+  readonly isComplete: boolean;
   readonly records: ReadonlyMap<string, ProxyRecordData>;
   /** The names `proxies` lists, in order: each position, and after a `oneOf` its chosen member. */
   readonly listed: readonly string[];
@@ -114,9 +119,10 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
   const result = (
     caller: CallerData | undefined,
     stoppedAt: WalkSummary["stoppedAt"],
+    isComplete = false,
   ): WalkSummary => {
     const fullyTrusted = caller !== undefined && !caller.infrastructure && !notFullyTrusted;
-    return { caller, stoppedAt, records, listed, views, fullyTrusted };
+    return { caller, stoppedAt, isComplete, records, listed, views, fullyTrusted };
   };
   const internalError = (proxy: string): WalkSummary => {
     state.raise(AnomalyCode.INTERNAL_ERROR, { proxy });
@@ -335,6 +341,6 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
     if (current.ip === undefined) {
       return result(undefined, { proxy: CONNECTION, reason: StopReason.NO_CONNECTION });
     }
-    return result(callerNow(), skipped);
+    return result(callerNow(), skipped, true);
   }
 }

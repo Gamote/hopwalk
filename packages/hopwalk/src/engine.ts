@@ -35,6 +35,7 @@ function internalErrorClientAddress(hooks: ResultHooks): ClientAddress {
       treatAsStrong: undefined,
       fullyTrusted: false,
       stoppedAt: { proxy: CONNECTION, reason: StopReason.INTERNAL_ERROR },
+      isComplete: false,
       listed: [],
       records: new Map(),
       views: new Map(),
@@ -98,7 +99,7 @@ export class Engine {
     const state = new RequestState(input, this.warnings);
     const walked = walk(this.settings.positions, state);
     this.mostRequests.count(state, walked);
-    const { caller, stoppedAt } = walked;
+    const { caller, stoppedAt, isComplete } = walked;
     const { anomalies, dropped } = state.anomalies.capped();
     return makeClientAddress(
       {
@@ -108,6 +109,7 @@ export class Engine {
           state.start.kind === ConnectionKind.PLATFORM ? state.start.treatAsStrong : undefined,
         fullyTrusted: walked.fullyTrusted,
         stoppedAt,
+        isComplete,
         listed: walked.listed,
         records: walked.records,
         views: walked.views,

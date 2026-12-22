@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { headersOf, tcp } from "../test/walk-helpers.js";
 import {
+  AnomalyClass,
   type AnyProxy,
   type Connection,
   credential,
   defineProxy,
   Hopwalk,
   type HopwalkWarning,
+  oneOf,
   proxy,
 } from "./index.js";
 
@@ -89,6 +91,11 @@ describe("MOST_REQUESTS_WITHOUT_ADDRESS", () => {
     trust: ["172.64.0.0/13"],
     reads: { header: "cf-connecting-ip" },
   });
+  const bySecret = proxy({
+    name: "gateway",
+    trust: credential("token", (input) => input.headers.get("x-token") === "secret"),
+    reads: { forwardedFor: 1 },
+  });
   const two = defineProxy({
     name: "gateway",
     trust: ["10.10.0.0/16"],
@@ -123,6 +130,24 @@ describe("MOST_REQUESTS_WITHOUT_ADDRESS", () => {
       `most often with NOT_TRUSTED at "cdn". ${notTrusted}`,
     ],
     [
+      "a proxy known by a secret, to which no network belongs",
+      [bySecret],
+      [visitor("10.0.0.5")],
+      `most often with NOT_TRUSTED at "gateway". ${notTrusted}`,
+    ],
+    [
+      "a oneOf, which has no trust of its own",
+      [oneOf({ name: "front", members: [balancer, cdn] })],
+      [visitor("10.20.0.9")],
+      `most often with NOT_TRUSTED at "front". ${notTrusted}`,
+    ],
+    [
+      "the reason that came most often, of two",
+      [balancer, cdn],
+      [visitor("10.20.0.9"), visitor(), visitor(), visitor()],
+      `most often with NOT_TRUSTED at "cdn". ${notTrusted}`,
+    ],
+    [
       "the known proxy, which sends no address",
       [cdn],
       [{ from: "172.68.4.9", headers: { "x-forwarded-for": "203.0.113.7" } }],
@@ -139,6 +164,26 @@ describe("MOST_REQUESTS_WITHOUT_ADDRESS", () => {
     expect(warningsOver(11, perMinute, proxies)).toEqual([
       `hopwalk: 40 of the last 40 requests ended without an address, ${end}`,
     ]);
+  });
+
+  it("doesn't count what the app's own read objects to, whatever optional proxy wasn't used after it", () => {
+    const strict = defineProxy({
+      name: "strict",
+      trust: ["10.10.0.0/16"],
+      reads: { forwardedFor: 1 },
+      anomalies: { ODD: AnomalyClass.INTEGRITY },
+      read: (at) => {
+        at.notFullyTrusted("ODD");
+        return at.forwardedFor(1);
+      },
+    });
+    const optional = proxy({
+      name: "optional",
+      trust: ["172.64.0.0/13"],
+      reads: { header: "cf-connecting-ip" },
+      required: false,
+    });
+    expect(warningsOver(21, () => times(4, visitor()), [strict, optional])).toEqual([]);
   });
 
   it("doesn't count the proxy's own health check, or a machine that the read recognised", () => {

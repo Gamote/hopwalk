@@ -150,6 +150,8 @@ export interface ResultData {
   readonly treatAsStrong: string | undefined;
   readonly fullyTrusted: boolean;
   readonly stoppedAt: { readonly proxy: string; readonly reason: string } | undefined;
+  /** Whether the walk got past every proxy, so that `stoppedAt` is no reason for anything. */
+  readonly isComplete: boolean;
   readonly listed: readonly string[];
   readonly records: ReadonlyMap<string, ProxyRecordData>;
   readonly views: ReadonlyMap<string, unknown>;
@@ -323,7 +325,7 @@ function explain(
   lines.push(`fully trusted: ${data.fullyTrusted ? "yes" : "no"}`);
   if (data.stoppedAt !== undefined) {
     lines.push(`stopped at: ${data.stoppedAt.proxy}, ${data.stoppedAt.reason}`);
-    const link = data.fullyTrusted ? undefined : stopReasonLink(data.stoppedAt.reason);
+    const link = data.isComplete ? undefined : stopReasonLink(data.stoppedAt.reason);
     if (link !== undefined) lines.push(`see ${link}`);
   }
   for (const anomaly of data.anomalies) {

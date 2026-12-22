@@ -20,8 +20,8 @@ interface Stop {
   readonly reason: string;
   count: number;
   /**
-   * The first private addresses that connected and that the proxy's `trust` doesn't have. A visitor from
-   * the internet connects from none of them.
+   * The first private addresses that connected and that the proxy's ranges don't have; none for a proxy
+   * that is known by something else. A visitor from the internet connects from none of them.
    */
   readonly senders: IpBytes[];
 }
@@ -49,11 +49,18 @@ export class MostRequests {
   private readonly warnings: Warnings;
   private readonly addressHeaders: readonly string[];
   private readonly hasProxies: boolean;
+  /** The proxies whose `trust` is a list of ranges and nothing else, so that a range can be missing there. */
+  private readonly knownByRanges: ReadonlySet<string>;
 
   constructor(positions: readonly Position[], warnings: Warnings) {
     const headers = proxyDefs(positions).flatMap(({ reads }) => reads.headers);
     this.addressHeaders = [FORWARDED_FOR, ...headers];
     this.hasProxies = positions.length > 0;
+    this.knownByRanges = new Set(
+      positions
+        .filter((position) => position.kind === "proxy" && position.trust?.kind === "ranges")
+        .map(({ name }) => name),
+    );
     this.warnings = warnings;
   }
 
@@ -95,6 +102,7 @@ export class MostRequests {
 
     const { senders } = stop;
     if (reason !== StopReason.NOT_TRUSTED || caller?.via !== CONNECTION) return;
+    if (!this.knownByRanges.has(proxy)) return;
     const ip = "ip" in state.start ? state.start.ip : undefined;
     if (ip === undefined || senders.length === MOST_ADDRESSES) return;
     if (!PRIVATE_CATEGORIES.includes(ipCategory(ip))) return;
@@ -114,9 +122,9 @@ export class MostRequests {
 }
 
 /** Whether the request came from a visitor and stopped before hopwalk had their address. */
-function endedWithoutVisitor({ caller, stoppedAt, fullyTrusted }: WalkSummary): boolean {
-  if (fullyTrusted || stoppedAt === undefined || caller?.infrastructure === true) return false;
-  return stoppedAt.reason !== StopReason.STARTED_AT_PROXY;
+function endedWithoutVisitor({ caller, stoppedAt, isComplete }: WalkSummary): boolean {
+  if (isComplete || caller?.infrastructure === true) return false;
+  return stoppedAt?.reason !== StopReason.STARTED_AT_PROXY;
 }
 
 /** What to do about the private addresses that connected; nothing when there are none. */
