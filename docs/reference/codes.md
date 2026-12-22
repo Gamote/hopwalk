@@ -126,16 +126,18 @@ In what a proxy reads, and the order of the proxies:
 | Code                                                                               | What is wrong                                                                       |
 | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | `FIRST_PROXY_ONLY` <a name="first_proxy_only"></a>                                 | `exclusiveConnection`, `proxyProtocol` or `healthCheck` isn't on the first proxy.   |
-| `FORWARDED_FOR_AS_SINGLE_HEADER` <a name="forwarded_for_as_single_header"></a>     | `X-Forwarded-For` is given as a `header`. Use `forwardedFor`.                       |
+| `FORWARDED_FOR_AS_SINGLE_HEADER` <a name="forwarded_for_as_single_header"></a>     | `X-Forwarded-For` is given as a `header` or as text. Use `forwardedFor`.            |
 | `CONTRADICTORY_READS` <a name="contradictory_reads"></a>                           | Two options can't go together, as `forwardedFor` with `appendsForwardedFor: false`. |
 | `POSITIONAL_READ_BEYOND` <a name="positional_read_beyond"></a>                     | A proxy that reads `X-Forwarded-For` comes after the outermost one.                 |
-| `HEADER_READ_BEFORE_POSITIONAL` <a name="header_read_before_positional"></a>       | A proxy with `header` comes before one that reads `X-Forwarded-For`.                |
+| `HEADER_READ_BEFORE_POSITIONAL` <a name="header_read_before_positional"></a>       | A proxy that reads its own header comes before one that reads `X-Forwarded-For`.    |
 | `INVALID_HEALTH_CHECK` <a name="invalid_health_check"></a>                         | The `userAgent` can never match.                                                    |
 | `HEALTH_CHECK_WITH_PROXY_PROTOCOL` <a name="health_check_with_proxy_protocol"></a> | `healthCheck` is used together with `proxyProtocol`.                                |
 
 With `POSITIONAL_READ_BEYOND`, your list is probably in the wrong order, as in `[cloudflare, loadBalancer]`. The proxy nearest to your app comes first, so write `[loadBalancer, cloudflare]`. The outermost proxy is `cloudflare`, or the one with `edge`. `awsAlb` and every proxy with `forwardedFor` read `X-Forwarded-For`.
 
-`HEADER_READ_BEFORE_POSITIONAL` is about the proxy with the `header`. If it adds an address to `X-Forwarded-For` as well, use `forwardedFor` for it. If it adds none, write `appendsForwardedFor: false` next to the `header`. `cloudflare` counts as a proxy that reads `X-Forwarded-For`, because hopwalk compares that header with Cloudflare's own.
+`FORWARDED_FOR_AS_SINGLE_HEADER` also comes for `x-forwarded-for` in the `values` of `defineProxy`. Declare `forwardedFor` with the number of addresses that the proxy adds, and look at them with [`at.parsedForwardedFor`](../guides/write-a-proxy.md#read-the-address-with-your-own-code). Only those are certain, since a visitor can write everything before them.
+
+`HEADER_READ_BEFORE_POSITIONAL` is about the proxy with its own header, given as `header`, or in the `headers` or `values` of `defineProxy`. If it adds an address to `X-Forwarded-For` as well, use `forwardedFor` for it. If it adds none, write `appendsForwardedFor: false` next to the `header`. `cloudflare` counts as a proxy that reads `X-Forwarded-For`, because hopwalk compares that header with Cloudflare's own.
 
 Everywhere else:
 

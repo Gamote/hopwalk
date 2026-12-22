@@ -17,9 +17,10 @@ import {
 import { formatAddress, type IpBytes } from "./ip-parse.js";
 import type { Warnings } from "./warnings.js";
 
-/** One header read, for `explain()`: never the raw value. */
+/** One read, for `explain()`: never the raw value. */
 export interface ReadLog {
-  readonly header: string;
+  /** The header's name, or `by the code of` the proxy that found the address itself. */
+  readonly what: string;
   readonly read: SingleRead;
 }
 
@@ -90,8 +91,8 @@ export class RequestState {
     this.anomalies.add(code, anomalyClass, concern);
   }
 
-  logRead(header: string, read: SingleRead): void {
-    this.reads.push({ header, read });
+  logRead(what: string, read: SingleRead): void {
+    this.reads.push({ what, read });
   }
 
   throwIfHeadersFailed(): void {

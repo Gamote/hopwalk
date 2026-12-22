@@ -139,6 +139,15 @@ test("a check is the context's: no trust, no hand-made result, no header text", 
     read: (at) => at.header("x-a"),
   });
   defineProxy({
+    ...gw,
+    trust: (at) => at.inRanges(ranges2),
+    read: (at) => {
+      // @ts-expect-error at.report takes the address itself, not a promise of it
+      at.report(Promise.resolve("203.0.113.7"));
+      return at.report(at.value("x-gw"));
+    },
+  });
+  defineProxy({
     name: "x",
     reads: { forwardedFor: 1 },
     // @ts-expect-error only a proxy with a trust list repeats, since hopwalk has to know its ranges

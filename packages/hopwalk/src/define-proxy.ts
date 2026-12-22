@@ -237,6 +237,12 @@ export function defineProxy(spec: CheckedProxySpec | TrustedProxySpec): unknown 
       `${name} reads x-forwarded-for as a single-address header; declare forwardedFor with the number of entries it appends`,
     );
   }
+  if (values.includes(FORWARDED_FOR)) {
+    throw new HopwalkConfigError(
+      ConfigErrorCode.FORWARDED_FOR_AS_SINGLE_HEADER,
+      `${name} reads x-forwarded-for as text, and a visitor can write its first entries; declare forwardedFor with the number of entries it appends, and compare them with at.parsedForwardedFor`,
+    );
+  }
   if (appendsForwardedFor === false && forwardedFor > 0) {
     throw new HopwalkConfigError(
       ConfigErrorCode.CONTRADICTORY_READS,

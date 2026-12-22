@@ -289,6 +289,30 @@ describe("explain()", () => {
       ],
     ],
     [
+      "an address that the app's own code found",
+      () =>
+        new Hopwalk({
+          proxies: [
+            defineProxy({
+              name: "web-adapter",
+              trust: ["127.0.0.0/8"],
+              reads: { headers: ["x-context"] },
+              read: (at) => at.report(at.value("x-context")?.slice(3)),
+            }),
+          ],
+        }).resolve({
+          connection: tcp("127.0.0.1"),
+          headers: headersOf({ "x-context": "ip=203.0.113.7" }),
+        }),
+      [
+        "connection: TCP 127.0.0.1",
+        "proxy web-adapter: TRUSTED, WEAK, reported 203.0.113.7",
+        "client: 203.0.113.7 via web-adapter, WEAK",
+        "fully trusted: yes",
+        "read by the code of web-adapter: address, 11 characters, 203.0.113.7",
+      ],
+    ],
+    [
       "a proxy that repeats",
       () =>
         new Hopwalk({

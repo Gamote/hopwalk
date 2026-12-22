@@ -51,6 +51,11 @@ describe("defineProxy checks its declarations when it is called", () => {
       { reads: { headers: ["X-Forwarded-For"] } },
       ConfigErrorCode.FORWARDED_FOR_AS_SINGLE_HEADER,
     ],
+    [
+      "x-forwarded-for as text",
+      { reads: { headers: ["x-gateway-client"], values: ["X-Forwarded-For"] } },
+      ConfigErrorCode.FORWARDED_FOR_AS_SINGLE_HEADER,
+    ],
     ["forwardedFor of zero", { reads: { forwardedFor: 0 } }, ConfigErrorCode.INVALID_OPTION],
     [
       "forwardedFor that is not an integer",

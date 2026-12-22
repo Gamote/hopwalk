@@ -301,6 +301,27 @@ describe("the settings are checked at construction", () => {
     ).toBeUndefined();
   });
 
+  it.each<[string, Record<string, unknown>, string | undefined]>([
+    ["its own code reads", {}, ConfigErrorCode.HEADER_READ_BEFORE_POSITIONAL],
+    ["its own code reads, and it appends nothing", { appendsForwardedFor: false }, undefined],
+    ["it reads beside its own entry", { forwardedFor: 1 }, undefined],
+    ["it reads beside the PROXY protocol", { proxyProtocol: true }, undefined],
+    ["isn't there", { values: [] }, undefined],
+    [
+      "it can read as an address, beside the PROXY protocol",
+      { headers: ["x-other"], proxyProtocol: true },
+      ConfigErrorCode.HEADER_READ_BEFORE_POSITIONAL,
+    ],
+  ])("before a positional proxy, looks at a header that %s", (_, reads, code) => {
+    const first = defineProxy({
+      name: "first",
+      trust: ["10.0.0.0/8"],
+      reads: { values: ["x-context"], ...reads },
+      read: (at) => at.stop("REPORT_MISSING"),
+    });
+    expect(configErrorCode(() => new Hopwalk({ proxies: [first, alb()] }))).toBe(code);
+  });
+
   it("refuses two proxies registering one code with different classes: CODE_CONFLICT, and accepts one class twice", () => {
     const a = defineProxy({
       name: "a",

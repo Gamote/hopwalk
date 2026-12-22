@@ -124,7 +124,11 @@ export function readSingle(
   return readAddress(value, options);
 }
 
-function readAddress(text: string, options: { readonly allowPort?: boolean }): SingleRead {
+/** Reads text that must be one address and nothing else. */
+export function readAddress(
+  text: string,
+  options: { readonly allowPort?: boolean } = {},
+): SingleRead {
   const ip = parseAddress(text, { allowPort: options.allowPort === true });
   return ip === undefined
     ? { kind: "invalid", length: text.length }

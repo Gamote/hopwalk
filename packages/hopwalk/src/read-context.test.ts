@@ -230,6 +230,79 @@ describe("the read context", () => {
     expect(result.codes).toEqual(["DUPLICATE_HEADER"]);
   });
 
+  describe("an address that the app's own code found", () => {
+    type Reads = Record<"value" | "report" | "infrastructure", (...args: unknown[]) => unknown>;
+    const found = (text: string | undefined, extra: Record<string, unknown> = {}) => {
+      const { options, ...spec } = extra;
+      const json = reading(
+        (at: Reads) => {
+          const context = JSON.parse(String(at.value("x-context") ?? "{}"));
+          return at.report(context.http?.sourceIp, options);
+        },
+        { headers: ["x-context"] },
+        spec,
+      );
+      return walkThrough([json], withHeaders(text === undefined ? {} : { "x-context": text }));
+    };
+    const holding = (sourceIp: unknown) => JSON.stringify({ http: { sourceIp } });
+
+    it.each<[string, string, Record<string, unknown>, string]>([
+      ["one address", "203.0.113.7", {}, "203.0.113.7"],
+      ["IPv6, however it is written", "2001:DB8:0:0::1", {}, "2001:db8::1"],
+      ["with a port", "203.0.113.7:4711", { options: { allowPort: true } }, "203.0.113.7"],
+      ["a private one", "10.1.2.3", {}, "10.1.2.3"],
+    ])("is the caller's: %s", (_, address, extra, ip) => {
+      const { caller, codes } = found(holding(address), extra);
+      expect(caller).toMatchObject({ ip, via: "gateway", infrastructure: false });
+      expect(codes).toEqual([]);
+    });
+
+    it.each<[string, string | undefined, Record<string, unknown>, readonly string[]]>([
+      ["nothing", undefined, {}, ["REPORT_MISSING"]],
+      ["text that is no address", holding("unknown"), {}, ["REPORT_INVALID"]],
+      ["empty text", holding(""), {}, ["REPORT_INVALID"]],
+      ["a list", holding("203.0.113.7, 198.51.100.7"), {}, ["REPORT_INVALID"]],
+      ["a port nobody allowed", holding("203.0.113.7:4711"), {}, ["REPORT_INVALID"]],
+      ["multicast", holding("224.0.0.1"), {}, ["REPORT_INVALID"]],
+      ["a private one from an edge", holding("10.1.2.3"), { edge: true }, ["REPORT_INVALID"]],
+      ["a number", holding(4711), {}, ["TRUST_CHECK_ERROR", "REPORT_INVALID"]],
+      ["broken JSON", "{", {}, ["TRUST_CHECK_ERROR", "REPORT_INVALID"]],
+    ])("gives nobody for %s", (_, text, extra, codes) => {
+      const result = found(text, extra);
+      expect(result.caller).toBeUndefined();
+      expect(result.stoppedAt).toEqual({ proxy: "gateway", reason: codes.at(-1) });
+      expect(result.codes).toEqual(codes);
+    });
+
+    it("can be marked as a machine's", () => {
+      const machine = reading((at: Reads) => at.infrastructure(at.report("203.0.113.7")));
+      expect(walkThrough([machine], withHeaders({})).caller?.infrastructure).toBe(true);
+    });
+
+    it.each<[string, (at: Reads) => unknown]>([
+      ["", (at) => at.report("10.20.0.9")],
+      [
+        ", even when the read catches the throw",
+        (at) => {
+          try {
+            return at.report("10.20.0.9");
+          } catch {
+            return (at as unknown as { forwardedFor(n: number): unknown }).forwardedFor(1);
+          }
+        },
+      ],
+    ])("is refused in a proxy that repeats, which would ask for it without end%s", (_, read) => {
+      const repeating = reading(
+        read,
+        { forwardedFor: 1 },
+        { trust: ["10.20.0.0/16"], repeats: true },
+      );
+      const result = walkThrough([repeating], withHeaders({ "x-forwarded-for": "203.0.113.7" }));
+      expect(result.caller).toBeUndefined();
+      expect(result.codes).toEqual(["TRUST_CHECK_ERROR", "REPORT_INVALID"]);
+    });
+  });
+
   it("reads a PROXY source checked as a report", () => {
     const nlb = proxy({
       name: "nlb",

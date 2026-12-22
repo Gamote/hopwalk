@@ -1,6 +1,6 @@
 import { AnomalyClass, AnomalyCode } from "./anomalies.js";
 import { Call, callUser, type Pending, type ProxyEnv } from "./call-user.js";
-import { FORWARDED_FOR, readSingle, type SingleRead } from "./headers.js";
+import { FORWARDED_FOR, readAddress, readSingle, type SingleRead } from "./headers.js";
 import { ConnectionKind } from "./input.js";
 import { formatAddress, type IpBytes, parseAddress } from "./ip-parse.js";
 import { setContains } from "./ip-ranges.js";
@@ -38,6 +38,11 @@ export interface ReadContext<
   header(name: H, options?: { readonly allowPort?: boolean }): ShownReport;
   /** The leftmost of the next `entries` X-Forwarded-For entries this proxy appended; moves the cursor by `entries`. */
   forwardedFor(entries: F, options?: { readonly allowPort?: boolean }): ShownReport;
+  /**
+   * An address that your own code found in a declared header, such as one inside a JSON text. Text that is
+   * not exactly one address, or `undefined`, gives a report that stops the walk. Not for a proxy that repeats.
+   */
+  report(address: string | undefined, options?: { readonly allowPort?: boolean }): ShownReport;
   /** A declared header parsed without reporting it; undefined when missing, repeated or invalid. */
   parsed(name: H): string | undefined;
   /** `forwardedFor` without reporting: moves the cursor the same way. */
@@ -142,6 +147,21 @@ export function runRead(env: ProxyEnv): ProxyReading {
       return fromRead(
         state.forwardedFor().read(index, { allowPort: options?.allowPort === true }),
         FORWARDED_FOR,
+      );
+    },
+    report(address: string | undefined, options?: { readonly allowPort?: boolean }): ShownReport {
+      // The code would find the same address for each of them, so the walk would never get past the first.
+      if (def.repeats !== undefined)
+        call.violate(
+          "a proxy that repeats reads its address with at.forwardedFor(1), not at.report",
+        );
+      if (address !== undefined && typeof address !== "string")
+        call.violate("at.report takes the address as text, or undefined when there is none");
+      return fromRead(
+        address === undefined
+          ? { kind: "missing" }
+          : readAddress(address, { allowPort: options?.allowPort === true }),
+        `by the code of ${def.name}`,
       );
     },
     parsed(name: string): string | undefined {

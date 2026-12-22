@@ -337,7 +337,7 @@ function explain(
     lines.push(`anomaly: ${anomaly.code}, ${anomaly.class} (${concern.join("")})`);
   }
   if (data.anomaliesDropped > 0) lines.push(`anomalies dropped: ${data.anomaliesDropped}`);
-  const reads = data.reads.map((entry) => `read ${entry.header}: ${describeRead(entry)}`);
+  const reads = data.reads.map((entry) => `read ${entry.what}: ${describeRead(entry)}`);
   lines.push(...new Set(reads));
   const unread = present(unreadHeaders, data.headers());
   if (unread.length > 0)
@@ -356,14 +356,12 @@ function present(names: readonly string[], headers: HeaderSource | undefined): r
   }
 }
 
-function describeRead({ header, read }: ReadLog): string {
+function describeRead({ what, read }: ReadLog): string {
   if (read.kind === "missing")
     return read.entries === undefined
       ? "missing"
       : `${read.entries.found} of ${read.entries.needed} addresses`;
   const text = `${read.kind}, ${read.length} characters`;
   if (read.kind === "address") return `${text}, ${formatAddress(read.ip)}`;
-  return header === "forwarded"
-    ? `${text}. hopwalk reads a single address there, not for=...`
-    : text;
+  return what === "forwarded" ? `${text}. hopwalk reads a single address there, not for=...` : text;
 }

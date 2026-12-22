@@ -241,6 +241,21 @@ describe("UNEXPECTED_ERROR", () => {
       { read: (at: { header(name: string): unknown }) => at.header("x-other") },
       /x-other is not declared/,
     ],
+    [
+      "reports a number as the address",
+      { read: (at: { report(address: unknown): unknown }) => at.report(4711) },
+      /at\.report takes the address as text/,
+    ],
+    [
+      "reports an address of its own in a proxy that repeats",
+      {
+        trust: ["10.20.0.0/16"],
+        reads: { forwardedFor: 1 },
+        repeats: true,
+        read: (at: { report(address: unknown): unknown }) => at.report("10.20.0.9"),
+      },
+      /a proxy that repeats reads its address with at\.forwardedFor\(1\)/,
+    ],
   ])("says what is wrong when a function %s", (_, spec, expected) => {
     const { hopwalk, onWarning } = gateway(spec);
     hopwalk.resolve(request());

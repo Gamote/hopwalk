@@ -632,6 +632,32 @@ export function resolveEvent(event: AwsLambdaEventLike) {
 }
 ```
 
+### With the Lambda Web Adapter
+
+The [Lambda Web Adapter](https://aws.github.io/aws-lambda-web-adapter/) runs a web app on Lambda as it is, by calling it over HTTP inside the function. Your app then sees no event, but the adapter [sends the part with the visitor's address](https://aws.github.io/aws-lambda-web-adapter/features/request-context.html) as JSON in the header `X-Amzn-Request-Context`. Read it with your own code:
+
+```ts
+import { defineProxy, Hopwalk, specialRanges } from "hopwalk";
+
+export const hopwalk = new Hopwalk({
+  proxies: [
+    defineProxy({
+      name: "lambda-web-adapter",
+      trust: specialRanges.loopback,
+      reads: { headers: ["x-amzn-request-context"] },
+      read: (at) => {
+        const context = JSON.parse(at.value("x-amzn-request-context") ?? "{}");
+        return at.report(context.http?.sourceIp ?? context.identity?.sourceIp);
+      },
+    }),
+  ],
+});
+```
+
+A function URL and an HTTP API have the address [in `http`](https://docs.aws.amazon.com/lambda/latest/dg/urls-invocation.html#urls-payloads), a REST API has it in `identity`. The adapter [writes the header anew](https://github.com/aws/aws-lambda-web-adapter/blob/main/src/lib.rs) on every request, so a visitor can't send their own. The address is `WEAK`, as on Lambda without the adapter.
+
+The event of a load balancer has no such field, and you get no address. Use [`awsAlb`](#a-load-balancer-that-calls-your-function) with `trust: specialRanges.loopback` there.
+
 ## Vercel
 
 ```ts

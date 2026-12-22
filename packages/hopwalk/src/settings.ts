@@ -159,7 +159,11 @@ export function checkSettings(raw: unknown): {
   }
   for (const { proxy, nearer } of positional) {
     const single = nearer.find(
-      ({ reads }) => reads.headers.length > 0 && reads.forwardedFor === 0 && !reads.appendsNothing,
+      ({ reads }) =>
+        reads.forwardedFor === 0 &&
+        !reads.appendsNothing &&
+        // Beside the PROXY protocol, a text header isn't where the address comes from.
+        (reads.headers.length > 0 || (reads.values.length > 0 && !reads.proxyProtocol)),
     );
     if (single !== undefined) {
       throw new HopwalkConfigError(
