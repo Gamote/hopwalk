@@ -129,6 +129,8 @@ In HAProxy, write that line without `if-none` and `except`. With `if-none`, HAPr
 
 Caddy and Traefik drop the `X-Forwarded-For` that they receive, unless it comes from an address you told them to trust. That is right while visitors connect to them directly. When a CDN or another proxy stands in front, its entry is dropped too. hopwalk then finds no address for it, or reports [`CLOUDFLARE_HEADERS_DISAGREE`](../reference/codes.md#anomalies) if it is Cloudflare. So give them the addresses of that proxy, and add it as the second one in `proxies`.
 
+Leave Traefik's option [`notAppendXForwardedFor`](https://doc.traefik.io/traefik/reference/install-configuration/entrypoints/) off, because with it Traefik adds no address, and you get none, or one that somebody made up if you told Traefik to trust the sender.
+
 ## Kubernetes
 
 The ingress or gateway connects to your app from the cluster's pod network:
