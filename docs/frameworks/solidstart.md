@@ -120,7 +120,7 @@ Some things stay open in any case, because Nitro answers them before it asks you
 
 - The files in `public/`, and every path that a [route rule](https://nitro.build/docs/routing#route-rules) with `proxy` passes on to another server. To close these, put the list into your load balancer.
 - A page or a route that a rule with `cache` or `swr` stores. Everyone gets [the stored answer](../guides/allow-or-block-addresses.md#what-a-list-covers), so don't store what a list protects.
-- [WebSockets](https://nitro.build/docs/websocket#upgrade), if you switched them on. Ask in the handler's `upgrade(request)`, with `hopwalk.resolve(nodeInput(request.runtime.node.req))`, and refuse a stranger with `throw new Response("Forbidden", { status: 403 })`.
+- [WebSockets](https://nitro.build/docs/websocket#upgrade), if you switched them on. Ask in the handler's `upgrade` function, as [the page on Nitro](h3-and-nitro.md#websockets) shows.
 
 ## Where to go next
 

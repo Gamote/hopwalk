@@ -141,6 +141,7 @@ declare module "h3" {
   export const defineEventHandler: any;
   export const serve: any;
 }
+declare module "nitro";
 declare module "nitro/h3" {
   export type H3Event = any;
   export const defineHandler: any;
