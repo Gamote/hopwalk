@@ -91,6 +91,22 @@ describe("every way visitors arrive", () => {
       proxy({ name: "cloudfront", trust: ["130.176.0.0/17"], reads: { forwardedFor: 1 } }),
     ],
   });
+  const cloudFrontToServer = (trust: readonly string[] | readonly [IpRanges, AnyCredential]) =>
+    new Hopwalk({
+      proxies: [
+        proxy({
+          name: "cloudfront",
+          trust,
+          reads: { forwardedFor: 1, protocol: "cloudfront-forwarded-proto" },
+          edge: true,
+        }),
+      ],
+    });
+  const cloudFrontStraight = cloudFrontToServer(awsCloudfrontRanges);
+  const cloudFrontStraightWithSecret = cloudFrontToServer([
+    ipRanges(awsCloudfrontRanges),
+    credential("cloudfront-secret", (input) => input.headers.get("x-origin-secret") === "secret"),
+  ]);
   const cloudFrontWithSecret = new Hopwalk({
     proxies: [
       awsAlb({ trust: LB }),
@@ -169,6 +185,11 @@ describe("every way visitors arrive", () => {
     "x-real-ip": FAKED,
     "cf-connecting-ip": FAKED,
     "fastly-client-ip": FAKED,
+  };
+  const viaCloudFront = {
+    ...allFaked,
+    "x-forwarded-for": `${FAKED}, ${VISITOR}`,
+    "cloudfront-forwarded-proto": "https",
   };
   const viaGoogle = {
     ...allFaked,
@@ -293,6 +314,26 @@ describe("every way visitors arrive", () => {
       Assurance.STRONG,
     ],
     [
+      "through CloudFront, straight to the server",
+      cloudFrontStraight.resolve(server(CLOUDFRONT, viaCloudFront)),
+      "cloudfront",
+      Assurance.WEAK,
+    ],
+    [
+      "through CloudFront, straight to the server and over IPv6",
+      cloudFrontStraight.resolve(server("2600:9000:1000::9", viaCloudFront)),
+      "cloudfront",
+      Assurance.WEAK,
+    ],
+    [
+      "through CloudFront, which sends the secret straight to the server",
+      cloudFrontStraightWithSecret.resolve(
+        server(CLOUDFRONT, { ...viaCloudFront, "x-origin-secret": "secret" }),
+      ),
+      "cloudfront",
+      Assurance.STRONG,
+    ],
+    [
       "through Azure Front Door",
       behindFrontDoor.resolve(server(FRONT_DOOR, viaFrontDoor)),
       "azure-front-door",
@@ -371,6 +412,20 @@ describe("every way visitors arrive", () => {
       ),
     ],
     [
+      "the server straight behind CloudFront",
+      cloudFrontStraight.resolve(server(VISITOR, { ...viaCloudFront, "x-forwarded-for": FAKED })),
+    ],
+    [
+      "the server straight behind CloudFront, knowing the secret",
+      cloudFrontStraightWithSecret.resolve(
+        server(VISITOR, {
+          ...viaCloudFront,
+          "x-forwarded-for": FAKED,
+          "x-origin-secret": "secret",
+        }),
+      ),
+    ],
+    [
       "the server behind Azure Front Door, knowing its ID",
       behindFrontDoor.resolve(server(VISITOR, { ...viaFrontDoor, "x-forwarded-for": FAKED })),
     ],
@@ -408,12 +463,19 @@ describe("every way visitors arrive", () => {
 
   it.each([
     [
-      "CloudFront",
+      "CloudFront in front of a load balancer",
       cloudFrontWithSecret.resolve(
         server("10.10.3.21", {
           "x-forwarded-for": `${FAKED}, ${CLOUDFRONT}`,
           "x-origin-secret": "guessed",
         }),
+      ),
+      "cloudfront",
+    ],
+    [
+      "CloudFront straight to the server",
+      cloudFrontStraightWithSecret.resolve(
+        server(CLOUDFRONT, { ...viaCloudFront, "x-origin-secret": "guessed" }),
       ),
       "cloudfront",
     ],
@@ -424,33 +486,55 @@ describe("every way visitors arrive", () => {
       ),
       "google-cloud",
     ],
-  ])("another %s customer, who does not know the secret: not accepted", (_, who, name) => {
+  ])("another customer of %s, who does not know the secret: not accepted", (_, who, name) => {
     expect(who.clientWith({ minimumAssurance: Assurance.WEAK })).toBeUndefined();
     expect(who.stoppedAt).toEqual({ proxy: name, reason: "NOT_TRUSTED" });
   });
 
-  it.each<[string, (headers: Record<string, string>) => ClientAddress]>([
-    ["Google's global load balancer", (sent) => googleGlobal.resolve(server("35.191.0.20", sent))],
+  type Sent = Record<string, string>;
+  it.each<[string, Sent, string, (sent: Sent) => ClientAddress]>([
+    [
+      "CloudFront straight to the server",
+      viaCloudFront,
+      VISITOR_OVER_IPV6,
+      (sent) => cloudFrontStraight.resolve(server(CLOUDFRONT, sent)),
+    ],
+    [
+      "CloudFront with a secret, straight to the server",
+      { ...viaCloudFront, "x-origin-secret": "secret" },
+      VISITOR_OVER_IPV6,
+      (sent) => cloudFrontStraightWithSecret.resolve(server(CLOUDFRONT, sent)),
+    ],
+    [
+      "Google's global load balancer",
+      viaGoogle,
+      `${VISITOR_OVER_IPV6},${GOOGLE_RULE}`,
+      (sent) => googleGlobal.resolve(server("35.191.0.20", sent)),
+    ],
     [
       "Google's regional load balancer",
+      viaGoogle,
+      `${VISITOR_OVER_IPV6},${GOOGLE_RULE}`,
       (sent) => googleRegional.resolve(server("10.129.0.9", sent)),
     ],
     [
       "Google's load balancer with a secret",
-      (sent) =>
-        googleWithSecret.resolve(server("34.127.193.4", { ...sent, "x-origin-secret": "secret" })),
+      { ...viaGoogle, "x-origin-secret": "secret" },
+      `${VISITOR_OVER_IPV6},${GOOGLE_RULE}`,
+      (sent) => googleWithSecret.resolve(server("34.127.193.4", sent)),
     ],
-  ])("%s: a visitor over IPv6, and nobody when X-Forwarded-For is missing", (_, through) => {
-    const { "x-forwarded-for": _missing, ...others } = viaGoogle;
-    const visitor = through({
-      ...others,
-      "x-forwarded-for": `${VISITOR_OVER_IPV6},${GOOGLE_RULE}`,
-    });
-    expect(visitor.client?.ip).toBe(VISITOR_OVER_IPV6);
-    const missing = through(others);
-    expect(missing.stoppedAt?.reason).toBe("REPORT_MISSING");
-    expect(missing.client).toBeUndefined();
-  });
+  ])(
+    "%s: a visitor over IPv6 and https, and nobody when X-Forwarded-For is missing",
+    (_, sent, forwardedFor, through) => {
+      const { "x-forwarded-for": _missing, ...others } = sent;
+      const visitor = through({ ...others, "x-forwarded-for": forwardedFor });
+      expect(visitor.client?.ip).toBe(VISITOR_OVER_IPV6);
+      expect(visitor.protocol).toBe("https");
+      const missing = through(others);
+      expect(missing.stoppedAt?.reason).toBe("REPORT_MISSING");
+      expect(missing.client).toBeUndefined();
+    },
+  );
 
   it("Google's internal load balancer: a colleague's private address, and behind a gateway of ours the header that the gateway writes", () => {
     const balancerAddress = "10.1.2.99";
