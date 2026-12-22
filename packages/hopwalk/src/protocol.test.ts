@@ -293,6 +293,27 @@ describe("the protocol of a request", () => {
       `PROTOCOL_MISSING: "nginx" is nearer to your app than "cdn" and writes ${PROTO} too. What "cdn" wrote about the visitor is lost then, ${undefinedSo}. If your settings for "nginx" name this header as protocol, let it pass the header on, and take protocol out there`,
     ],
     [
+      "two that write the same header, with another one between them",
+      [
+        nginx,
+        cdnWith("x-cdn-proto"),
+        proxy({
+          name: "far",
+          trust: ["192.0.2.0/24"],
+          reads: { header: "x-far", protocol: PROTO },
+        }),
+      ],
+      {
+        headers: {
+          "x-forwarded-for": CDN,
+          "x-cdn-client": "192.0.2.9",
+          "x-far": VISITOR,
+          [PROTO]: "http",
+        },
+      },
+      `PROTOCOL_MISSING: "nginx" is nearer to your app than "far" and writes ${PROTO} too. What "far" wrote about the visitor is lost then, ${undefinedSo}. If your settings for "nginx" name this header as protocol, let it pass the header on, and take protocol out there`,
+    ],
+    [
       "one that repeats, passed twice",
       [pods],
       {
