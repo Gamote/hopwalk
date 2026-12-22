@@ -51,8 +51,12 @@ describe("what a value may be, by where it came from", () => {
     ["2002:a0a:321::1", IpCategory.SIX_TO_FOUR],
     ["2002:a9fe:a9fe::1", IpCategory.SIX_TO_FOUR],
     ["2002:e000:1::1", IpCategory.SIX_TO_FOUR],
+    ["2001:0:4136:e378:8000:63bf:80ff:fffe", IpCategory.TEREDO],
+    ["2001:0:4136:e378:8000:63bf:f5f5:fcde", IpCategory.TEREDO],
+    ["2001:0:4136:e378:8000:63bf:5601:5601", IpCategory.TEREDO],
+    ["2001:0:4136:e378:8000:63bf:1fff:fffe", IpCategory.TEREDO],
   ])(
-    "allows private, loopback, link-local and other addresses no visitor has, or 6to4 made from one, from a proxy, never from an edge: %s",
+    "allows private, loopback, link-local and other addresses no visitor has, or 6to4 or Teredo made from one, from a proxy, never from an edge: %s",
     (text, category) => {
       expect(ipCategory(bytes(text))).toBe(category);
       expect(allowed(text)).toEqual(privateRow);
