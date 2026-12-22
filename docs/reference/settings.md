@@ -20,7 +20,7 @@ export const hopwalk = new Hopwalk({
 });
 ```
 
-You probably don't have to write yours from scratch, because [Choose your setup](../guides/choose-your-setup.md) has settings to copy. This page explains every option:
+You probably don't have to write yours from scratch, because [Choose your setup](../setups/README.md) has settings to copy. This page explains every option:
 
 - [`new Hopwalk(settings)`](#new-hopwalksettings)
 - Describe a proxy
@@ -67,7 +67,7 @@ The texts `"WEAK"` and `"STRONG"` work too, but prefer `Assurance`: your editor 
 
 ### `resolve(input)`
 
-Returns the [result](result.md) for one request, and never throws. With an adapter you don't call it yourself: you call the adapter's own `resolve(request)`, as [Frameworks](../guides/frameworks.md) shows. Without one, that page shows how to make the input.
+Returns the [result](result.md) for one request, and never throws. With an adapter you don't call it yourself: you call the adapter's own `resolve(request)`, as [Frameworks](../frameworks/README.md) shows. Without one, [Another framework](../frameworks/another-framework.md) shows how to make the input.
 
 ### `describeSettings()`
 
@@ -92,7 +92,7 @@ Be careful with `trust` then. If a range of the proxy is missing there and no ot
 
 With a function you decide for each request, which is safer when you know the hostnames that skip the proxy: it gets the request's `headers` and `connection`, as in `(input) => input.headers.get("host") !== "direct.example.com"`, and only `false` lets a request skip the proxy.
 
-Use `treatAsStrong` when you have proof that hopwalk can't see, such as a client certificate that was checked before the request reached your app. The text is your reason, which `describeSettings()` prints so that a colleague can check whether it still holds. On a platform such as AWS Lambda it has no effect here, because hopwalk can't see who calls your code. There, give it to the connection, as in [`awsLambdaInput(event, { treatAsStrong })`](../guides/choose-your-setup.md#aws-lambda).
+Use `treatAsStrong` when you have proof that hopwalk can't see, such as a client certificate that was checked before the request reached your app. The text is your reason, which `describeSettings()` prints so that a colleague can check whether it still holds. On a platform such as AWS Lambda it has no effect here, because hopwalk can't see who calls your code. There, give it to the connection, as in [`awsLambdaInput(event, { treatAsStrong })`](../setups/aws-lambda.md).
 
 ## `proxy`
 
@@ -124,9 +124,9 @@ Which one you need depends on what your proxy does:
 
 - `{ forwardedFor: 1 }` is for a proxy that adds one address to the end of `X-Forwarded-For`. If yours adds two, write `2`, and hopwalk reads the first of them.
 - `{ header: "x-real-ip" }` is for a proxy that writes the address to a separate header. It must overwrite what the visitor sent in that header.
-- `{ proxyProtocol: true }` is for a proxy that sends the [PROXY protocol](../guides/choose-your-setup.md#proxy-protocol). It works only for the first proxy.
+- `{ proxyProtocol: true }` is for a proxy that sends the [PROXY protocol](../setups/proxy-protocol.md). It works only for the first proxy.
 
-Each of them can have `protocol` as well, as in `{ forwardedFor: 1, protocol: "x-forwarded-proto" }`. It names the header in which the proxy writes whether it was called over `http` or `https`, and [Frameworks](../guides/frameworks.md#http-or-https) shows what you gain. The proxy must write that header on every request, whatever the visitor sent. In front of a function URL or an API Gateway on AWS Lambda, let it write one with another name than `X-Forwarded-Proto`. hopwalk doesn't believe that one there, because AWS stands between your proxy and your app. hopwalk reads the header only from the outermost proxy that a request came through, and accepts `ws` and `wss` too, which some proxies write for a WebSocket.
+Each of them can have `protocol` as well, as in `{ forwardedFor: 1, protocol: "x-forwarded-proto" }`. It names the header in which the proxy writes whether it was called over `http` or `https`, and [http or https](../guides/http-or-https.md) shows what you gain. The proxy must write that header on every request, whatever the visitor sent. In front of a function URL or an API Gateway on AWS Lambda, let it write one with another name than `X-Forwarded-Proto`. hopwalk doesn't believe that one there, because AWS stands between your proxy and your app. hopwalk reads the header only from the outermost proxy that a request came through, and accepts `ws` and `wss` too, which some proxies write for a WebSocket.
 
 hopwalk doesn't read the parts of a standard `Forwarded` header, such as `for=203.0.113.7`. Let the proxy write the address to `X-Forwarded-For` or to a header of its own.
 
@@ -148,7 +148,7 @@ Set `edge: true` on the outermost proxy, the last one in your list, which visito
 
 ### `repeats`
 
-Set `repeats: true` when requests pass one or more of your proxies in the same network and you can't say how many, as in a [Kubernetes cluster](../guides/choose-your-setup.md#several-proxies-in-the-cluster):
+Set `repeats: true` when requests pass one or more of your proxies in the same network and you can't say how many, as in a [Kubernetes cluster](../setups/kubernetes.md#several-proxies-in-the-cluster):
 
 ```ts
 import { proxy } from "hopwalk";
@@ -245,7 +245,7 @@ For any other header, such as `CF-IPCountry`, read the request yourself once you
 
 ## `oneOf`
 
-Groups alternatives when each request comes through one of them, such as [one of two CDNs](../guides/choose-your-setup.md#cloudflare-or-fastly) or [one of two ways to your app](../guides/choose-your-setup.md#two-ways-to-your-app).
+Groups alternatives when each request comes through one of them, such as [one of two CDNs](../setups/several-ways.md#cloudflare-or-fastly) or [one of two ways to your app](../setups/several-ways.md#two-ways-to-your-app).
 
 | Option     | Type                | Default         | What it does                             |
 | ---------- | ------------------- | --------------- | ---------------------------------------- |
@@ -272,7 +272,7 @@ In the result, `result.at(name).view?.chosen` is the name of the proxy that the 
 | being alone on a Unix socket      | `exclusiveConnection("why")`                              | `STRONG`       |
 | being the platform that calls you | `exclusiveConnection("why")`                              | `WEAK`         |
 
-`10.10.0.0/16` is an example and means every address that starts with `10.10.`. [Find the addresses of your proxy](../guides/choose-your-setup.md#find-the-addresses-of-your-proxy) shows what to write instead.
+`10.10.0.0/16` is an example and means every address that starts with `10.10.`. [Find the addresses of your proxy](../setups/README.md#find-the-addresses-of-your-proxy) shows what to write instead.
 
 The word `"why"` stands for your own reason. In these places you promise something that hopwalk can't check, so write down why it holds. [How it works](../how-it-works.md#weak-and-strong) explains `WEAK` and `STRONG`.
 
@@ -290,7 +290,7 @@ const office = ipRanges(["198.51.100.0/24", "2001:db8:1::/48"]);
 console.log(office.has("198.51.100.7")); // true
 ```
 
-[`allowOnly` and `allowAllExcept`](../guides/use-the-address.md#let-only-some-addresses-in) take such a set too, or a list like the one above. With `.has(ip)` you ask it in your own code.
+[`allowOnly` and `allowAllExcept`](../guides/allow-or-block-addresses.md#let-only-some-addresses-in) take such a set too, or a list like the one above. With `.has(ip)` you ask it in your own code.
 
 As a second argument it takes `{ exclusive: "why" }`, your promise that only the proxy can reach your app from these addresses. That is possible only for private ranges, because anyone might get a public address.
 
@@ -298,7 +298,7 @@ hopwalk refuses a set with more public addresses than an IPv4 `/8` or an IPv6 `/
 
 ### `replaceableRanges`
 
-Makes a set like `ipRanges`, for a list that a CDN publishes. Your app can replace the list while it runs, and [Keep a CDN's list up to date](../guides/choose-your-setup.md#keep-a-cdns-list-up-to-date) shows how to download it.
+Makes a set like `ipRanges`, for a list that a CDN publishes. Your app can replace the list while it runs, and [Keep a CDN's list up to date](../guides/keep-a-list-up-to-date.md) shows how to download it.
 
 ```ts
 import { replaceableRanges } from "hopwalk";
@@ -361,7 +361,7 @@ const hopwalk = new Hopwalk({
 
 ### `exclusiveConnection`
 
-Says that nothing but the proxy can connect to your app, and takes your reason as text. Use it for a Unix socket, or on a platform that calls your code, such as [AWS Lambda](../guides/choose-your-setup.md#a-load-balancer-that-calls-your-function) or [Vercel](../guides/choose-your-setup.md#vercel).
+Says that nothing but the proxy can connect to your app, and takes your reason as text. Use it for a Unix socket, or on a platform that calls your code, such as [AWS Lambda](../setups/aws-lambda.md#a-load-balancer-that-calls-your-function) or [Vercel](../setups/vercel.md).
 
 It works only for the first proxy, and never on a normal network connection, where anyone may connect. On a Unix socket the address is `STRONG`. On a platform it is `WEAK`, until the connection says [`treatAsStrong`](#options-of-every-proxy).
 

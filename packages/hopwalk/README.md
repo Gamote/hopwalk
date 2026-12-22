@@ -8,7 +8,7 @@ Behind a proxy, every request seems to come from the proxy itself. The visitor's
 
 ## Install
 
-For a Fastify app, you need the core and the Fastify adapter. With Express the second one is `@hopwalk/adapter-express`, and [Frameworks](https://github.com/Gamote/hopwalk/blob/main/docs/guides/frameworks.md) covers the others.
+For a Fastify app, you need the core and the Fastify adapter. With Express the second one is `@hopwalk/adapter-express`, and [Frameworks](https://github.com/Gamote/hopwalk/blob/main/docs/frameworks/README.md) covers the others.
 
 ```sh
 pnpm add hopwalk @hopwalk/adapter-fastify
@@ -46,7 +46,7 @@ app.get("/", (request) => {
 await app.listen({ port: 3000 });
 ```
 
-`10.10.0.0/16` means every address that starts with `10.10.`, which is the network of the load balancer in this example. Yours is different, and [Choose your setup](https://github.com/Gamote/hopwalk/blob/main/docs/guides/choose-your-setup.md#find-the-addresses-of-your-proxy) shows how to find it.
+`10.10.0.0/16` means every address that starts with `10.10.`, which is the network of the load balancer in this example. Yours is different, and [Choose your setup](https://github.com/Gamote/hopwalk/blob/main/docs/setups/README.md#find-the-addresses-of-your-proxy) shows how to find it.
 
 A visitor at 203.0.113.7 gets `203.0.113.7` back, even when they send a made-up `X-Forwarded-For` along. Someone who reaches the app without passing the load balancer gets `unknown`, because nothing proves what their header says.
 
@@ -55,7 +55,7 @@ A visitor at 203.0.113.7 gets `203.0.113.7` back, even when they send a made-up 
 ## Documentation
 
 - [Getting started](https://github.com/Gamote/hopwalk/blob/main/docs/getting-started.md) sets up a small app, sends it a made-up address and shows what happens
-- [Choose your setup](https://github.com/Gamote/hopwalk/blob/main/docs/guides/choose-your-setup.md) has the settings for your own proxies, from nginx to Cloudflare
+- [Choose your setup](https://github.com/Gamote/hopwalk/blob/main/docs/setups/README.md) has the settings for your own proxies, from nginx to Cloudflare
 - [All documentation](https://github.com/Gamote/hopwalk/blob/main/docs/README.md) lists the guides, the API reference and every package
 
 Every app needs `hopwalk`, and most need the adapter for their framework. Cloudflare and a few others have extra packages, which the guides name where you need them. All packages run on Node 22.13 or later, and none of them depends on a package from outside this project.

@@ -8,7 +8,7 @@
 "@hopwalk/proxy-cloudflare": minor
 ---
 
-Behind a proxy, `request.protocol` now says whether the visitor used `http` or `https`, so secure cookies and redirects work without your framework's `trustProxy`. `awsAlb` and `cloudflare` know their header. For any other proxy, name it as [`protocol` in `reads`](https://github.com/Gamote/hopwalk/blob/main/docs/guides/frameworks.md#http-or-https). A result has the same `protocol`.
+Behind a proxy, `request.protocol` now says whether the visitor used `http` or `https`, so secure cookies and redirects work without your framework's `trustProxy`. `awsAlb` and `cloudflare` know their header. For any other proxy, name it as [`protocol` in `reads`](https://github.com/Gamote/hopwalk/blob/main/docs/guides/http-or-https.md). A result has the same `protocol`.
 
 [`headersForNextService()`](https://github.com/Gamote/hopwalk/blob/main/docs/reference/result.md#headersfornextservice) on a result gives you the headers for another service of yours, with the visitor's address and protocol. When you pass a whole request on, it takes out `X-Forwarded-Host`, `CF-Connecting-IP` and the like, which a visitor can make up.
 

@@ -17,4 +17,4 @@ const hopwalk = new Hopwalk({
 });
 ```
 
-[Choose your setup](https://github.com/Gamote/hopwalk/blob/main/docs/guides/choose-your-setup.md#cloudflare) says what to check in Cloudflare, and [Frameworks](https://github.com/Gamote/hopwalk/blob/main/docs/guides/frameworks.md) shows how to connect these settings to your app.
+[The page on Cloudflare](https://github.com/Gamote/hopwalk/blob/main/docs/setups/cloudflare.md) says what to check in Cloudflare, and [Frameworks](https://github.com/Gamote/hopwalk/blob/main/docs/frameworks/README.md) shows how to connect these settings to your app.

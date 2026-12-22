@@ -1,6 +1,6 @@
 # Getting started
 
-In this guide you add hopwalk to a small Fastify app, send it a made-up address and see what the app makes of it. [Frameworks](guides/frameworks.md) shows what changes if you don't use Fastify.
+In this guide you add hopwalk to a small Fastify app, send it a made-up address and see what the app makes of it. [Frameworks](frameworks/README.md) shows what changes if you don't use Fastify.
 
 ## 1. Start an app
 
@@ -95,7 +95,7 @@ const hopwalk = new Hopwalk({
 });
 ```
 
-`10.10.0.0/16` is an example, and means every address that starts with `10.10.`. For your own app, [find the addresses of your proxy](guides/choose-your-setup.md#find-the-addresses-of-your-proxy) first.
+`10.10.0.0/16` is an example, and means every address that starts with `10.10.`. For your own app, [find the addresses of your proxy](setups/README.md#find-the-addresses-of-your-proxy) first.
 
 Your own request no longer comes from the proxy:
 
@@ -121,7 +121,7 @@ anomaly: REQUIRED_PROXY_NOT_TRUSTED, INTEGRITY (proxy load-balancer)
 
 ## 4. Write your own settings
 
-Your settings list the proxies in front of your app, starting with the one nearest to it. For each proxy you say which addresses it connects from, in `trust`, and where it puts the visitor's address, in `reads`. [Choose your setup](guides/choose-your-setup.md) has both for the most common proxies.
+Your settings list the proxies in front of your app, starting with the one nearest to it. For each proxy you say which addresses it connects from, in `trust`, and where it puts the visitor's address, in `reads`. [Choose your setup](setups/README.md) has both for the most common proxies.
 
 Your own machine usually has no proxy, so leave the list empty there. This example does that only if `NODE_ENV` is `development`, so a server where you forgot to set the variable still uses the real settings:
 

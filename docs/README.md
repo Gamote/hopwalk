@@ -3,14 +3,32 @@
 If you are new to hopwalk, read these three in order:
 
 1. [Getting started](getting-started.md) sets up a small app, sends it a made-up address and shows what happens.
-2. [Choose your setup](guides/choose-your-setup.md) has the settings for your own proxies, from nginx to Cloudflare.
+2. [Choose your setup](setups/README.md) has the settings for your own proxies, from nginx to Cloudflare.
 3. [How it works](how-it-works.md) explains why you can trust the address, and what `WEAK` and `STRONG` mean.
+
+## Frameworks
+
+Connect hopwalk to [Fastify](frameworks/fastify.md), [Express](frameworks/express.md), [Node's own server](frameworks/node.md) or [anything else](frameworks/another-framework.md).
+
+## Setups
+
+Copy the settings for what stands in front of your app:
+
+- Your own proxy: [nginx](setups/nginx.md), [Caddy](setups/caddy.md), [Traefik](setups/traefik.md), [HAProxy](setups/haproxy.md), [Kubernetes](setups/kubernetes.md)
+- A load balancer: [AWS](setups/aws-load-balancer.md), [Google Cloud](setups/google-cloud.md), [one that sends the PROXY protocol](setups/proxy-protocol.md)
+- A CDN: [Cloudflare](setups/cloudflare.md), [CloudFront](setups/cloudfront.md), [Fastly](setups/fastly.md)
+- A platform that runs your code: [AWS Lambda](setups/aws-lambda.md), [Vercel](setups/vercel.md), [Cloudflare Workers](setups/cloudflare-workers.md)
+- [Several ways to your app](setups/several-ways.md), [another proxy](setups/another-proxy.md), or [no proxy at all](setups/README.md#no-proxy)
 
 ## Guides
 
-- [Choose your setup](guides/choose-your-setup.md): copy the settings for nginx, Kubernetes, AWS, Google Cloud, Cloudflare, Vercel and others
-- [Frameworks](guides/frameworks.md): connect hopwalk to Fastify, Express, Node's own server or anything else
-- [Use the address](guides/use-the-address.md): limit requests, let only some addresses in, and log them
+- [Limit requests](guides/limit-requests.md): count each visitor, also over IPv6
+- [Allow or block addresses](guides/allow-or-block-addresses.md): let only some addresses in, or keep some out
+- [Log addresses](guides/log-addresses.md): what to log, and how to keep less of an address
+- [http or https](guides/http-or-https.md): find out what the visitor used
+- [Share the address in your app](guides/share-the-address.md): use it in several files, or put it on the request
+- [Call another service](guides/call-another-service.md): tell an API of yours who the visitor is
+- [Keep a CDN's list up to date](guides/keep-a-list-up-to-date.md): with a new version of the package, or while your app runs
 - [Testing](guides/testing.md): send your app requests that look like the ones from your proxy
 - [Troubleshooting](guides/troubleshooting.md): find out why an address is missing or wrong
 - [Write a proxy](guides/write-a-proxy.md): check a secret, or read the address with your own code

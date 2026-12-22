@@ -48,7 +48,7 @@ test("a visitor who goes around it", async () => {
 });
 ```
 
-These two tests are worth having in every app: one with a made-up address in front of the real one, and one that goes around the proxy. In your own project, import the function that creates your app, and [pass hopwalk to it](frameworks.md#pass-hopwalk-to-a-function) if a test needs other settings.
+These two tests are worth having in every app: one with a made-up address in front of the real one, and one that goes around the proxy. In your own project, import the function that creates your app, and [pass hopwalk to it](../frameworks/another-framework.md#pass-hopwalk-to-a-function) if a test needs other settings.
 
 With more than one proxy, send what the last one sends. Behind Cloudflare and a load balancer, that is `cf-connecting-ip: 203.0.113.7` and `x-forwarded-for: 203.0.113.7, 172.68.4.9`, where the last address is one of Cloudflare's.
 
@@ -137,13 +137,13 @@ curl -H "X-Forwarded-For: 192.0.2.1" https://your-app.example.com
 
 The app should see your own address. If it sees `192.0.2.1`, the proxy passes on what visitors write. After that, call your server directly, around the proxy. It should refuse the connection, or at least not give you an address.
 
-If your settings name a header for [`http` or `https`](frameworks.md#http-or-https), send a made-up one over `http` too:
+If your settings name a header for [`http` or `https`](http-or-https.md), send a made-up one over `http` too:
 
 ```sh
 curl -H "X-Forwarded-Proto: https" http://your-app.example.com
 ```
 
-`request.protocol` should be `http`. If it is `https`, the proxy passes on what visitors write, so [let it write the header itself](choose-your-setup.md#pass-on-https). If the proxy answers with a redirect to `https`, your app never sees such a request. Send one over `https` then, with a made-up `http`:
+`request.protocol` should be `http`. If it is `https`, the proxy passes on what visitors write, so [let it write the header itself](http-or-https.md#pass-on-https). If the proxy answers with a redirect to `https`, your app never sees such a request. Send one over `https` then, with a made-up `http`:
 
 ```sh
 curl -H "X-Forwarded-Proto: http" https://your-app.example.com

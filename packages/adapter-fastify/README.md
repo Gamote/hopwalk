@@ -28,4 +28,4 @@ app.get("/", (request) => {
 await app.listen({ port: 3000 });
 ```
 
-The example assumes one load balancer in front of the app. [Choose your setup](https://github.com/Gamote/hopwalk/blob/main/docs/guides/choose-your-setup.md) has the settings for other proxies, and the page on [frameworks](https://github.com/Gamote/hopwalk/blob/main/docs/guides/frameworks.md#fastify) tells you more about this adapter.
+The example assumes one load balancer in front of the app. [Choose your setup](https://github.com/Gamote/hopwalk/blob/main/docs/setups/README.md) has the settings for other proxies, and the page on [Fastify](https://github.com/Gamote/hopwalk/blob/main/docs/frameworks/fastify.md) tells you more about this adapter.

@@ -8,7 +8,7 @@
 "@hopwalk/proxy-cloudflare": minor
 ---
 
-`at.report(text)` in the `read` of `defineProxy` takes an address that your own code found, such as the one inside the JSON that the [Lambda Web Adapter](https://github.com/Gamote/hopwalk/blob/main/docs/guides/choose-your-setup.md#with-the-lambda-web-adapter) sends. hopwalk checks it like the address of any other header.
+`at.report(text)` in the `read` of `defineProxy` takes an address that your own code found, such as the one inside the JSON that the [Lambda Web Adapter](https://github.com/Gamote/hopwalk/blob/main/docs/setups/aws-lambda.md#with-the-lambda-web-adapter) sends. hopwalk checks it like the address of any other header.
 
 Two mistakes with `defineProxy` now stop your app at start:
 

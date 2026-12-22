@@ -47,7 +47,7 @@ It has the same fields as [`client`](#client), and is never a health check. The 
 
 ## `clientWith`
 
-Returns the visitor as well, for a place that needs another strength than your settings ask for, such as an allow-list on AWS Lambda. With an adapter, [`allowOnly`](../guides/use-the-address.md#let-only-some-addresses-in) does that for you.
+Returns the visitor as well, for a place that needs another strength than your settings ask for, such as an allow-list on AWS Lambda. With an adapter, [`allowOnly`](../guides/allow-or-block-addresses.md#let-only-some-addresses-in) does that for you.
 
 | Option                | Type        | Default         | What it does                            |
 | --------------------- | ----------- | --------------- | --------------------------------------- |
@@ -64,7 +64,7 @@ Is `"http"` or `"https"`, depending on what the [`client`](#client) used, or `un
 
 When the header is missing or was overwritten, hopwalk also warns with [`PROTOCOL_MISSING`](codes.md#warnings). When the settings name no header, it stays silent, and [`describeSettings()`](settings.md#describesettings) tells you.
 
-In a framework, `request.protocol` gives the same answer, and [falls back to the framework's own](../guides/frameworks.md#http-or-https). Like `visitor`, `protocol` is missing in a copy of the result.
+In a framework, `request.protocol` gives the same answer, and [falls back to the framework's own](../guides/http-or-https.md). Like `visitor`, `protocol` is missing in a copy of the result.
 
 ## `headersForNextService`
 
@@ -78,11 +78,11 @@ To pass a whole request on, call it with the headers of that request, as an obje
 
 They go even when your own proxy wrote them, because the two headers above take their place. `Connection` goes as well, because a proxy on the way drops every header that it names, and a visitor could name these two. All others stay, and two of them may be ones that you don't want to pass on. One is a secret which a [`credential`](settings.md#credential) checks, since hopwalk doesn't see which header your check reads. The other is a header with a name of your own, such as `X-Visitor-Ip`, unless your settings read it. Remove them yourself if the other service shouldn't get them.
 
-[A frontend server that calls your API](../guides/choose-your-setup.md#a-frontend-server-that-calls-your-api) has examples for both.
+[A frontend server that calls your API](../guides/call-another-service.md#a-frontend-server-that-calls-your-api) has examples for both.
 
 ## `rateLimitKey`
 
-Returns the text by which a [rate limit](../guides/use-the-address.md#limit-requests) counts this request. That is the address in [`client`](#client), also after a failed check, because a proxy you trust saw it. When there is no `client`, or a proxy [objected](../guides/write-a-proxy.md#read-the-address-with-your-own-code) to its address, it is the address of the [`connection`](#connection), and `unknown` when that has none, as on a Unix socket. So the key isn't always a visitor, and you shouldn't show it as one.
+Returns the text by which a [rate limit](../guides/limit-requests.md) counts this request. That is the address in [`client`](#client), also after a failed check, because a proxy you trust saw it. When there is no `client`, or a proxy [objected](../guides/write-a-proxy.md#read-the-address-with-your-own-code) to its address, it is the address of the [`connection`](#connection), and `unknown` when that has none, as on a Unix socket. So the key isn't always a visitor, and you shouldn't show it as one.
 
 IPv6 addresses count by their network of 64 bits. An IPv4 address counts alone, also when it connects inside an IPv6 address, as in `64:ff9b::203.0.113.7`. Other sizes go in as `rateLimitKey({ ipv4: 24, ipv6: 56 })`, or only one of them.
 
@@ -161,7 +161,7 @@ Says how the request reached your app. Its `kind` is one of these, which `Connec
 
 ## `logFields()`
 
-Returns the result as plain values, ready for a logger. `JSON.stringify(result)` writes the same. [Use the address](../guides/use-the-address.md#log) shows the output.
+Returns the result as plain values, ready for a logger. `JSON.stringify(result)` writes the same. [Log addresses](../guides/log-addresses.md) shows the output.
 
 If you want to keep something after the request, keep these fields and not the result. A result from `hopwalk.resolve` holds all headers of its request in memory, cookies among them.
 
@@ -185,4 +185,4 @@ export function country({ visitor }: ClientAddress, lookUp: (ip: string) => stri
 }
 ```
 
-To pass `hopwalk` itself to a function, see [Frameworks](../guides/frameworks.md#pass-hopwalk-to-a-function).
+To pass `hopwalk` itself to a function, see [Another framework](../frameworks/another-framework.md#pass-hopwalk-to-a-function).

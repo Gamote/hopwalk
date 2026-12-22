@@ -18,4 +18,4 @@ export async function handler(event: AwsLambdaEventLike) {
 }
 ```
 
-This is all you need for a function URL or API Gateway. A function behind a load balancer, or behind a CDN, needs a few more settings, which are in [Choose your setup](https://github.com/Gamote/hopwalk/blob/main/docs/guides/choose-your-setup.md#aws-lambda).
+This is all you need for a function URL or API Gateway. A function behind a load balancer, or behind a CDN, needs a few more settings, which are on [the page for AWS Lambda](https://github.com/Gamote/hopwalk/blob/main/docs/setups/aws-lambda.md).

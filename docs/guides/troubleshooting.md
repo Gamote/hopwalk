@@ -18,7 +18,7 @@ console.log(hopwalk.describeSettings());
 console.log(result.explain());
 ```
 
-`describeSettings()` puts your settings into words. Below the proxies it says how strong an address can get, here `WEAK`, whether you will know [`http` from `https`](frameworks.md#http-or-https), and how strong an address has to be for `visitor`:
+`describeSettings()` puts your settings into words. Below the proxies it says how strong an address can get, here `WEAK`, whether you will know [`http` from `https`](http-or-https.md), and how strong an address has to be for `visitor`:
 
 ```text
 proxies, nearest the app first:
@@ -67,17 +67,17 @@ The address that hopwalk had reached didn't match the proxy's `trust`. You find 
 
 If it is your own or a stranger's, the request went around the proxy. On your own machine, [leave the proxies out](../getting-started.md#4-write-your-own-settings). In production, block that path, for example in your firewall.
 
-If it belongs to the proxy, its range is missing from `trust`, and [this section](choose-your-setup.md#find-the-addresses-of-your-proxy) shows how to find it. When `trust` also checks a secret, the secret is missing or wrong.
+If it belongs to the proxy, its range is missing from `trust`, and [this section](../setups/README.md#find-the-addresses-of-your-proxy) shows how to find it. When `trust` also checks a secret, the secret is missing or wrong.
 
 If it belongs to another proxy, that one is missing from your list, or the order is wrong. The proxy nearest to your app comes first.
 
-It can also be a [health check](frameworks.md#health-checks) of your platform, such as a Kubernetes probe.
+It can also be a [health check](README.md#health-checks) of your platform, such as a Kubernetes probe.
 
 ### `REPORT_MISSING`
 
 The request came from the proxy, but the address in `reads` wasn't there. The `read` lines at the end of `explain()` tell you why:
 
-- `missing` means that the proxy didn't send the header, and [Choose your setup](choose-your-setup.md) shows how to make it (if it sends another one instead, the last line may name it)
+- `missing` means that the proxy didn't send the header, and [Choose your setup](../setups/README.md) shows how to make it (if it sends another one instead, the last line may name it)
 - `1 of 2 addresses` means that `X-Forwarded-For` is shorter than your settings say, as when you wrote `forwardedFor: 2` and the proxy adds only one (correct this soon, because [a visitor can fill the gap](../reference/settings.md#reads); hopwalk also warns you once, with `FORWARDED_FOR_TOO_HIGH`)
 - the same from a proxy with `repeats: true` means that every address was in its own `trust`, so one of your own machines made the request, or [a node or gateway took the visitor's place](../reference/settings.md#repeats)
 
@@ -96,7 +96,7 @@ This is the proxy's own health check. There is no visitor, and nothing to fix.
 
 ### `NO_CONNECTION`
 
-There was no address to start from. If the visitor had already disconnected, [register the adapter](frameworks.md) before your routes. If the request came through a Unix socket, or a load balancer called your Lambda function, [add the proxy with `exclusiveConnection`](choose-your-setup.md).
+There was no address to start from. If the visitor had already disconnected, [register the adapter](../frameworks/README.md) before your routes. If the request came through a Unix socket, or a load balancer called your Lambda function, [add the proxy with `exclusiveConnection`](../setups/README.md).
 
 ### `AMBIGUOUS_PROXY`
 
@@ -110,19 +110,19 @@ hopwalk couldn't read the request. Give the request to your adapter, as in `hopw
 
 Check first that you use `visitor` or `clientWith`. After a failed check, `result.client` holds whoever connected, and that can be a proxy.
 
-Otherwise a proxy is probably missing from the settings, and the warning `PROXY_NOT_IN_SETTINGS` often names its address. If you don't see one, look up whose address you get. Then add that proxy. If it is one more in the same network, [`repeats: true`](../reference/settings.md#repeats) may fit, and that section says when it is safe. If it is a server of yours that calls your API, see [what to do with it](choose-your-setup.md#a-frontend-server-that-calls-your-api). It can also belong to something that replaced the visitor's address before your proxy saw it, as [a node in Kubernetes](choose-your-setup.md#keep-the-visitors-address-on-the-way-in), [a Network Load Balancer](choose-your-setup.md#network-load-balancer) or [Docker's gateway](choose-your-setup.md#do-i-have-to-change-the-settings-when-my-proxys-address-changes) does. If the proxy is there but marked as `required: false`, its range is missing from `trust`, and hopwalk takes it for a visitor. [`HEADER_WITHOUT_ITS_PROXY`](#header_without_its_proxy) then often comes with it. And if the proxy adds two addresses to `X-Forwarded-For` instead of one, it needs `forwardedFor: 2`.
+Otherwise a proxy is probably missing from the settings, and the warning `PROXY_NOT_IN_SETTINGS` often names its address. If you don't see one, look up whose address you get. Then add that proxy. If it is one more in the same network, [`repeats: true`](../reference/settings.md#repeats) may fit, and that section says when it is safe. If it is a server of yours that calls your API, see [what to do with it](call-another-service.md#a-frontend-server-that-calls-your-api). It can also belong to something that replaced the visitor's address before your proxy saw it, as [a node in Kubernetes](../setups/kubernetes.md#keep-the-visitors-address-on-the-way-in), [a Network Load Balancer](../setups/aws-load-balancer.md#network-load-balancer) or [Docker's gateway](../setups/README.md#do-i-have-to-change-the-settings-when-my-proxys-address-changes) does. If the proxy is there but marked as `required: false`, its range is missing from `trust`, and hopwalk takes it for a visitor. [`HEADER_WITHOUT_ITS_PROXY`](#header_without_its_proxy) then often comes with it. And if the proxy adds two addresses to `X-Forwarded-For` instead of one, it needs `forwardedFor: 2`.
 
 ### `HEADER_WITHOUT_ITS_PROXY`
 
 A header arrived that only an optional proxy of yours writes, such as `CF-Connecting-IP`, but the request didn't come from that proxy. To find out why, look up the address in the `client` line of `explain()` in the list that your CDN publishes.
 
-If it is there, your own list is out of date, so [replace all of it](choose-your-setup.md#keep-a-cdns-list-up-to-date). If it isn't, someone wrote the CDN's header themselves. Their address is right, and there is nothing to change. Never add an address to `trust` that isn't in the CDN's list.
+If it is there, your own list is out of date, so [replace all of it](keep-a-list-up-to-date.md). If it isn't, someone wrote the CDN's header themselves. Their address is right, and there is nothing to change. Never add an address to `trust` that isn't in the CDN's list.
 
 When `trust` checks a secret instead of addresses, the secret was missing or wrong.
 
 ## I get a made-up address
 
-Either the proxy passes on what the visitor wrote, as nginx does until you set [`proxy_set_header`](choose-your-setup.md#nginx-caddy-traefik-or-haproxy), or `trust` covers more than the proxy, and someone inside those ranges sends your app a header. A [`forwardedFor` that is too high](../reference/settings.md#reads) has the same effect. It also happens when you read `request.ip` instead of hopwalk's result.
+Either the proxy passes on what the visitor wrote, as nginx does until you set [`proxy_set_header`](../setups/nginx.md), or `trust` covers more than the proxy, and someone inside those ranges sends your app a header. A [`forwardedFor` that is too high](../reference/settings.md#reads) has the same effect. It also happens when you read `request.ip` instead of hopwalk's result.
 
 ## A list refuses the wrong visitor
 
@@ -135,14 +135,14 @@ Fastify writes to a log only if you turn it on, as in `Fastify({ logger: true })
 hopwalk logs a warning once, or once for each proxy, function or size that it names. Only `MOST_REQUESTS_WITHOUT_ADDRESS` comes again. To handle them yourself, pass `onWarning` in the settings.
 
 - `ASSURANCE_UNREACHABLE` means that you ask for `STRONG`, but your settings can't give it, or not to visitors who come through the proxy that the message names. [Make the address `STRONG`](../reference/settings.md#what-trust-takes), or ask for `WEAK` where [that is enough](../how-it-works.md#weak-and-strong), which for `visitor` means `minimumAssurance: Assurance.WEAK` in the settings. If you want to refuse those visitors, change nothing.
-- `ADAPTER_REGISTERED_LATE` goes away when you register the adapter before your routes, on the app that serves them. In Fastify it also comes when your code asks [before any hook runs](frameworks.md#fastify), and then you can ignore it.
+- `ADAPTER_REGISTERED_LATE` goes away when you register the adapter before your routes, on the app that serves them. In Fastify it also comes when your code asks [before any hook runs](../frameworks/fastify.md), and then you can ignore it.
 - `FRAMEWORK_TRUSTS_EVERY_PROXY` is about `trustProxy` in Fastify and `trust proxy` in Express. With this setting, visitors choose what `request.ip` and `req.ip` say, so turn it off or don't use them.
 - `FRAMEWORK_COUNTS_PROXIES` is about a number in the same two settings. Express then takes that many addresses on trust and never checks who connects, so a visitor who finds a shorter way to your app chooses what `req.ip` says. An older Fastify does the same. A newer one trusts nobody when it is given a number, and `request.ip` is your proxy's address. Turn the setting off or don't use them.
-- `PROXY_NOT_IN_SETTINGS` names a private address that came with an address from outside before it in `X-Forwarded-For`. If a proxy of yours has it, do what the message says: add that proxy to `proxies`, let the one it names [repeat](../reference/settings.md#repeats), or correct the `trust` of the entry that it already has. If a server of yours has it, [see what your API needs](choose-your-setup.md#a-frontend-server-that-calls-your-api). If neither does, something replaced the visitor's address, and [this section](#i-get-the-proxys-address-or-the-same-one-for-everybody) names what it can be.
+- `PROXY_NOT_IN_SETTINGS` names a private address that came with an address from outside before it in `X-Forwarded-For`. If a proxy of yours has it, do what the message says: add that proxy to `proxies`, let the one it names [repeat](../reference/settings.md#repeats), or correct the `trust` of the entry that it already has. If a server of yours has it, [see what your API needs](call-another-service.md#a-frontend-server-that-calls-your-api). If neither does, something replaced the visitor's address, and [this section](#i-get-the-proxys-address-or-the-same-one-for-everybody) names what it can be.
 - `FORWARDED_FOR_TOO_HIGH` names a proxy that adds fewer addresses to `X-Forwarded-For` than you wrote in `forwardedFor`. [`reads`](../reference/settings.md#reads) shows how to find the right number. If it is right for most requests, some of them take a shorter way to your app, and on that way anyone can make up an address.
-- `PROTOCOL_MISSING` names a proxy that should say whether a visitor used `http` or `https`, and why hopwalk doesn't know. `request.protocol` stays what your framework says then. If the header didn't come, [let the proxy write it](choose-your-setup.md#pass-on-https). If a proxy nearer to your app writes the same one, let that proxy pass on what arrives, and take `protocol` out of its entry. An AWS load balancer always writes its own, so behind two of them in a row the visitor's protocol is lost.
+- `PROTOCOL_MISSING` names a proxy that should say whether a visitor used `http` or `https`, and why hopwalk doesn't know. `request.protocol` stays what your framework says then. If the header didn't come, [let the proxy write it](http-or-https.md#pass-on-https). If a proxy nearer to your app writes the same one, let that proxy pass on what arrives, and take `protocol` out of its entry. An AWS load balancer always writes its own, so behind two of them in a row the visitor's protocol is lost.
 - `RATE_LIMIT_SIZE_INVALID` names a size that you gave [`rateLimitKey`](../reference/result.md#ratelimitkey) and the one that hopwalk uses in its place. Your limit still works, but maybe not by the network that you meant. If the size comes from a setting outside your code, look there first, and turn a text into a number with `Number`.
-- `MOST_REQUESTS_WITHOUT_ADDRESS` names the proxy and [the reason](#i-get-no-address) why most requests end there. Often the proxy got new addresses. If the message names private ones and [they belong to that proxy](choose-your-setup.md#find-the-addresses-of-your-proxy), add their network to its `trust`. If they belong to another proxy of yours, add that one to `proxies` instead. Don't add them if they are [Docker's gateway](choose-your-setup.md#do-i-have-to-change-the-settings-when-my-proxys-address-changes) or something else that replaced the visitor's address. When it names none, look at the reason. With `NOT_TRUSTED`, most requests go around that proxy, or something that `trust` checks has changed, such as an address or a secret. hopwalk repeats this at most every 10 minutes, until it is no longer true.
+- `MOST_REQUESTS_WITHOUT_ADDRESS` names the proxy and [the reason](#i-get-no-address) why most requests end there. Often the proxy got new addresses. If the message names private ones and [they belong to that proxy](../setups/README.md#find-the-addresses-of-your-proxy), add their network to its `trust`. If they belong to another proxy of yours, add that one to `proxies` instead. Don't add them if they are [Docker's gateway](../setups/README.md#do-i-have-to-change-the-settings-when-my-proxys-address-changes) or something else that replaced the visitor's address. When it names none, look at the reason. With `NOT_TRUSTED`, most requests go around that proxy, or something that `trust` checks has changed, such as an address or a secret. hopwalk repeats this at most every 10 minutes, until it is no longer true.
 - `UNEXPECTED_ERROR` means that a function you gave hopwalk failed, such as the `read` of your own proxy. The message names the function, and `error` in `onWarning` says why. The console doesn't show the error, because its text can contain parts of a request.
 
 ## hopwalk throws when my app starts

@@ -6,5 +6,5 @@ Include the settings, the request, and what you got. Fixes go into the latest re
 
 These are not security problems in hopwalk:
 
-- A proxy that passes on what visitors write, or a server that can be reached around its proxy. [Choose your setup](docs/guides/choose-your-setup.md) says what to check.
+- A proxy that passes on what visitors write, or a server that can be reached around its proxy. [Choose your setup](docs/setups/README.md) says what to check.
 - A `WEAK` address that another customer of the same CDN can fake. [How it works](docs/how-it-works.md#weak-and-strong) explains why.

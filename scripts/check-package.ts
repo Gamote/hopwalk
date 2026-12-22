@@ -50,7 +50,7 @@ function run(command: string, args: readonly string[], cwd: string): string {
 /**
  * Writes every `ts` block of the tracked Markdown files to a file of its own, on the same lines as in
  * the page, so that a compiler error names the page and the line. A block that starts with its file's
- * name, as in `// hopwalk.ts`, can be imported by that name from the other blocks of the page's folder.
+ * name, as in `// hopwalk.ts`, can be imported by that name from the other blocks of the same page.
  */
 function writeExamples(folder: string): number {
   let count = 0;
@@ -59,7 +59,7 @@ function writeExamples(folder: string): number {
     const text = readFileSync(path.join(root, page), "utf8");
     for (const { 1: code = "", index } of text.matchAll(/^```ts\n(.*?)^```$/gms)) {
       count += 1;
-      const file = path.join(folder, `${page}.${count}.ts`);
+      const file = path.join(folder, page, `${count}.ts`);
       mkdirSync(path.dirname(file), { recursive: true });
       const linesBefore = text.slice(0, index).split("\n").length;
       writeFileSync(file, "\n".repeat(linesBefore) + code);
@@ -68,9 +68,9 @@ function writeExamples(folder: string): number {
       const named = path.join(path.dirname(file), `${name}.ts`);
       if (existsSync(named))
         throw new PackageCheckError(
-          `${page} has an example named ${name}.ts, and so does an example before it in the same folder; give one of them another name`,
+          `${page} has two examples named ${name}.ts; give one of them another name`,
         );
-      writeFileSync(named, `export * from "./${path.basename(page)}.${count}.js";\n`);
+      writeFileSync(named, `export * from "./${count}.js";\n`);
     }
   }
   return count;

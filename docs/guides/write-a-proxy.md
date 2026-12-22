@@ -1,6 +1,6 @@
 # Write a proxy
 
-If your proxy isn't in [Choose your setup](choose-your-setup.md), `proxy` is usually enough: you tell it which addresses to trust and which header to read. This page is for proxies that need your own code.
+If your proxy isn't in [Choose your setup](../setups/README.md), `proxy` is usually enough: you tell it which addresses to trust and which header to read. This page is for proxies that need your own code.
 
 ## Check a secret
 
@@ -92,7 +92,7 @@ Inside `read`, you get the address with one of these, and return what it gives y
 
 The first three take `{ allowPort: true }` when a port follows the address.
 
-`at.report` is for a header with a form of its own, such as JSON or a signed token. Read the header with `at.value`, and hand over what you find in it, or `undefined` when there is nothing. The [Lambda Web Adapter](choose-your-setup.md#with-the-lambda-web-adapter) is an example. hopwalk checks the text like any other address, but it can't see where you took it from:
+`at.report` is for a header with a form of its own, such as JSON or a signed token. Read the header with `at.value`, and hand over what you find in it, or `undefined` when there is nothing. The [Lambda Web Adapter](../setups/aws-lambda.md#with-the-lambda-web-adapter) is an example. hopwalk checks the text like any other address, but it can't see where you took it from:
 
 - Take a field that your proxy writes itself. In a list that a visitor can begin, the first entry is theirs.
 - Name the header in `headers`, although it holds more than an address. If the proxy is optional and the header comes without it, the result then has the anomaly [`HEADER_WITHOUT_ITS_PROXY`](../reference/codes.md#header_without_its_proxy).

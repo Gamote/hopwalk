@@ -22,4 +22,4 @@ createServer((req, res) => {
 }).listen(3000);
 ```
 
-The example assumes one load balancer in front of the app. [Choose your setup](https://github.com/Gamote/hopwalk/blob/main/docs/guides/choose-your-setup.md) has the settings for other proxies, and the page on [frameworks](https://github.com/Gamote/hopwalk/blob/main/docs/guides/frameworks.md#nodes-own-server) tells you more about `nodeInput`.
+The example assumes one load balancer in front of the app. [Choose your setup](https://github.com/Gamote/hopwalk/blob/main/docs/setups/README.md) has the settings for other proxies, and the page on [Node's own server](https://github.com/Gamote/hopwalk/blob/main/docs/frameworks/node.md) tells you more about `nodeInput`.

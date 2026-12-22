@@ -22,4 +22,4 @@ const hopwalk = new Hopwalk({
 });
 ```
 
-[Choose your setup](https://github.com/Gamote/hopwalk/blob/main/docs/guides/choose-your-setup.md#aws-load-balancer) says what to check in AWS, and [Frameworks](https://github.com/Gamote/hopwalk/blob/main/docs/guides/frameworks.md) shows how to connect these settings to your app.
+[The page on the AWS load balancer](https://github.com/Gamote/hopwalk/blob/main/docs/setups/aws-load-balancer.md) says what to check in AWS, and [Frameworks](https://github.com/Gamote/hopwalk/blob/main/docs/frameworks/README.md) shows how to connect these settings to your app.
