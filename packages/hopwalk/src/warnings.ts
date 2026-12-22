@@ -1,3 +1,5 @@
+import { withCodeLink } from "./docs-links.js";
+
 // The one global the shipped code uses; it is compiled without the types of any platform.
 declare const console: { warn(message: string): void };
 
@@ -26,6 +28,7 @@ export type WarningCode = (typeof WarningCode)[keyof typeof WarningCode];
  */
 export interface HopwalkWarning {
   readonly code: WarningCode;
+  /** What to change, with a link to the code in the documentation. */
   readonly message: string;
   /** With `UNEXPECTED_ERROR`, the error. Its text can hold parts of the request, so `message` leaves it out. */
   readonly error?: unknown;
@@ -41,14 +44,14 @@ export class Warnings {
   }
 
   warn(code: WarningCode, message: string): void {
-    this.once(code, { code, message });
+    this.once(code, { code, message: withCodeLink(message, code) });
   }
 
   /** Reports an error that the result shows only as a code. `what` names the function that failed. */
   failed(what: string, error: unknown): void {
     const code = WarningCode.UNEXPECTED_ERROR;
     const message = `hopwalk: ${what} failed; to see why, read the warning's error in onWarning`;
-    this.once(`${code} ${what}`, { code, message, error });
+    this.once(`${code} ${what}`, { code, message: withCodeLink(message, code), error });
   }
 
   private once(key: string, warning: HopwalkWarning): void {

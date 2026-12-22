@@ -4,6 +4,7 @@ import { headersOf } from "../test/walk-helpers.js";
 import {
   Assurance,
   ConnectionKind,
+  defineProxy,
   Hopwalk,
   type HopwalkWarning,
   ipRanges,
@@ -187,7 +188,47 @@ describe("explain()", () => {
         "client: 198.51.100.4 via connection, STRONG",
         "fully trusted: no",
         "stopped at: load-balancer, NOT_TRUSTED",
+        "see https://github.com/Gamote/hopwalk/blob/main/docs/guides/troubleshooting.md#not_trusted",
         "anomaly: REQUIRED_PROXY_NOT_TRUSTED, INTEGRITY (proxy load-balancer)",
+      ],
+    ],
+    [
+      "a visitor who came around an optional proxy, without a link, since nothing is wrong",
+      () =>
+        new Hopwalk({ proxies: [acme({ trust: acmeRanges, required: false })] }).resolve({
+          connection: tcp("198.51.100.4"),
+          headers: headersOf(),
+        }),
+      [
+        "connection: TCP 198.51.100.4",
+        "proxy acme: NOT_TRUSTED",
+        "client: 198.51.100.4 via connection, STRONG",
+        "fully trusted: yes",
+        "stopped at: acme, NOT_TRUSTED",
+      ],
+    ],
+    [
+      "a reason of the proxy's own, which has no link",
+      () => {
+        const picky = defineProxy({
+          name: "picky",
+          reads: { headers: ["x-picky"] },
+          reasons: ["wrong-data-center"],
+          trust: (at) => at.reject("wrong-data-center"),
+          read: (at) => at.header("x-picky"),
+        });
+        return new Hopwalk({ proxies: [picky] }).resolve({
+          connection: tcp("198.51.100.4"),
+          headers: headersOf(),
+        });
+      },
+      [
+        "connection: TCP 198.51.100.4",
+        "proxy picky: NOT_TRUSTED, reason wrong-data-center",
+        "client: 198.51.100.4 via connection, STRONG",
+        "fully trusted: no",
+        "stopped at: picky, wrong-data-center",
+        "anomaly: REQUIRED_PROXY_NOT_TRUSTED, INTEGRITY (proxy picky)",
       ],
     ],
     [
@@ -203,6 +244,7 @@ describe("explain()", () => {
         "client: 10.10.3.21 via connection, STRONG, infrastructure",
         "fully trusted: no",
         "stopped at: load-balancer, STARTED_AT_PROXY",
+        "see https://github.com/Gamote/hopwalk/blob/main/docs/guides/troubleshooting.md#started_at_proxy",
         "anomaly: STARTED_AT_PROXY, INFO (proxy load-balancer)",
       ],
     ],

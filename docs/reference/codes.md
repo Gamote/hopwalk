@@ -9,6 +9,8 @@ hopwalk uses short codes to say what happened, so that you can search for them i
 | [Warnings](#warnings)                         | `onWarning`, or the console    | `WarningCode`     |
 | [Configuration errors](#configuration-errors) | the error when your app starts | `ConfigErrorCode` |
 
+The message of a warning or an error ends with a link to its line on this page. For a stop reason, `explain()` links to Troubleshooting.
+
 The last column names the constants that `hopwalk` exports. Compare with `StopReason.NOT_TRUSTED` instead of the text, and a typo won't compile.
 
 ## Anomalies
@@ -21,17 +23,17 @@ The codes that only the Cloudflare proxy gives are in `CloudflareAnomalyCode`, f
 
 Something is wrong, and `clientWith` returns nothing, apart from the two exceptions below the table. Set an alert on a sudden rise.
 
-| Code                          | What happened                                                           |
-| ----------------------------- | ----------------------------------------------------------------------- |
-| `REQUIRED_PROXY_NOT_TRUSTED`  | The request didn't come through one of your proxies.                    |
-| `REPORT_MISSING`              | The address isn't where the proxy should have written it.               |
-| `REPORT_INVALID`              | A proxy sent something that isn't one valid address.                    |
-| `AMBIGUOUS_PROXY`             | Two members of a `oneOf` are trusted at the same time.                  |
-| `TRUST_CHECK_ERROR`           | A function you wrote for a proxy threw an error or returned a promise.  |
-| `PROXY_HEADER_UNREAD`         | There is a PROXY protocol address, but the first proxy doesn't read it. |
-| `INTERNAL_ERROR`              | hopwalk couldn't read the request.                                      |
-| `CLOUDFLARE_HEADERS_DISAGREE` | Cloudflare's headers don't all hold the same address.                   |
-| `FOREIGN_WORKER`              | The request comes from a Worker whose zone isn't in `workerZones`.      |
+| Code                                                                     | What happened                                                           |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| `REQUIRED_PROXY_NOT_TRUSTED` <a name="required_proxy_not_trusted"></a>   | The request didn't come through one of your proxies.                    |
+| `REPORT_MISSING` <a name="report_missing"></a>                           | The address isn't where the proxy should have written it.               |
+| `REPORT_INVALID` <a name="report_invalid"></a>                           | A proxy sent something that isn't one valid address.                    |
+| `AMBIGUOUS_PROXY` <a name="ambiguous_proxy"></a>                         | Two members of a `oneOf` are trusted at the same time.                  |
+| `TRUST_CHECK_ERROR` <a name="trust_check_error"></a>                     | A function you wrote for a proxy threw an error or returned a promise.  |
+| `PROXY_HEADER_UNREAD` <a name="proxy_header_unread"></a>                 | There is a PROXY protocol address, but the first proxy doesn't read it. |
+| `INTERNAL_ERROR` <a name="internal_error"></a>                           | hopwalk couldn't read the request.                                      |
+| `CLOUDFLARE_HEADERS_DISAGREE` <a name="cloudflare_headers_disagree"></a> | Cloudflare's headers don't all hold the same address.                   |
+| `FOREIGN_WORKER` <a name="foreign_worker"></a>                           | The request comes from a Worker whose zone isn't in `workerZones`.      |
 
 `REPORT_MISSING` means that the header isn't there, or that `X-Forwarded-For` has fewer addresses than `forwardedFor` says. `REPORT_INVALID` also appears when [your own proxy](../guides/write-a-proxy.md) stops with one of its own reasons.
 
@@ -41,19 +43,19 @@ After `CLOUDFLARE_HEADERS_DISAGREE` you still get the address from `CF-Connectin
 
 Someone sent something odd, but the address is still right, unless there is an `INTEGRITY` anomaly as well.
 
-| Code                           | What happened                                                      |
-| ------------------------------ | ------------------------------------------------------------------ |
-| `DUPLICATE_HEADER`             | A header that should hold one address came with several.           |
-| `UNEXPECTED_CLOUDFLARE_HEADER` | A header came that your `zone` settings don't produce. Check them. |
+| Code                                                                       | What happened                                                      |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `DUPLICATE_HEADER` <a name="duplicate_header"></a>                         | A header that should hold one address came with several.           |
+| `UNEXPECTED_CLOUDFLARE_HEADER` <a name="unexpected_cloudflare_header"></a> | A header came that your `zone` settings don't produce. Check them. |
 
 ### `INFO`
 
 Nothing is wrong, but the request doesn't come from a visitor, so `clientWith` returns nothing.
 
-| Code                | What happened                                                       |
-| ------------------- | ------------------------------------------------------------------- |
-| `STARTED_AT_PROXY`  | The request is the proxy's own health check.                        |
-| `CLOUDFLARE_WORKER` | Another Cloudflare customer's Worker sent the request to your zone. |
+| Code                                                 | What happened                                                       |
+| ---------------------------------------------------- | ------------------------------------------------------------------- |
+| `STARTED_AT_PROXY` <a name="started_at_proxy"></a>   | The request is the proxy's own health check.                        |
+| `CLOUDFLARE_WORKER` <a name="cloudflare_worker"></a> | Another Cloudflare customer's Worker sent the request to your zone. |
 
 Cloudflare gives all such Workers the address `2a06:98c0:3600::103`.
 
@@ -75,12 +77,12 @@ A stop reason says why hopwalk couldn't follow the request to its end. [Troubles
 
 A warning tells you about a mistake in your code or your settings. You get each one once (`UNEXPECTED_ERROR` once for each function), and [Troubleshooting](../guides/troubleshooting.md#i-see-a-warning) says how to fix it.
 
-| Code                           | What it means                                                         |
-| ------------------------------ | --------------------------------------------------------------------- |
-| `ASSURANCE_UNREACHABLE`        | You ask for a `STRONG` address, but your settings can never give one. |
-| `ADAPTER_REGISTERED_LATE`      | A request came that the adapter didn't see arrive.                    |
-| `FRAMEWORK_TRUSTS_EVERY_PROXY` | Your framework's own `request.ip` is whatever the visitor writes.     |
-| `UNEXPECTED_ERROR`             | A function you gave hopwalk failed, and the warning has its error.    |
+| Code                                                                       | What it means                                                         |
+| -------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `ASSURANCE_UNREACHABLE` <a name="assurance_unreachable"></a>               | You ask for a `STRONG` address, but your settings can never give one. |
+| `ADAPTER_REGISTERED_LATE` <a name="adapter_registered_late"></a>           | A request came that the adapter didn't see arrive.                    |
+| `FRAMEWORK_TRUSTS_EVERY_PROXY` <a name="framework_trusts_every_proxy"></a> | Your framework's own `request.ip` is whatever the visitor writes.     |
+| `UNEXPECTED_ERROR` <a name="unexpected_error"></a>                         | A function you gave hopwalk failed, and the warning has its error.    |
 
 ## Configuration errors
 
@@ -88,33 +90,33 @@ hopwalk throws a `HopwalkConfigError` when your app starts with settings that ca
 
 In a list of addresses:
 
-| Code                    | What is wrong                                                                   |
-| ----------------------- | ------------------------------------------------------------------------------- |
-| `INVALID_RANGE`         | A range can't be read, or doesn't begin at its first address, as `10.0.0.5/24`. |
-| `RANGE_TOO_WIDE`        | The set has more public addresses than an IPv4 `/8` or an IPv6 `/16`.           |
-| `EMPTY_RANGES`          | The list given to `ipRanges` is empty.                                          |
-| `EXCLUSIVE_NOT_PRIVATE` | `exclusive` is used for public ranges, which others can have.                   |
+| Code                                                         | What is wrong                                                                   |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| `INVALID_RANGE` <a name="invalid_range"></a>                 | A range can't be read, or doesn't begin at its first address, as `10.0.0.5/24`. |
+| `RANGE_TOO_WIDE` <a name="range_too_wide"></a>               | The set has more public addresses than an IPv4 `/8` or an IPv6 `/16`.           |
+| `EMPTY_RANGES` <a name="empty_ranges"></a>                   | The list given to `ipRanges` is empty.                                          |
+| `EXCLUSIVE_NOT_PRIVATE` <a name="exclusive_not_private"></a> | `exclusive` is used for public ranges, which others can have.                   |
 
 In `trust`:
 
-| Code                     | What is wrong                                                              |
-| ------------------------ | -------------------------------------------------------------------------- |
-| `INVALID_TRUST`          | `trust` is missing, or isn't [one of these](settings.md#what-trust-takes). |
-| `EMPTY_TRUST`            | The list is empty. Often an environment variable isn't set.                |
-| `TRUST_TWO_RANGE_SETS`   | There are two `ipRanges` in one list. Write `ipRanges([a, b])` instead.    |
-| `CONNECTION_WITH_OTHERS` | `exclusiveConnection` is inside a list, but it has to stand alone.         |
+| Code                                                           | What is wrong                                                              |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `INVALID_TRUST` <a name="invalid_trust"></a>                   | `trust` is missing, or isn't [one of these](settings.md#what-trust-takes). |
+| `EMPTY_TRUST` <a name="empty_trust"></a>                       | The list is empty. Often an environment variable isn't set.                |
+| `TRUST_TWO_RANGE_SETS` <a name="trust_two_range_sets"></a>     | There are two `ipRanges` in one list. Write `ipRanges([a, b])` instead.    |
+| `CONNECTION_WITH_OTHERS` <a name="connection_with_others"></a> | `exclusiveConnection` is inside a list, but it has to stand alone.         |
 
 In what a proxy reads, and the order of the proxies:
 
-| Code                               | What is wrong                                                                       |
-| ---------------------------------- | ----------------------------------------------------------------------------------- |
-| `FIRST_PROXY_ONLY`                 | `exclusiveConnection`, `proxyProtocol` or `healthCheck` isn't on the first proxy.   |
-| `FORWARDED_FOR_AS_SINGLE_HEADER`   | `X-Forwarded-For` is given as a `header`. Use `forwardedFor`.                       |
-| `CONTRADICTORY_READS`              | Two options can't go together, as `forwardedFor` with `appendsForwardedFor: false`. |
-| `POSITIONAL_READ_BEYOND`           | A proxy that reads `X-Forwarded-For` comes after the outermost one.                 |
-| `HEADER_READ_BEFORE_POSITIONAL`    | A proxy with `header` comes before one that reads `X-Forwarded-For`.                |
-| `INVALID_HEALTH_CHECK`             | The `userAgent` can never match.                                                    |
-| `HEALTH_CHECK_WITH_PROXY_PROTOCOL` | `healthCheck` is used together with `proxyProtocol`.                                |
+| Code                                                                               | What is wrong                                                                       |
+| ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `FIRST_PROXY_ONLY` <a name="first_proxy_only"></a>                                 | `exclusiveConnection`, `proxyProtocol` or `healthCheck` isn't on the first proxy.   |
+| `FORWARDED_FOR_AS_SINGLE_HEADER` <a name="forwarded_for_as_single_header"></a>     | `X-Forwarded-For` is given as a `header`. Use `forwardedFor`.                       |
+| `CONTRADICTORY_READS` <a name="contradictory_reads"></a>                           | Two options can't go together, as `forwardedFor` with `appendsForwardedFor: false`. |
+| `POSITIONAL_READ_BEYOND` <a name="positional_read_beyond"></a>                     | A proxy that reads `X-Forwarded-For` comes after the outermost one.                 |
+| `HEADER_READ_BEFORE_POSITIONAL` <a name="header_read_before_positional"></a>       | A proxy with `header` comes before one that reads `X-Forwarded-For`.                |
+| `INVALID_HEALTH_CHECK` <a name="invalid_health_check"></a>                         | The `userAgent` can never match.                                                    |
+| `HEALTH_CHECK_WITH_PROXY_PROTOCOL` <a name="health_check_with_proxy_protocol"></a> | `healthCheck` is used together with `proxyProtocol`.                                |
 
 With `POSITIONAL_READ_BEYOND`, your list is probably in the wrong order, as in `[cloudflare, loadBalancer]`. The proxy nearest to your app comes first, so write `[loadBalancer, cloudflare]`. The outermost proxy is `cloudflare`, or the one with `edge`. `awsAlb` and every proxy with `forwardedFor` read `X-Forwarded-For`.
 
@@ -122,14 +124,14 @@ With `POSITIONAL_READ_BEYOND`, your list is probably in the wrong order, as in `
 
 Everywhere else:
 
-| Code                     | What is wrong                                                         |
-| ------------------------ | --------------------------------------------------------------------- |
-| `ONE_OF_TOO_SMALL`       | A `oneOf` has fewer than two members.                                 |
-| `ONE_OF_MEMBER_REQUIRED` | A member of a `oneOf` has its own `required`. Put it on the `oneOf`.  |
-| `DUPLICATE_NAME`         | Two proxies, or two credentials of one proxy, have the same name.     |
-| `INVALID_NAME`           | A name has a space or another character that isn't allowed.           |
-| `INVALID_REASON`         | A reason is empty, or an address stands in its place.                 |
-| `CODE_CONFLICT`          | Your own proxy uses a code that hopwalk or another proxy already has. |
-| `INVALID_OPTION`         | Another option has the wrong type.                                    |
+| Code                                                           | What is wrong                                                         |
+| -------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `ONE_OF_TOO_SMALL` <a name="one_of_too_small"></a>             | A `oneOf` has fewer than two members.                                 |
+| `ONE_OF_MEMBER_REQUIRED` <a name="one_of_member_required"></a> | A member of a `oneOf` has its own `required`. Put it on the `oneOf`.  |
+| `DUPLICATE_NAME` <a name="duplicate_name"></a>                 | Two proxies, or two credentials of one proxy, have the same name.     |
+| `INVALID_NAME` <a name="invalid_name"></a>                     | A name has a space or another character that isn't allowed.           |
+| `INVALID_REASON` <a name="invalid_reason"></a>                 | A reason is empty, or an address stands in its place.                 |
+| `CODE_CONFLICT` <a name="code_conflict"></a>                   | Your own proxy uses a code that hopwalk or another proxy already has. |
+| `INVALID_OPTION` <a name="invalid_option"></a>                 | Another option has the wrong type.                                    |
 
 You also get `DUPLICATE_NAME` for a proxy named `connection`, because hopwalk uses that name itself. `INVALID_NAME` can also be about `workerZones`, when an entry isn't a host name.

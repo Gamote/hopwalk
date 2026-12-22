@@ -36,6 +36,7 @@ proxy load-balancer: NOT_TRUSTED
 client: 198.51.100.4 via connection, STRONG
 fully trusted: no
 stopped at: load-balancer, NOT_TRUSTED
+see https://github.com/Gamote/hopwalk/blob/main/docs/guides/troubleshooting.md#not_trusted
 anomaly: REQUIRED_PROXY_NOT_TRUSTED, INTEGRITY (proxy load-balancer)
 ```
 
@@ -45,7 +46,7 @@ The output never contains the text of a header, so it is safe to log. It does co
 
 ## I get no address
 
-The line `stopped at` in `explain()` names the proxy and the reason. Look for the reason below.
+The line `stopped at` in `explain()` names the proxy and the reason, and the link after it leads to the reason below. A reason that comes from [your own proxy](write-a-proxy.md) has no link.
 
 If there is no such line, look at `fully trusted`. When it says `yes`, the address is `WEAK` and you asked for `STRONG`, and [What `trust` takes](../reference/settings.md#what-trust-takes) shows how to get a `STRONG` one. When it says `no`, the `anomaly` line tells you why. `FOREIGN_WORKER`, for example, means that a Cloudflare Worker sent the request. If it is yours, add its zone to [`workerZones`](../reference/settings.md#cloudflare).
 

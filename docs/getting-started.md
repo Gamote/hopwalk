@@ -109,6 +109,7 @@ proxy load-balancer: NOT_TRUSTED
 client: 127.0.0.1 via connection, STRONG
 fully trusted: no
 stopped at: load-balancer, NOT_TRUSTED
+see https://github.com/Gamote/hopwalk/blob/main/docs/guides/troubleshooting.md#not_trusted
 anomaly: REQUIRED_PROXY_NOT_TRUSTED, INTEGRITY (proxy load-balancer)
 ```
 

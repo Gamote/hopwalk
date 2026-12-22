@@ -1,3 +1,5 @@
+import { withCodeLink } from "./docs-links.js";
+
 /** The code of a `HopwalkConfigError`: configuration that is valid syntax and wrong in meaning. */
 export const ConfigErrorCode = {
   INVALID_RANGE: "INVALID_RANGE",
@@ -27,13 +29,14 @@ export type ConfigErrorCode = (typeof ConfigErrorCode)[keyof typeof ConfigErrorC
 
 /**
  * Thrown when settings, a proxy or a range set are wrong in meaning. The message starts
- * with `hopwalk:`; `code` says which rule was broken. Thrown at start, never while resolving.
+ * with `hopwalk:` and ends with a link to its code; `code` says which rule was broken.
+ * Thrown at start, never while resolving.
  */
 export class HopwalkConfigError extends Error {
   readonly code: ConfigErrorCode;
 
   constructor(code: ConfigErrorCode, message: string) {
-    super(message.startsWith("hopwalk:") ? message : `hopwalk: ${message}`);
+    super(withCodeLink(message.startsWith("hopwalk:") ? message : `hopwalk: ${message}`, code));
     this.name = "HopwalkConfigError";
     this.code = code;
   }

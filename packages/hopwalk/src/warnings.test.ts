@@ -26,6 +26,16 @@ function gateway(spec: Record<string, unknown>) {
   return { hopwalk: new Hopwalk({ proxies: [proxy], onWarning }), onWarning };
 }
 
+describe("a warning", () => {
+  it("ends with the link to its code", () => {
+    const { hopwalk, onWarning } = gateway({ read: fails });
+    hopwalk.resolve(request());
+    expect(onWarning.mock.calls[0]?.[0].message).toMatch(
+      /\. See https:\/\/github\.com\/Gamote\/hopwalk\/blob\/main\/docs\/reference\/codes\.md#unexpected_error$/,
+    );
+  });
+});
+
 describe("UNEXPECTED_ERROR", () => {
   it.each([
     ["the trust function of gateway", { trust: fails }],

@@ -1,7 +1,7 @@
 // The packages as an app installs them: each one packed (which builds it) and unpacked into a folder
 // where, as with pnpm, it finds only the packages it declares. Then an app's code is compiled against
-// them with declarations and run, the documentation's examples are compiled, its list of codes is
-// compared with the packages', and every package is loaded by import and by require.
+// them with declarations and run, the documentation's examples are compiled, its list of codes and
+// their anchors are compared with the packages', and every package is loaded by import and by require.
 import { spawnSync } from "node:child_process";
 import {
   copyFileSync,
@@ -78,6 +78,10 @@ function checkCodes(app: string): void {
     "Configuration errors": ConfigErrorCode,
   };
   const page = readFileSync(path.join(root, "docs", "reference", "codes.md"), "utf8");
+  const troubleshooting = readFileSync(
+    path.join(root, "docs", "guides", "troubleshooting.md"),
+    "utf8",
+  );
   for (const [title, codes] of Object.entries(sections)) {
     const section = page.split(/^## /m).find((text) => text.startsWith(`${title}\n`)) ?? "";
     const listed = Array.from(section.matchAll(/^\| `([A-Z_]+)`/gm), ([, code]) => code);
@@ -87,6 +91,15 @@ function checkCodes(app: string): void {
     if (missing.length > 0 || unknown.length > 0)
       throw new PackageCheckError(
         `docs/reference/codes.md, "${title}": not listed: ${missing.join(", ") || "none"}; listed, but not a code: ${unknown.join(", ") || "none"}`,
+      );
+    const unlinkable = listed.filter((code) =>
+      title === "Stop reasons"
+        ? !troubleshooting.includes(`\n### \`${code}\`\n`)
+        : !section.includes(`\n| \`${code}\` <a name="${code?.toLowerCase()}"></a>`),
+    );
+    if (unlinkable.length > 0)
+      throw new PackageCheckError(
+        `"${title}": the links that hopwalk prints lead nowhere for ${unlinkable.join(", ")}: a stop reason needs its heading in docs/guides/troubleshooting.md, any other code its anchor in docs/reference/codes.md`,
       );
   }
 }

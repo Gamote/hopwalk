@@ -1,5 +1,6 @@
 import type { Anomaly, AnomalyClass, AnomalyData } from "./anomalies.js";
 import { Assurance, isAtLeast } from "./assurance.js";
+import { stopReasonLink } from "./docs-links.js";
 import type { SingleRead } from "./headers.js";
 import { ConnectionKind } from "./input.js";
 import { formatAddress, type IpBytes } from "./ip-parse.js";
@@ -302,8 +303,11 @@ function explain(
   }
   lines.push(`client: ${describeLocated(client)}`);
   lines.push(`fully trusted: ${data.fullyTrusted ? "yes" : "no"}`);
-  if (data.stoppedAt !== undefined)
+  if (data.stoppedAt !== undefined) {
     lines.push(`stopped at: ${data.stoppedAt.proxy}, ${data.stoppedAt.reason}`);
+    const link = data.fullyTrusted ? undefined : stopReasonLink(data.stoppedAt.reason);
+    if (link !== undefined) lines.push(`see ${link}`);
+  }
   for (const anomaly of data.anomalies) {
     const concern = Object.entries(anomaly.concern).map(([kind, value]) => `${kind} ${value}`);
     lines.push(`anomaly: ${anomaly.code}, ${anomaly.class} (${concern.join("")})`);
