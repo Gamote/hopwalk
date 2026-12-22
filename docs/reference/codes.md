@@ -23,18 +23,18 @@ The codes that only the Cloudflare proxy gives are in `CloudflareAnomalyCode`, f
 
 Something is wrong, and `clientWith` returns nothing, apart from the three exceptions below the table. Set an alert on a sudden rise.
 
-| Code                                                                     | What happened                                                          |
-| ------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
-| `REQUIRED_PROXY_NOT_TRUSTED` <a name="required_proxy_not_trusted"></a>   | The request didn't come through one of your proxies.                   |
-| `REPORT_MISSING` <a name="report_missing"></a>                           | The address isn't where the proxy should have written it.              |
-| `REPORT_INVALID` <a name="report_invalid"></a>                           | A proxy sent something that isn't one valid address.                   |
-| `AMBIGUOUS_PROXY` <a name="ambiguous_proxy"></a>                         | Two members of a `oneOf` are trusted at the same time.                 |
-| `TRUST_CHECK_ERROR` <a name="trust_check_error"></a>                     | A function you wrote for a proxy threw an error or returned a promise. |
-| `PROXY_HEADER_UNREAD` <a name="proxy_header_unread"></a>                 | A PROXY protocol address came, but not from a proxy that sends one.    |
-| `HEADER_WITHOUT_ITS_PROXY` <a name="header_without_its_proxy"></a>       | A header of an optional proxy came, but not from that proxy.           |
-| `INTERNAL_ERROR` <a name="internal_error"></a>                           | hopwalk couldn't read the request.                                     |
-| `CLOUDFLARE_HEADERS_DISAGREE` <a name="cloudflare_headers_disagree"></a> | Cloudflare's headers don't all hold the same address.                  |
-| `FOREIGN_WORKER` <a name="foreign_worker"></a>                           | The request comes from a Worker whose zone isn't in `workerZones`.     |
+| Code                                                                     | What happened                                                                           |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| `REQUIRED_PROXY_NOT_TRUSTED` <a name="required_proxy_not_trusted"></a>   | The request didn't come through one of your proxies.                                    |
+| `REPORT_MISSING` <a name="report_missing"></a>                           | The address isn't where the proxy should have written it.                               |
+| `REPORT_INVALID` <a name="report_invalid"></a>                           | A proxy sent something that isn't one valid address.                                    |
+| `AMBIGUOUS_PROXY` <a name="ambiguous_proxy"></a>                         | Two members of a `oneOf` are trusted at the same time.                                  |
+| `TRUST_CHECK_ERROR` <a name="trust_check_error"></a>                     | A function you wrote for a proxy threw an error or returned a promise.                  |
+| `PROXY_HEADER_UNREAD` <a name="proxy_header_unread"></a>                 | A PROXY protocol address came, but your settings don't read one from whoever connected. |
+| `HEADER_WITHOUT_ITS_PROXY` <a name="header_without_its_proxy"></a>       | A header of an optional proxy came, but not from that proxy.                            |
+| `INTERNAL_ERROR` <a name="internal_error"></a>                           | hopwalk couldn't read the request.                                                      |
+| `CLOUDFLARE_HEADERS_DISAGREE` <a name="cloudflare_headers_disagree"></a> | Cloudflare's headers don't all hold the same address.                                   |
+| `FOREIGN_WORKER` <a name="foreign_worker"></a>                           | The request comes from a Worker whose zone isn't in `workerZones`.                      |
 
 `REPORT_MISSING` means that the header isn't there, or that `X-Forwarded-For` has fewer addresses than `forwardedFor` says. `REPORT_INVALID` also appears when [your own proxy](../guides/write-a-proxy.md) stops with one of its own reasons.
 

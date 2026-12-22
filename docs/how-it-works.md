@@ -41,7 +41,7 @@ With several proxies, the weakest one decides. A platform that calls your code, 
 
 If you forget a proxy, every visitor seems to have its address. An allow-list for your own network would then let all of them in, because that address is usually a private one.
 
-hopwalk can often tell. When the address it ends at is private, and a public one comes before it in `X-Forwarded-For`, a visitor from outside probably came through a proxy that you didn't name, or through several. On the app's own machine, at `127.0.0.1`, any address of another machine is enough. You still get the address, but only as `WEAK`, and hopwalk warns you once with `PROXY_NOT_IN_SETTINGS`. [Troubleshooting](guides/troubleshooting.md#i-get-the-proxys-address-or-the-same-one-for-everybody) shows how to find the proxy. A server of yours that [calls your API for a visitor](guides/choose-your-setup.md#a-frontend-server-that-calls-your-api) looks the same.
+hopwalk can often tell. When the address it ends at is private, and a public one comes before it in `X-Forwarded-For`, a visitor from outside probably came through a proxy that you didn't name, or through several. On the app's own machine, at `127.0.0.1`, any address of another machine is enough. You still get the address, but only as `WEAK`, and hopwalk warns you once with `PROXY_NOT_IN_SETTINGS`. [Troubleshooting](guides/troubleshooting.md#i-get-the-proxys-address-or-the-same-one-for-everybody) shows how to find the proxy. A server of yours that [calls your API for a visitor](guides/choose-your-setup.md#a-frontend-server-that-calls-your-api) looks the same, and so does an office whose computers have public addresses and reach you through its own proxy.
 
 ## Fully trusted
 
