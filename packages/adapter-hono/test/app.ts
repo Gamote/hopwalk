@@ -1,3 +1,4 @@
+import { setTimeout } from "node:timers/promises";
 import { honoAdapter } from "@hopwalk/adapter-hono";
 import type { Hono } from "hono";
 import { exclusiveConnection, Hopwalk, ipRanges, proxy, specialRanges } from "hopwalk";
@@ -24,7 +25,8 @@ export function trialApp(HonoClass: typeof Hono): Hono {
   let afterwards: string | undefined;
   const app = new HonoClass();
   app.use(nginx, elsewhere, socket);
-  app.get("/who", (c) => {
+  app.get("/who", async (c) => {
+    await setTimeout(1);
     const result = nginx.resolve(c);
     const { visitor, protocol } = result;
     const { ip, assurance } = visitor ?? {};
@@ -34,7 +36,10 @@ export function trialApp(HonoClass: typeof Hono): Hono {
     const { visitor, stoppedAt, protocol } = elsewhere.resolve(c);
     return c.json({ visitor, reason: stoppedAt?.reason, protocol });
   });
-  app.get("/office", nginx.allowOnly(["203.0.113.0/24"]), (c) => c.text("in"));
+  app.get("/office", nginx.allowOnly(["203.0.113.0/24"]), async (c) => {
+    await setTimeout(1);
+    return c.text("in");
+  });
   app.get("/around/office", elsewhere.allowOnly(["203.0.113.0/24"]), (c) => c.text("in"));
   app.get("/open", nginx.allowAllExcept(["203.0.113.0/24"]), (c) => c.text("in"));
   app.get("/around/open", elsewhere.allowAllExcept(["203.0.113.0/24"]), (c) => c.text("in"));
@@ -43,9 +48,9 @@ export function trialApp(HonoClass: typeof Hono): Hono {
     return c.json({ connection, visitor: visitor?.ip });
   });
   app.get("/leave", (c) => {
-    setTimeout(() => {
+    void setTimeout(50).then(() => {
       afterwards = nginx.resolve(c).visitor?.ip;
-    }, 50);
+    });
     return c.text("bye");
   });
   app.get("/left", (c) => c.text(afterwards ?? "nobody"));
