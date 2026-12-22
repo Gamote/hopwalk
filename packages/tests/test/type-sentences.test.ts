@@ -52,6 +52,8 @@ const SENTENCES = [
   "'trusst' does not exist in type",
   "hopwalk (express adapter): the settings declare a request type that Express does not pass",
   "hopwalk (fastify adapter): the settings declare a request type that Fastify does not pass",
+  "hopwalk (hono adapter): the settings declare a request type that Hono does not pass",
+  "hopwalk (koa adapter): the settings declare a request type that Koa does not pass",
 ];
 
 /** The file without its directives, and the line each directive guarded, counted from 1 in that text. */
