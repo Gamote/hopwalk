@@ -37,7 +37,7 @@ On Bun, write `export default app` in place of the last line, and on Deno `Deno.
 
 Hono runs middlewares [in the order in which you register them](https://hono.dev/docs/guides/middleware#execution-order), and hopwalk belongs before all others. Node and Bun forget a visitor's address once they disconnect, so the adapter saves it as soon as the request arrives. Behind a slow middleware it may already be gone.
 
-On Bun there is one more reason. Bun knows the address only for the original request, and `bodyLimit` hands on a copy. `methodOverride` and `mount` even start over with a copy, so on Bun nobody has an address behind these two, wherever the adapter stands. A list then refuses everybody.
+On Bun there is one more reason. Bun knows the address only for the original request, and `bodyLimit` hands on a copy when a body comes without a `Content-Length`. `methodOverride` and `mount` even start over with a copy, so on Bun nobody has an address behind these two, wherever the adapter stands. A list then refuses everybody.
 
 A route that comes before the adapter still gets the visitor, unless they left early, and hopwalk logs the warning `ADAPTER_REGISTERED_LATE` once.
 
