@@ -37,13 +37,13 @@ On Bun, write `export default app` in place of the last line, and on Deno `Deno.
 
 Hono runs middlewares [in the order in which you register them](https://hono.dev/docs/guides/middleware#execution-order), and hopwalk belongs before all others. Node and Bun forget a visitor's address once they disconnect, so the adapter saves it as soon as the request arrives. Behind a slow middleware it may already be gone.
 
-On Bun there is one more reason. Bun knows the address only for the original request, and `bodyLimit`, `methodOverride` and `app.mount` hand on a copy. Behind them nobody has an address.
+On Bun there is one more reason. Bun knows the address only for the original request, and `bodyLimit` hands on a copy. `methodOverride` and `mount` even start over with a copy, so on Bun nobody has an address behind these two, wherever the adapter stands. A list then refuses everybody.
 
 A route that comes before the adapter still gets the visitor, unless they left early, and hopwalk logs the warning `ADAPTER_REGISTERED_LATE` once.
 
 ## Let only some addresses in
 
-`allowOnly` gives you a middleware for [a list of addresses](../guides/allow-or-block-addresses.md), and so does `allowAllExcept`. Put it in the route that it protects, or before your routes with `app.use`, but never after them:
+`allowOnly` gives you a middleware for [a list of addresses](../guides/allow-or-block-addresses.md), and so does `allowAllExcept`. Put it in the route that it protects, or before your routes with `app.use`, but never after them. A path in `app.use` stands only for itself: `app.use("/admin", ...)` leaves `/admin/users` open, and `app.use("/admin/*", ...)` covers both.
 
 ```ts
 import { serve } from "@hono/node-server";
@@ -79,7 +79,7 @@ app.get("/admin", hopwalkHono.allowOnly(["198.51.100.0/24"]), (c) => c.text("onl
 serve(app);
 ```
 
-Everybody else gets the status 403 and the word "Forbidden". The adapter throws Hono's own [`HTTPException`](https://hono.dev/docs/api/exception) for that, so an `onError` that you copied from Hono's documentation answers correctly. Hono doesn't log such an exception. That is what the second middleware is for: it writes down [the reason](../reference/codes.md#refused-requests) and the address.
+Everybody else gets the status 403 and the word "Forbidden". The adapter throws Hono's own [`HTTPException`](https://hono.dev/docs/api/exception) for that, so an `onError` that you copied from Hono's documentation answers correctly. On Deno, take Hono from npm for that, as in `npm:hono`. Hono from JSR doesn't know the exception as its own, and the same `onError` then answers with a 500. Hono doesn't log such an exception. That is what the second middleware is for: it writes down [the reason](../reference/codes.md#refused-requests) and the address.
 
 ## http or https
 
