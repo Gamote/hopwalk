@@ -16,6 +16,7 @@ Find what stands in front of your app, copy the settings, and go through the poi
 | two CDNs, where each request uses one         | [Cloudflare or Fastly](#cloudflare-or-fastly)                                            |
 | CloudFront                                    | [CloudFront](#cloudfront)                                                                |
 | a platform that runs your code                | [AWS Lambda](#aws-lambda), [Vercel](#vercel), [Cloudflare Workers](#cloudflare-workers)  |
+| your own server, which calls your API         | [A frontend server that calls your API](#a-frontend-server-that-calls-your-api)          |
 | something else                                | [Another proxy](#another-proxy)                                                          |
 
 If requests pass several proxies, list them all, starting with the one nearest to your app. For visitors who pass Cloudflare and then your load balancer, the list is `[loadBalancer, cloudflare]`.
@@ -623,6 +624,63 @@ export default {
   },
 };
 ```
+
+## A frontend server that calls your API
+
+Some requests to an API don't come from a visitor but from a server of yours, such as the one that renders your pages. Which settings the API needs depends on whose address it wants.
+
+If it wants the visitor's, the frontend server is one more proxy:
+
+```ts
+import { Hopwalk, ipRanges, proxy } from "hopwalk";
+
+const hopwalk = new Hopwalk({
+  proxies: [
+    proxy({
+      name: "frontend",
+      trust: ipRanges(["10.0.0.7"], {
+        exclusive: "only the frontend server has this address",
+      }),
+      reads: { forwardedFor: 1 },
+    }),
+  ],
+});
+```
+
+The address is `STRONG` because of `exclusive`, and `WEAK` with `trust: ["10.0.0.7"]`.
+
+The frontend server finds out who its visitor is with settings of its own, and passes on that address:
+
+```ts
+import { fastifyAdapter } from "@hopwalk/adapter-fastify";
+import Fastify from "fastify";
+import { Assurance, Hopwalk } from "hopwalk";
+
+const hopwalk = new Hopwalk(); // with the proxies in front of the frontend server
+const hopwalkFastify = fastifyAdapter(hopwalk);
+
+const app = Fastify();
+await app.register(hopwalkFastify);
+
+app.get("/", async (request) => {
+  const result = hopwalkFastify.resolve(request);
+  const visitor = result.clientWith({ minimumAssurance: Assurance.STRONG });
+  const answer = await fetch("http://api.internal:4000/", {
+    headers: visitor === undefined ? {} : { "X-Forwarded-For": visitor.ip },
+  });
+  return answer.json();
+});
+
+await app.listen({ port: 3000 });
+```
+
+Never pass on the header that came in. A visitor can write it, and the API would take whatever address they made up. The API can't see how sure the frontend server was either, so ask there for the strength that the API needs.
+
+If the calls go through a load balancer in front of the API, the frontend server comes after it in the list, with `required: false`. Visitors who call the API directly are then found as well.
+
+When the frontend server calls for itself, as in a scheduled job, there is no visitor. It sends no `X-Forwarded-For`, `clientWith` returns nothing, and hopwalk reports `REPORT_MISSING`. To keep that out of your alerts, give those calls a `User-Agent` of their own and name it in [`healthCheck`](../reference/settings.md#healthcheck).
+
+If the API wants the address of the frontend server itself, as for an allow-list, leave the server out of `proxies` and let it send no `X-Forwarded-For` at all. With the header, it looks like [a proxy missing from your settings](../how-it-works.md#a-proxy-missing-from-your-settings), and its address is only `WEAK`.
 
 ## Another proxy
 
