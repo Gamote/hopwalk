@@ -33,7 +33,9 @@ const notInstalled = `declare module "next/headers" {
   export function headers(): Promise<Headers>;
 }
 declare module "next/server" {
-  export class NextRequest extends Request {}
+  export class NextRequest extends Request {
+    readonly nextUrl: { readonly pathname: string };
+  }
   export class NextResponse extends Response {
     static next(init: { request: { headers: Headers } }): NextResponse;
   }
