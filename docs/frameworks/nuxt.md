@@ -115,7 +115,11 @@ Three things stay open even then, because Nuxt answers them before it asks a mid
 
 ## Keep the secret in your app
 
-The secret arrives with the other headers, and a route rule with `proxy` passes all of them on to the other server. Whoever runs that server could then make up addresses in your app. Empty the header in the rule:
+The secret arrives with the other headers, and Nuxt can pass all of them on to another server. Whoever runs that server could then make up addresses in your app.
+
+`useRequestFetch` sends them [to every address that you give it](https://nuxt.com/docs/4.x/api/composables/use-request-fetch), and so does `event.$fetch` in a server route. Use these two only for paths of your own app, such as `/api/ip`, and `$fetch` for everything else.
+
+A route rule with `proxy` sends them too. Empty the header in the rule:
 
 ```ts
 // nuxt.config.ts
