@@ -5,6 +5,7 @@ coverage/
 *.tsbuildinfo
 .DS_Store
 .idea/
+.claude/worktrees/
 # The owner's development rules and working documents: a private repository of their own, never published.
 brain/
 CLAUDE.local.md
