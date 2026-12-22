@@ -8,7 +8,7 @@ This page shows how to limit, let in, block and log visitors by their address. W
 | an allow-list | `STRONG` | refuse                            |
 | a block list  | `WEAK`   | refuse                            |
 
-Falling back to `request.ip` would skip every check that hopwalk made, so don't do that.
+Falling back to `request.ip` would skip every check that hopwalk made, so don't do that. The rate limit below uses the connection's address only as a key of its own, and never as the visitor.
 
 ## Limit requests
 
@@ -50,7 +50,7 @@ A home usually gets a whole `/64` network of IPv6 addresses, so one visitor can 
 
 A request without a visitor is counted by the address that it connected from. Someone who goes around your proxy then uses up only their own limit. With one key for all of these requests, they could use up everybody's, and with no limit at all, going around the proxy would be a way out of it. The `direct:` in front keeps these keys apart from those of real visitors.
 
-If your proxy is the one that connects, but its address isn't in `trust` yet, all its visitors share one limit until you add it. The health route has no limit at all, because [health checks](frameworks.md#health-checks) have no visitor and would use up the one of the proxy.
+With two proxies, someone who goes around only the outer one still connects through the inner one. They share a limit with every other request that has no visitor and comes from there. The same happens to the visitors of a proxy whose address isn't in `trust` yet, until you add it. The health route has no limit at all, because [health checks](frameworks.md#health-checks) have no visitor and would use up the limit that those requests share.
 
 Behind a CDN, someone with an account there may get around a limit on a `WEAK` address. If that matters to you, [make the address `STRONG`](choose-your-setup.md#make-cloudflares-address-strong) first.
 
