@@ -94,7 +94,7 @@ When a visitor connects to your app directly and their IPv4 address arrives insi
 
 A list protects the paths that it stands in front of, and nothing else. What you want to protect often has more paths than the one in the browser. So put the list on the whole app and on its WebSockets, or on the very function that gives out the data. People often forget these:
 
-- WebSockets in Express. Express never sees the request that opens one, so `app.use` can't refuse it, neither for `ws` nor for Socket.IO. Ask the list where the connection opens: in your server's `upgrade` event for `ws`, and in `io.engine.use` for Socket.IO. In Fastify, [`@fastify/websocket`](https://github.com/fastify/fastify-websocket#using-hooks) sends that request through your hooks, so a list in `onRequest` covers it.
+- WebSockets in Express. Express never sees the request that opens one, so `app.use` can't refuse it, neither for `ws` nor for Socket.IO. Ask the list where the connection opens: in your server's `upgrade` event for `ws`, and in `io.engine.use` for Socket.IO. In the `upgrade` event, first give the socket [an error listener](https://github.com/websockets/ws#client-authentication). Without one, a refused visitor who hangs up ends your app. In Fastify, [`@fastify/websocket`](https://github.com/fastify/fastify-websocket#using-hooks) sends that request through your hooks, so a list in `onRequest` covers it.
 - The data of a page. With a list in `app.use("/admin", ...)`, React Router still gives everybody the same data under `/admin.data`.
 - Functions that a page calls. In TanStack Start and SvelteKit, such a function has a path of its own. A list on the page refuses a stranger, and the function still answers them.
 
