@@ -4,6 +4,7 @@ import { tcp, walkThrough } from "../test/walk-helpers.js";
 import {
   AnomalyClass,
   Assurance,
+  type Connection,
   ConnectionKind,
   credential,
   defineProxy,
@@ -12,6 +13,7 @@ import {
   ipRanges,
   oneOf,
   proxy,
+  type TrustConnection,
 } from "./index.js";
 
 const LB = ipRanges(["10.10.0.0/16"], {
@@ -577,17 +579,71 @@ describe("oneOf", () => {
     });
   });
 
-  it("counts a member at the first position as first", () => {
+  it("tells a socket from two platforms by a function in each member", () => {
+    const only = (name: string, fits: (connection: TrustConnection) => boolean) =>
+      defineProxy({
+        name,
+        trust: (at) => (fits(at.connection) ? at.exclusiveConnection() : undefined),
+        reads: { forwardedFor: 1 },
+        read: (at) => at.forwardedFor(1),
+      });
+    const platform = (name: string) => ({ kind: ConnectionKind.PLATFORM, name }) as const;
+    const on = (name: string) =>
+      only(name, (from) => from.kind === ConnectionKind.PLATFORM && from.name === name);
+    const settings = [
+      oneOf({
+        name: "front",
+        members: [
+          only("nginx", ({ kind }) => kind === ConnectionKind.UNIX_SOCKET),
+          on("vercel"),
+          on("lambda"),
+        ],
+      }),
+    ];
+    const headers = { "x-forwarded-for": "203.0.113.7" };
+    const via = (connection: Connection) => walkThrough(settings, { connection, headers }).caller;
+    expect(via({ kind: ConnectionKind.UNIX_SOCKET })).toMatchObject({
+      ip: "203.0.113.7",
+      via: "nginx",
+    });
+    expect(via(platform("vercel"))).toMatchObject({ ip: "203.0.113.7", via: "vercel" });
+    expect(via(platform("lambda"))).toMatchObject({ ip: "203.0.113.7", via: "lambda" });
+  });
+
+  describe("chooses between an exclusive connection and another member, whichever comes first", () => {
+    const reads = { forwardedFor: 1 } as const;
     const socket = proxy({
       name: "socket",
       trust: exclusiveConnection("only nginx has access to the socket"),
-      reads: { forwardedFor: 1 },
+      reads,
     });
-    const result = walkThrough([oneOf({ name: "front", members: [socket, acmeLike] })], {
-      connection: { kind: ConnectionKind.UNIX_SOCKET },
-      headers: { "x-forwarded-for": "203.0.113.7" },
+    const range = ["10.10.0.0/16"] as const;
+    const byRanges = proxy({ name: "other", trust: range, reads });
+    const byFunction = defineProxy({
+      name: "other",
+      trust: (at) => at.inRanges(ipRanges(range)),
+      reads,
+      read: (at) => at.forwardedFor(1),
     });
-    expect(result.caller).toMatchObject({ ip: "203.0.113.7", via: "socket", assurance: "STRONG" });
+
+    it.each<[string, readonly unknown[]]>([
+      ["ranges second", [socket, byRanges]],
+      ["ranges first", [byRanges, socket]],
+      ["a function second", [socket, byFunction]],
+      ["a function first", [byFunction, socket]],
+    ])("%s", (_, members) => {
+      const settings = [oneOf({ name: "front", members: members as never })];
+      const headers = { "x-forwarded-for": "203.0.113.7" };
+      const unixSocket = { kind: ConnectionKind.UNIX_SOCKET } as const;
+      const onSocket = walkThrough(settings, { connection: unixSocket, headers });
+      const overTcp = walkThrough(settings, { connection: tcp("10.10.3.21"), headers });
+      expect(onSocket.caller).toMatchObject({
+        ip: "203.0.113.7",
+        via: "socket",
+        assurance: "STRONG",
+      });
+      expect(overTcp.caller).toMatchObject({ ip: "203.0.113.7", via: "other", assurance: "WEAK" });
+    });
   });
 });
 

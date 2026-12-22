@@ -145,11 +145,18 @@ function memberDef(member: unknown, name: string): OneOfMemberDef {
 }
 
 /**
- * Refuses a member that can never be chosen, because at each of its addresses another one passes too,
- * trusted by ranges alone. A credential of its own doesn't help it then: the other one still passes.
+ * Refuses a member that can never be chosen, because wherever it passes another one passes too: one with
+ * an exclusive connection as well, or, at each of its addresses, one that is trusted by ranges alone. A
+ * credential of its own doesn't help it then: the other one still passes.
  */
 function refuseUnreachable(members: readonly OneOfMemberDef[], name: string): void {
   const proxies = members.map(([first]) => first);
+  const [one, two] = proxies.filter(({ trust }) => trust?.kind === "exclusive-connection");
+  if (one !== undefined && two !== undefined)
+    throw new HopwalkConfigError(
+      ConfigErrorCode.ONE_OF_MEMBER_UNREACHABLE,
+      `${one.name} and ${two.name} in ${name} can never be chosen, because both use exclusiveConnection, which fits every Unix socket and every platform, so a request always fits both; let one member stand for both, give each a trust function that looks at at.connection, or run an app with settings of its own for each`,
+    );
   for (const { name: member, trust } of proxies) {
     const ranges = requiredRanges(trust);
     if (ranges === undefined) continue;

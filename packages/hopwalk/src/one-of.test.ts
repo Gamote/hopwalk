@@ -4,6 +4,7 @@ import {
   ConfigErrorCode,
   credential,
   defineProxy,
+  exclusiveConnection,
   type IpRanges,
   ipRanges,
   oneOf,
@@ -114,6 +115,8 @@ describe("a member of a oneOf that can never be chosen", () => {
       ],
       reads,
     });
+  const bySecret = (name: string) =>
+    proxy({ name, trust: [credential("secret", () => true)], reads });
   const byFunction = (name: string) =>
     defineProxy({
       name,
@@ -121,6 +124,8 @@ describe("a member of a oneOf that can never be chosen", () => {
       reads,
       read: (at) => at.forwardedFor(1),
     });
+  const onSocket = (name: string) =>
+    proxy({ name, trust: exclusiveConnection(`only ${name} has access to the socket`), reads });
   const wide = known("wide", ["10.10.0.0/16"]);
   const lower = known("lower", ["10.10.0.0/17", "192.0.2.0/25"]);
   const upper = known("upper", ["10.10.128.0/17", "192.0.2.128/25"]);
@@ -176,7 +181,28 @@ describe("a member of a oneOf that can never be chosen", () => {
     );
   });
 
+  it.each<[string, readonly unknown[], required?: boolean]>([
+    ["alone", [onSocket("a"), onSocket("b")]],
+    ["with one that has ranges", [onSocket("a"), wide, onSocket("b")]],
+    ["with one that has a function", [byFunction("other"), onSocket("a"), onSocket("b")]],
+    ["where a request may skip them", [onSocket("a"), onSocket("b")], false],
+    ["each first in a list", [[onSocket("a"), wide], [onSocket("b")]]],
+  ])("is refused when two have an exclusive connection: %s", (_, members, required) => {
+    expect(() => oneOf({ name: "way-in", members: members as never, required })).toThrow(
+      expect.objectContaining({
+        code: ConfigErrorCode.ONE_OF_MEMBER_UNREACHABLE,
+        message: expect.stringContaining("a and b in way-in can never be chosen"),
+      }),
+    );
+  });
+
   it.each<[string, readonly unknown[]]>([
+    ["an exclusive connection before ranges", [onSocket("a"), wide]],
+    ["an exclusive connection after ranges", [wide, onSocket("a")]],
+    ["an exclusive connection and a function", [onSocket("a"), byFunction("other")]],
+    ["an exclusive connection, and ranges with a secret", [onSocket("a"), withSecret("b")]],
+    ["an exclusive connection, and a secret alone", [onSocket("a"), bySecret("b")]],
+    ["an exclusive connection further out", [[wide, onSocket("b")], onSocket("a")]],
     ["ranges that overlap in part", [wide, known("other", ["10.10.5.0/24", "10.20.0.0/16"])]],
     ["a lower half that is missing", [wide, known("other", ["10.10.128.0/17", "192.0.2.1"])]],
     [

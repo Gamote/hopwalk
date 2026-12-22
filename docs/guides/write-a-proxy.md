@@ -130,7 +130,7 @@ Return one of these checks, or `undefined` to refuse:
 - `at.treatAsStrong(reason, a)` makes a passed check `STRONG`
 - `at.reject(reason)` refuses with one of your `reasons`
 
-You can also look at `at.address`, `at.connection`, and `at.isFirst`, which says whether the connection itself has to come from this proxy, because the request used none of those before it. You can't read headers here, except in a credential: until the proxy is trusted, a visitor may have written them.
+You can also look at `at.address`, `at.connection`, and `at.isFirst`, which says whether the connection itself has to come from this proxy, because the request used none of those before it. For example, `at.connection.kind === ConnectionKind.UNIX_SOCKET ? at.exclusiveConnection() : undefined` trusts a Unix socket and no platform. You can't read headers here, except in a credential: until the proxy is trusted, a visitor may have written them.
 
 ## What your functions have to do
 
