@@ -75,7 +75,7 @@ It can also be a [health check](frameworks.md#health-checks) of your platform, s
 The request came from the proxy, but the address in `reads` wasn't there. The `read` lines at the end of `explain()` tell you why:
 
 - `missing` means that the proxy didn't send the header, and [Choose your setup](choose-your-setup.md) shows how to make it (if it sends another one instead, the last line may name it)
-- `1 of 2 addresses` means that `X-Forwarded-For` is shorter than your settings say, as when you wrote `forwardedFor: 2` and the proxy adds only one (correct this soon, because [a visitor can fill the gap](../reference/settings.md#reads))
+- `1 of 2 addresses` means that `X-Forwarded-For` is shorter than your settings say, as when you wrote `forwardedFor: 2` and the proxy adds only one (correct this soon, because [a visitor can fill the gap](../reference/settings.md#reads); hopwalk also warns you once, with `FORWARDED_FOR_TOO_HIGH`)
 
 ### `REPORT_INVALID`
 
@@ -120,6 +120,7 @@ hopwalk logs each warning once. To handle them yourself, pass `onWarning` in the
 - `ADAPTER_REGISTERED_LATE` goes away when you register the adapter before your routes, on the app that serves them.
 - `FRAMEWORK_TRUSTS_EVERY_PROXY` is about `trustProxy` in Fastify and `trust proxy` in Express. With this setting, visitors choose what `request.ip` and `req.ip` say, so turn it off or don't use them.
 - `PROXY_NOT_IN_SETTINGS` names a private address that came with an address from outside before it in `X-Forwarded-For`. If a proxy of yours has it, add that proxy to `proxies`. If a server of yours has it, [see what your API needs](choose-your-setup.md#a-frontend-server-that-calls-your-api). If neither does, something replaced the visitor's address, and [this section](#i-get-the-proxys-address-or-the-same-one-for-everybody) names what it can be.
+- `FORWARDED_FOR_TOO_HIGH` names a proxy that adds fewer addresses to `X-Forwarded-For` than you wrote in `forwardedFor`. [`reads`](../reference/settings.md#reads) shows how to find the right number. If it is right for most requests, some of them take a shorter way to your app, and on that way anyone can make up an address.
 - `UNEXPECTED_ERROR` means that a function you gave hopwalk failed, such as the `read` of your own proxy. The message names the function, and `error` in `onWarning` says why. The console doesn't show the error, because its text can contain parts of a request.
 
 ## hopwalk throws when my app starts

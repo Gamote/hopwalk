@@ -1,3 +1,4 @@
+import type { ProxyDef } from "./define-proxy.js";
 import { CONNECTION } from "./input.js";
 import { formatAddress, type IpBytes, sameAddress } from "./ip-parse.js";
 import {
@@ -53,4 +54,24 @@ export function missingProxyMessage({ ip, via, skipped }: WalkEnd): string {
           "add it to that trust, or add the proxy to your settings",
         ];
   return `hopwalk: a request came from ${address} with an X-Forwarded-For header, but ${why}. If a proxy stands in front of your app, every visitor now gets that address, so ${fix}. A server of yours that calls your API for a visitor is such a proxy too. Until then the address is only WEAK. If nothing of yours stands there, don't add it, because the sender wrote the header`;
+}
+
+/**
+ * How many addresses the proxy at the cursor sent, when `forwardedFor` says that it adds more; undefined
+ * when it sent enough, or none at all, as in a health check.
+ */
+export function addressesSentShort(proxy: ProxyDef, state: RequestState): number | undefined {
+  const declared = proxy.reads.forwardedFor;
+  if (declared < 2) return undefined;
+  const header = state.forwardedFor();
+  if (header.read(state.cursor, { allowPort: true }).kind !== "address") return undefined;
+  const furthest = header.read(state.cursor + declared - 1);
+  if (furthest.kind !== "missing" || furthest.entries === undefined) return undefined;
+  return furthest.entries.found - state.cursor;
+}
+
+/** The text of `FORWARDED_FOR_TOO_HIGH`. */
+export function forwardedForTooHighMessage(proxy: ProxyDef, sent: number): string {
+  const declared = proxy.reads.forwardedFor;
+  return `hopwalk: "${proxy.name}" sent ${sent} ${sent === 1 ? "address" : "addresses"} in X-Forwarded-For, but forwardedFor: ${declared} says that it adds ${declared}. Write the number of addresses that your proxy adds. Until then, a visitor who sends a made-up X-Forwarded-For can choose their address`;
 }

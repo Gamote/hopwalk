@@ -12,7 +12,12 @@ import { StopReason } from "./stop-reason.js";
 import { runCheck } from "./trust-context.js";
 import { runView } from "./view-context.js";
 import { WarningCode } from "./warnings.js";
-import { missingProxyMessage, proxyIsMissing } from "./wrong-settings.js";
+import {
+  addressesSentShort,
+  forwardedForTooHighMessage,
+  missingProxyMessage,
+  proxyIsMissing,
+} from "./wrong-settings.js";
 
 /** What happened at one proxy of the walk. */
 export const ProxyStatus = {
@@ -268,6 +273,12 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
             : AnomalyCode.REPORT_INVALID,
           { proxy: proxy.name },
         );
+        const sent =
+          reason === StopReason.REPORT_MISSING ? addressesSentShort(proxy, state) : undefined;
+        if (sent !== undefined)
+          state.warnings.warnAt(proxy.name, WarningCode.FORWARDED_FOR_TOO_HIGH, () =>
+            forwardedForTooHighMessage(proxy, sent),
+          );
         setRecord({ status: ProxyStatus.REPORT_FAILED, assurance, reason });
         return result(undefined, { proxy: proxy.name, reason });
       }

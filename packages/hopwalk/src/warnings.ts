@@ -24,13 +24,18 @@ export const WarningCode = {
    * every visitor gets it. It is given only as `WEAK`.
    */
   PROXY_NOT_IN_SETTINGS: "PROXY_NOT_IN_SETTINGS",
+  /**
+   * A proxy sent fewer addresses in `X-Forwarded-For` than its `forwardedFor` says, so a visitor who
+   * writes the header can choose the address that is read.
+   */
+  FORWARDED_FOR_TOO_HIGH: "FORWARDED_FOR_TOO_HIGH",
 } as const;
 export type WarningCode = (typeof WarningCode)[keyof typeof WarningCode];
 
 /**
  * A warning, through `onWarning`, or `console.warn` without it: once per code per instance,
- * `UNEXPECTED_ERROR` once for each function that failed, and `PROXY_NOT_IN_SETTINGS` once for each
- * place in the list where a proxy is missing.
+ * `UNEXPECTED_ERROR` once for each function that failed, `PROXY_NOT_IN_SETTINGS` once for each place in
+ * the list where a proxy is missing, and `FORWARDED_FOR_TOO_HIGH` once for each proxy.
  */
 export interface HopwalkWarning {
   readonly code: WarningCode;

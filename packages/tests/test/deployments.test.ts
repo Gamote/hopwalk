@@ -386,6 +386,25 @@ describe("deployments", () => {
     ]);
   });
 
+  it("forwardedFor higher than what the proxy adds: an honest visitor causes a warning, before anyone sends a made-up address", () => {
+    const onWarning = vi.fn();
+    const hopwalk = new Hopwalk({
+      proxies: [proxy({ name: "load-balancer", trust: LB, reads: { forwardedFor: 2 } })],
+      onWarning,
+    });
+    const ask = (forwardedFor: string) =>
+      hopwalk
+        .resolve({
+          connection: tcp("10.10.3.21"),
+          headers: new Headers({ "x-forwarded-for": forwardedFor }),
+        })
+        .clientWith({ minimumAssurance: Assurance.STRONG })?.ip;
+    expect(ask("192.0.2.1, 203.0.113.7")).toBe("192.0.2.1");
+    expect(onWarning).not.toHaveBeenCalled();
+    expect(ask("203.0.113.7")).toBeUndefined();
+    expect(onWarning.mock.calls.map(([{ code }]) => code)).toEqual(["FORWARDED_FOR_TOO_HIGH"]);
+  });
+
   it("a frontend server that calls the API for a visitor: named as a proxy, the visitor; without the header, its own address", () => {
     const frontend = {
       name: "frontend",

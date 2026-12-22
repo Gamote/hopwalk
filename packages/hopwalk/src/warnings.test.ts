@@ -109,6 +109,61 @@ describe("PROXY_NOT_IN_SETTINGS", () => {
   });
 });
 
+describe("FORWARDED_FOR_TOO_HIGH", () => {
+  const adds = (name: string, trust: string, forwardedFor: number) =>
+    proxy({ name, trust: [trust], reads: { forwardedFor } });
+  const balancer = (forwardedFor: number) => adds("load-balancer", "10.10.0.0/16", forwardedFor);
+  const text = (name: string, sent: string, declared: number) =>
+    `hopwalk: "${name}" sent ${sent} in X-Forwarded-For, but forwardedFor: ${declared} says that it adds ${declared}. Write the number of addresses that your proxy adds. Until then, a visitor who sends a made-up X-Forwarded-For can choose their address. See https://github.com/Gamote/hopwalk/blob/main/docs/reference/codes.md#forwarded_for_too_high`;
+
+  it.each<[string, readonly AnyProxy[], string | undefined, readonly string[]]>([
+    ["one of two", [balancer(2)], "203.0.113.7", [text("load-balancer", "1 address", 2)]],
+    ["two of three", [balancer(3)], "a, b", []],
+    [
+      "two of three, both addresses",
+      [balancer(3)],
+      "203.0.113.7, 10.20.0.9",
+      [text("load-balancer", "2 addresses", 3)],
+    ],
+    [
+      "one of two, with a port",
+      [balancer(2)],
+      "203.0.113.7:4711",
+      [text("load-balancer", "1 address", 2)],
+    ],
+    [
+      "one of two at the second proxy",
+      [balancer(1), adds("cdn", "104.16.0.0/16", 2)],
+      "203.0.113.7, 104.16.0.9",
+      [text("cdn", "1 address", 2)],
+    ],
+    ["enough", [balancer(2)], "203.0.113.7, 10.20.0.9", []],
+    ["none, as in a health check", [balancer(2)], undefined, []],
+    ["an empty header", [balancer(2)], "", []],
+    [
+      "none for the second proxy, which calls for itself",
+      [balancer(1), adds("cdn", "104.16.0.0/16", 2)],
+      "104.16.0.9",
+      [],
+    ],
+    ["a stranger, who isn't the proxy", [adds("elsewhere", "10.99.0.0/16", 2)], "203.0.113.7", []],
+  ])(
+    "says once for each proxy what the number should be: %s",
+    (_, proxies, forwardedFor, messages) => {
+      const onWarning = vi.fn<(warning: HopwalkWarning) => void>();
+      const hopwalk = new Hopwalk({ proxies, onWarning });
+      for (let request = 0; request < 3; request++)
+        hopwalk.resolve({
+          connection: tcp("10.10.3.21"),
+          headers: headersOf(forwardedFor === undefined ? {} : { "x-forwarded-for": forwardedFor }),
+        });
+      expect(onWarning.mock.calls).toEqual(
+        messages.map((message) => [{ code: "FORWARDED_FOR_TOO_HIGH", message }]),
+      );
+    },
+  );
+});
+
 describe("UNEXPECTED_ERROR", () => {
   it.each([
     ["the trust function of gateway", { trust: fails }],
