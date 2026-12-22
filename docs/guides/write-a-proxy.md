@@ -36,40 +36,29 @@ A credential must be something that only your own proxy can send, like a secret 
 
 ## Read the address with your own code
 
-With `defineProxy`, you write the reading yourself. Take Azure Front Door, which adds the visitor's address [to the end of `X-Forwarded-For`](https://learn.microsoft.com/en-us/azure/frontdoor/front-door-http-headers-protocol#from-the-front-door-to-the-backend). All its customers use the same addresses, so Microsoft tells you to [check your profile's ID as well](https://learn.microsoft.com/en-us/azure/frontdoor/origin-security#front-door-identifier):
+With `defineProxy`, you write the reading yourself. Say all teams in your company share one gateway, and each team has its own rules there. The gateway adds the visitor's address to the end of `X-Forwarded-For`, and writes in `X-Gateway-Team` whose rules let the request through. All of it comes from the same addresses, so you check the team as well:
 
 ```ts
 import { Assurance, defineProxy, Hopwalk } from "hopwalk";
 
-function azureFrontDoor(options: { trust: readonly string[]; profileId: string }) {
-  return defineProxy({
-    name: "azure-front-door",
-    trust: options.trust,
-    reads: { forwardedFor: 1, values: ["x-azure-fdid"] },
-    reasons: ["OTHER_PROFILE"],
-    edge: true,
-    read: (at) =>
-      at.value("x-azure-fdid") === options.profileId
-        ? at.forwardedFor(1)
-        : at.stop("OTHER_PROFILE"),
-  });
-}
-
-const hopwalk = new Hopwalk({
-  proxies: [
-    azureFrontDoor({
-      // the ranges that Azure lists as AzureFrontDoor.Backend
-      trust: (process.env.FRONT_DOOR_RANGES ?? "").split(","),
-      profileId: "a0a0a0a0-bbbb-cccc-dddd-e1e1e1e1e1e1",
-    }),
-  ],
-  minimumAssurance: Assurance.WEAK,
+const gateway = defineProxy({
+  name: "gateway",
+  trust: ["10.20.0.0/16"], // the gateway's network
+  reads: { forwardedFor: 1, values: ["x-gateway-team"] },
+  reasons: ["OTHER_TEAM"],
+  edge: true,
+  read: (at) =>
+    at.value("x-gateway-team") === "checkout" ? at.forwardedFor(1) : at.stop("OTHER_TEAM"),
 });
+
+const hopwalk = new Hopwalk({ proxies: [gateway], minimumAssurance: Assurance.WEAK });
 ```
 
-A request from another profile gives no address, and `result.stoppedAt.reason` is `OTHER_PROFILE`. The address is `WEAK`, because the ranges are shared and the ID is no secret.
+A request through another team's rules gives no address, and `result.stoppedAt.reason` is `OTHER_TEAM`. The address is `WEAK`, because other machines in that network may be able to connect to your app too, and the name of your team is no secret.
 
-Front Door also sends a header called `X-Azure-ClientIP`, which looks like the obvious choice. Don't read it, because [a visitor can overwrite it](https://learn.microsoft.com/en-us/azure/frontdoor/front-door-http-headers-protocol#from-the-front-door-to-the-backend).
+Read only what your proxy writes itself on every request. A gateway may also pass on a header such as `X-Client-IP`, which looks like the obvious choice. But if it doesn't overwrite that header, the visitor can write any address there.
+
+To use your proxy in several apps, make it a function that takes what differs between them, such as `trust` and the team. [`azureFrontDoor`](../../packages/proxy-azure-front-door/src/index.ts) is such a function: it checks the ID of a profile at Azure in the same way.
 
 `defineProxy` takes `name`, `trust`, `required`, `treatAsStrong`, `edge`, `healthCheck` and `repeats`, [as `proxy` does](../reference/settings.md#options-of-every-proxy). The other options are its own:
 

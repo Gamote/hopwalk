@@ -117,7 +117,7 @@ test("the README's example, every member of the three contexts, and a trust decl
     ExtraOfProxy<typeof trustedByDeclaration>["credentials"]
   >().toEqualTypeOf<"declared.signature">();
 
-  // The README's worked example: Azure Front Door on shared ranges, the profile tested in read.
+  // Shared ranges, with the ID of one's own account tested in read.
   defineProxy({
     name: "azure-front-door",
     reads: { forwardedFor: 1, values: ["x-azure-fdid"] },
