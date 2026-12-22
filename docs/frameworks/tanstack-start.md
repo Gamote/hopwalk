@@ -73,7 +73,7 @@ A [server route](https://tanstack.com/start/latest/docs/framework/react/guide/se
 
 The build for Node also runs on Bun and Deno. With Nitro's own builds for these two, `runtime.node` isn't there, and the middleware fails.
 
-A page that you [make while building](https://tanstack.com/start/latest/docs/framework/react/guide/static-prerendering) is the same for everyone, and can't know a visitor.
+A page that you [make while building](https://tanstack.com/start/latest/docs/framework/react/guide/static-prerendering) is the same for everyone, and can't know a visitor. The same goes for one that Nitro [stores](https://nitro.build/docs/cache#using-route-rules).
 
 ## Let only some addresses in
 
@@ -116,7 +116,12 @@ const csrf = createCsrfMiddleware({ filter: ({ handlerType }) => handlerType ===
 export const startInstance = createStart(() => ({ requestMiddleware: [csrf, officeOnly] }));
 ```
 
-The other middleware there protects your functions from [requests of other sites](https://tanstack.com/start/latest/docs/framework/react/guide/middleware#csrf-middleware). TanStack Start adds it by itself only as long as you don't have this file. The files in `public/` stay open in any case, because Nitro sends them first.
+The other middleware there protects your functions from [requests of other sites](https://tanstack.com/start/latest/docs/framework/react/guide/middleware#csrf-middleware). TanStack Start adds it by itself only as long as you don't have this file.
+
+Nitro answers some requests before your app runs, and then no list in the app is asked:
+
+- The files in `public/`, and every path that a [route rule](https://nitro.build/docs/routing#route-rules) with `proxy` passes on to another server. To close these, put the list into your load balancer.
+- A page or a route that a rule with `cache` or `swr` stores. Everyone gets [the stored answer](../guides/allow-or-block-addresses.md#what-a-list-covers), so don't store what a list protects.
 
 ## Where to go next
 

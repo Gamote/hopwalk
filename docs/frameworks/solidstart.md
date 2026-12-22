@@ -61,7 +61,7 @@ Call it in the same way in a [server function](https://v1.solidjs.com/solid-star
 
 The build for Node also runs on Bun and Deno. With Nitro's own builds for these two there is no request from Node, and the function throws.
 
-A page that you [make while building](https://v1.solidjs.com/solid-start/v2/building-your-application/route-prerendering) is the same for everyone, and can't know a visitor.
+A page that you [make while building](https://v1.solidjs.com/solid-start/v2/building-your-application/route-prerendering) is the same for everyone, and can't know a visitor. The same goes for one that Nitro [stores](https://nitro.build/docs/cache#using-route-rules).
 
 ## Let only some addresses in
 
@@ -75,7 +75,7 @@ import { refuseStrangers } from "../lib/visitor";
 export default createMiddleware([(_event, next) => refuseStrangers() ?? next()]);
 ```
 
-SolidStart runs that file only when `vite.config.ts` names it, as in `solidStart({ middleware: "./src/middleware/index.ts" })`. Without that, the list does nothing, and you get no error. The files in `public/` stay open in any case, because Nitro sends them first.
+SolidStart runs that file only when `vite.config.ts` names it, as in `solidStart({ middleware: "./src/middleware/index.ts" })`. Without that, the list does nothing, and you get no error.
 
 To close only a part, don't compare paths in the middleware. Each server function has an address of its own, `/_server`, so everyone could still call those of a protected page. Ask the list in the function that gives out the data:
 
@@ -115,6 +115,11 @@ export default function Admin() {
 `ErrorBoundary` and `deferStream` give a stranger a page with a 403, where it would be a 500 without them. The page then shows every error of this function as a 403. In an API route it is one line, `const refused = refuseStrangers()`, and `return refused` when there is one.
 
 What you write into a component is public, because it is in a JavaScript file that everyone can load. Only what your functions and API routes return stays behind the list.
+
+Nitro answers some requests before your app runs, and then no list in the app is asked:
+
+- The files in `public/`, and every path that a [route rule](https://nitro.build/docs/routing#route-rules) with `proxy` passes on to another server. To close these, put the list into your load balancer.
+- A page or a route that a rule with `cache` or `swr` stores. Everyone gets [the stored answer](../guides/allow-or-block-addresses.md#what-a-list-covers), so don't store what a list protects.
 
 ## Where to go next
 

@@ -109,7 +109,7 @@ export default defineEventHandler((event) => {
 });
 ```
 
-Pages made while building and the files in `public/` stay open even then, because Nuxt sends them before it asks a middleware. To close them too, put the list into nginx.
+Three things stay open even then, because Nuxt answers them before it asks a middleware: pages made while building, the files in `public/`, and every path that [a route rule](https://nuxt.com/docs/4.x/guide/concepts/rendering#route-rules) with `proxy` passes on to another server. To close them too, put the list into nginx.
 
 ## Keep the secret in your app
 
