@@ -101,7 +101,7 @@ If you have one of these, leave out the two lines with `path`, so that the list 
 
 [`next/image`](https://nextjs.org/docs/app/api-reference/components/image) asks for a picture without the visitor's headers. So nobody sees one that the list covers, not even the office. Write [`unoptimized`](https://nextjs.org/docs/app/api-reference/components/image#unoptimized) on it, and the browser asks for the picture itself.
 
-A server action has no path of its own. It is called at the path of the page that uses it, so a second page outside the list opens it to everyone. In Next.js 15 it is enough that such a page uses anything from the same file. Next.js therefore [advises you](https://nextjs.org/docs/app/api-reference/file-conventions/proxy#execution-order) to check inside the action as well, and you can ask `office` there in the same way.
+A server action has no path of its own. It is called at the path of the page that uses it, so a second page outside the list opens it to everyone. It can be enough that such a page uses another action from the same file. Next.js therefore [advises you](https://nextjs.org/docs/app/api-reference/file-conventions/proxy#execution-order) to check inside the action as well, and you can ask `office` there in the same way.
 
 ## Keep the secret in your app
 
