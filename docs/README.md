@@ -10,7 +10,7 @@ If you are new to hopwalk, read these three in order:
 
 Connect hopwalk to what your app is built with:
 
-- A framework: [Fastify](frameworks/fastify.md), [Express](frameworks/express.md), [Hono](frameworks/hono.md), [Next.js](frameworks/nextjs.md), [NestJS](frameworks/nestjs.md)
+- A framework: [Fastify](frameworks/fastify.md), [Express](frameworks/express.md), [Hono](frameworks/hono.md), [Koa](frameworks/koa.md), [Next.js](frameworks/nextjs.md), [NestJS](frameworks/nestjs.md)
 - A server without a framework: [Node](frameworks/node.md), [Bun](frameworks/bun.md), [Deno](frameworks/deno.md)
 - [Another framework](frameworks/another-framework.md)
 
@@ -49,16 +49,17 @@ If you know the name of a function, look it up in [the list of all functions](re
 
 Install `hopwalk` in every app, and add the packages that your setup needs. The guides give you the command wherever you need another one.
 
-| Package                                                               | What it's for                                                |
-| --------------------------------------------------------------------- | ------------------------------------------------------------ |
-| [`hopwalk`](../packages/hopwalk)                                      | The core                                                     |
-| [`@hopwalk/adapter-fastify`](../packages/adapter-fastify)             | Fastify                                                      |
-| [`@hopwalk/adapter-express`](../packages/adapter-express)             | Express                                                      |
-| [`@hopwalk/adapter-hono`](../packages/adapter-hono)                   | Hono, on Node, Bun and Deno                                  |
-| [`@hopwalk/adapter-node`](../packages/adapter-node)                   | Node's own server, and other frameworks on Node, such as Koa |
-| [`@hopwalk/adapter-aws-lambda`](../packages/adapter-aws-lambda)       | AWS Lambda                                                   |
-| [`@hopwalk/proxy-aws-alb`](../packages/proxy-aws-alb)                 | AWS's Application Load Balancer                              |
-| [`@hopwalk/proxy-cloudflare`](../packages/proxy-cloudflare)           | Cloudflare                                                   |
-| [`@hopwalk/ranges-aws-cloudfront`](../packages/ranges-aws-cloudfront) | CloudFront's list of addresses                               |
-| [`@hopwalk/ranges-cloudflare`](../packages/ranges-cloudflare)         | Cloudflare's list of addresses                               |
-| [`@hopwalk/ranges-fastly`](../packages/ranges-fastly)                 | Fastly's list of addresses                                   |
+| Package                                                               | What it's for                                   |
+| --------------------------------------------------------------------- | ----------------------------------------------- |
+| [`hopwalk`](../packages/hopwalk)                                      | The core                                        |
+| [`@hopwalk/adapter-fastify`](../packages/adapter-fastify)             | Fastify                                         |
+| [`@hopwalk/adapter-express`](../packages/adapter-express)             | Express                                         |
+| [`@hopwalk/adapter-hono`](../packages/adapter-hono)                   | Hono, on Node, Bun and Deno                     |
+| [`@hopwalk/adapter-koa`](../packages/adapter-koa)                     | Koa                                             |
+| [`@hopwalk/adapter-node`](../packages/adapter-node)                   | Node's own server, and other frameworks on Node |
+| [`@hopwalk/adapter-aws-lambda`](../packages/adapter-aws-lambda)       | AWS Lambda                                      |
+| [`@hopwalk/proxy-aws-alb`](../packages/proxy-aws-alb)                 | AWS's Application Load Balancer                 |
+| [`@hopwalk/proxy-cloudflare`](../packages/proxy-cloudflare)           | Cloudflare                                      |
+| [`@hopwalk/ranges-aws-cloudfront`](../packages/ranges-aws-cloudfront) | CloudFront's list of addresses                  |
+| [`@hopwalk/ranges-cloudflare`](../packages/ranges-cloudflare)         | Cloudflare's list of addresses                  |
+| [`@hopwalk/ranges-fastly`](../packages/ranges-fastly)                 | Fastly's list of addresses                      |

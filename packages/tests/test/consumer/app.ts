@@ -6,6 +6,7 @@ import { awsLambdaInput } from "@hopwalk/adapter-aws-lambda";
 import { expressAdapter } from "@hopwalk/adapter-express";
 import { fastifyAdapter } from "@hopwalk/adapter-fastify";
 import { honoAdapter } from "@hopwalk/adapter-hono";
+import { koaAdapter } from "@hopwalk/adapter-koa";
 import { nodeInput } from "@hopwalk/adapter-node";
 import { awsAlb } from "@hopwalk/proxy-aws-alb";
 import { cloudflare } from "@hopwalk/proxy-cloudflare";
@@ -37,6 +38,7 @@ import {
   type Trust,
   unreadableInput,
 } from "hopwalk";
+import Koa from "koa";
 
 const lb = ipRanges(["10.10.0.0/16"], { exclusive: "only the load balancer" });
 export const alb = awsAlb({ trust: lb });
@@ -143,6 +145,9 @@ export const hopwalkExpressWithInput = expressAdapter(full, { input: nodeInput }
 export const hopwalkHono = honoAdapter(hopwalk);
 export const officeOnHono = hopwalkHono.allowAllExcept(["203.0.113.0/24"]);
 export const hono = new Hono().use(hopwalkHono).get("/", officeOnHono, (c) => c.text("hello"));
+export const hopwalkKoa = koaAdapter(hopwalk);
+export const officeOnKoa = hopwalkKoa.allowAllExcept(["203.0.113.0/24"]);
+export const koaApp = new Koa().use(hopwalkKoa).use(officeOnKoa);
 const app = express();
 app.use(hopwalkExpress);
 export const plugin = fastifyAdapter(hopwalk);

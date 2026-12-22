@@ -1,6 +1,6 @@
 # http or https
 
-When your proxy takes care of `https`, your app itself sees plain `http`. A session package then sends no secure cookie, for example, and nobody can log in. With the Fastify and the Express adapter, `request.protocol` says what the visitor used. You only name the header in which your proxy writes it, as `protocol`:
+When your proxy takes care of `https`, your app itself sees plain `http`. A session package then sends no secure cookie, for example, and nobody can log in. With the adapters for Fastify, Express and Koa, `request.protocol` says what the visitor used. You only name the header in which your proxy writes it, as `protocol`:
 
 ```ts
 import Fastify from "fastify";
@@ -26,11 +26,11 @@ app.addHook("onRequest", async (request, reply) => {
 });
 ```
 
-`awsAlb` and `cloudflare` know their header, so with them you write nothing. nginx and HAProxy write it only [when you tell them to](#pass-on-https). Packages that ask for `request.protocol`, such as [`@fastify/session`](https://github.com/fastify/session) and [`express-session`](https://github.com/expressjs/session), get the right answer without a setting of their own. In Express, `req.secure` is right as well. Hono has no such property, so ask `hopwalkHono.resolve(c).protocol` there.
+`awsAlb` and `cloudflare` know their header, so with them you write nothing. nginx and HAProxy write it only [when you tell them to](#pass-on-https). Packages that ask for `request.protocol`, such as [`@fastify/session`](https://github.com/fastify/session) and [`express-session`](https://github.com/expressjs/session), get the right answer without a setting of their own. In Express, `req.secure` is right as well. In Koa it is `ctx.protocol` and `ctx.secure`, and [`koa-session`](https://github.com/koajs/session) needs no setting for it either. Hono has no such property, so ask `hopwalkHono.resolve(c).protocol` there.
 
 The answer comes from the proxy that the visitor connected to. For someone who went around it, it comes from the connection to your app. When hopwalk doesn't know, `request.protocol` stays what your framework says, or what your app put there before. If the header is missing, or a second proxy has overwritten it, the warning [`PROTOCOL_MISSING`](troubleshooting.md#i-see-a-warning) tells you which proxy to change. A Network Load Balancer on AWS that has the certificate writes no header at all, so there [you say it yourself](../setups/aws-load-balancer.md#network-load-balancer).
 
-A group of routes can have an adapter of its own, for example because visitors reach it through another proxy. In Fastify, `request.protocol` is that adapter's answer in the plugin with those routes. Express doesn't tell which router asks, so there `req.protocol` is the answer of the first adapter that the request passed. Ask the other one with `resolve(req).protocol`.
+A group of routes can have an adapter of its own, for example because visitors reach it through another proxy. In Fastify, `request.protocol` is that adapter's answer in the plugin with those routes. Express and Koa don't tell which router asks, so there it is the answer of the first adapter that the request passed. Ask the other one with `resolve(req).protocol`.
 
 If a CDN connects straight to your app, keep its address list [up to date](keep-a-list-up-to-date.md) before you add such a redirect. hopwalk can't tell a request from a range that the list doesn't have from one that went around the CDN. It then goes by the connection to your app, and when that is `http`, the redirect sends the visitor in a circle.
 

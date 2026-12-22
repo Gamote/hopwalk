@@ -1,6 +1,6 @@
 # @hopwalk/adapter-node
 
-This package reads a request of Node's own HTTP server for [hopwalk](https://github.com/Gamote/hopwalk#readme), which finds the real IP address of a visitor behind proxies, load balancers or CDNs. It also works with frameworks that hand you Node's request, such as Koa. For Fastify and Express there are packages of their own.
+This package reads a request of Node's own HTTP server for [hopwalk](https://github.com/Gamote/hopwalk#readme), which finds the real IP address of a visitor behind proxies, load balancers or CDNs. It also works with frameworks that hand you Node's request. For Fastify, Express, Hono and Koa there are packages of their own.
 
 ```sh
 pnpm add hopwalk @hopwalk/adapter-node
