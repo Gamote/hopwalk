@@ -83,7 +83,7 @@ Many frameworks answer such an error with its `status`, 403. If yours doesn't, a
 
 If your framework works out by itself whether the visitor used `http` or `https`, let it ask `adapter.resolve(ctx).protocol` first. Otherwise a secure cookie can fail [behind a proxy with the certificate](../guides/http-or-https.md).
 
-If your framework has a proxy setting of its own, let hopwalk warn people about it. Two more functions of `createAdapter` answer how it is set: `trustsEveryProxy` returns `true` when the framework believes everyone, and `countsProxies` when it trusts a number of proxies without checking who connects. Both get the first request.
+If your framework has a proxy setting of its own, let hopwalk warn people about it. Two more functions of `createAdapter` answer how it is set: `trustsEveryProxy` returns `true` when the framework believes everyone, and `countsProxies` when it trusts a number of proxies without checking who connects. Both get the first request. If it can't tell, return `undefined`, and hopwalk asks again with the next one.
 
 ## Pass on a PROXY protocol address
 

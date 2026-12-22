@@ -17,8 +17,8 @@ import { WarningCode } from "./warnings.js";
  * `resolve(request)`, the same as `Hopwalk.resolve` but given the framework's request: `input` turns
  * that request into the input, and the result is kept per request, never per socket. When the settings
  * declare a `requestType`, the request is also passed as `input.request`. `trustsEveryProxy` and
- * `countsProxies`, when given, are asked on the first request how the framework trusts proxies, and a
- * yes warns once.
+ * `countsProxies`, when given, are asked how the framework trusts proxies, on the first request that can
+ * answer it, and a yes warns once.
  * `allowOnly` and `allowAllExcept` give a function for a list of addresses, which returns the error that a
  * refused request ends with, or undefined for one that may go on. They check the list right away, and a
  * mistake in it throws `HopwalkConfigError`.
@@ -40,10 +40,16 @@ export function createAdapter<Proxies extends readonly AnyProxy[], Req, R extend
     readonly name: string;
     /** Builds the input when the request arrives. */
     readonly input: (request: R) => HopwalkInput;
-    /** Whether the framework trusts every proxy, so that its own client address is whatever the client sends. */
-    readonly trustsEveryProxy?: ((request: R) => boolean) | undefined;
-    /** Whether the framework trusts proxies by their number, without checking who connects. */
-    readonly countsProxies?: ((request: R) => boolean) | undefined;
+    /**
+     * Whether the framework trusts every proxy, so that its own client address is whatever the client sends.
+     * Undefined when this request can't tell.
+     */
+    readonly trustsEveryProxy?: ((request: R) => boolean | undefined) | undefined;
+    /**
+     * Whether the framework trusts proxies by their number, without checking who connects. Undefined when this
+     * request can't tell.
+     */
+    readonly countsProxies?: ((request: R) => boolean | undefined) | undefined;
   },
 ): {
   capture(request: R): void;
@@ -70,7 +76,6 @@ export function createAdapter<Proxies extends readonly AnyProxy[], Req, R extend
   /** Holds each input for as long as its request lives, also for the result, which only looks for it. */
   const inputs = new WeakMap<R, HopwalkInput>();
   const results = new WeakMap<R, ResultOfTypes<Proxies>>();
-  let seenRequest = false;
 
   const warnUnreadable = () =>
     engine.warnings.warn(
@@ -80,7 +85,7 @@ export function createAdapter<Proxies extends readonly AnyProxy[], Req, R extend
   const warnLate = () =>
     engine.warnings.warn(
       WarningCode.ADAPTER_REGISTERED_LATE,
-      `hopwalk (${name} adapter): a request reached resolve() before the adapter captured it; register the adapter before the routes, on the app that serves them`,
+      `hopwalk (${name} adapter): a request reached resolve() before the adapter captured it; register the adapter before the routes, on the app that serves them. If the request opens a WebSocket, which the framework may never pass to the adapter, call hopwalk.resolve(nodeInput(request)) instead, as soon as it opens`,
     );
   const build = (request: R, isLate: boolean): HopwalkInput => {
     try {
@@ -94,33 +99,42 @@ export function createAdapter<Proxies extends readonly AnyProxy[], Req, R extend
       return unreadableInput();
     }
   };
-  const says = (question: ((request: R) => boolean) | undefined, request: R): boolean => {
-    try {
-      return question?.(request) === true;
-    } catch {
-      // A framework without the setting cannot be asked.
-      return false;
-    }
-  };
-  const firstRequest = (request: R) => {
-    if (seenRequest) return;
-    seenRequest = true;
-    if (says(trustsEveryProxy, request))
-      engine.warnings.warn(
-        WarningCode.FRAMEWORK_TRUSTS_EVERY_PROXY,
-        `hopwalk (${name} adapter): the framework trusts every proxy, or decides by a function the adapter cannot inspect, so its own client address may be whatever the client sends; never use it, use the adapter's resolve()`,
-      );
-    if (says(countsProxies, request))
-      engine.warnings.warn(
-        WarningCode.FRAMEWORK_COUNTS_PROXIES,
-        `hopwalk (${name} adapter): the framework trusts proxies by a number, and a number doesn't check who connects. Its own client address may be your proxy's, or one that the visitor chose. Never use it, use the adapter's resolve()`,
-      );
+  /** What to ask about the framework's own setting for proxies, until a request can answer it. */
+  let questions = [
+    {
+      ask: trustsEveryProxy,
+      warn: () =>
+        engine.warnings.warn(
+          WarningCode.FRAMEWORK_TRUSTS_EVERY_PROXY,
+          `hopwalk (${name} adapter): the framework trusts every proxy, or decides by a function the adapter cannot inspect, so its own client address may be whatever the client sends; never use it, use the adapter's resolve()`,
+        ),
+    },
+    {
+      ask: countsProxies,
+      warn: () =>
+        engine.warnings.warn(
+          WarningCode.FRAMEWORK_COUNTS_PROXIES,
+          `hopwalk (${name} adapter): the framework trusts proxies by a number, and a number doesn't check who connects. Its own client address may be your proxy's, or one that the visitor chose. Never use it, use the adapter's resolve()`,
+        ),
+    },
+  ];
+  const askAboutProxies = (request: R) => {
+    questions = questions.filter(({ ask, warn }) => {
+      if (ask === undefined) return false;
+      try {
+        const answer = ask(request);
+        if (answer === true) warn();
+        return answer === undefined;
+      } catch {
+        return true;
+      }
+    });
   };
 
   const adapter = Object.freeze({
     capture(request: R): void {
       try {
-        firstRequest(request);
+        askAboutProxies(request);
         if (!inputs.has(request)) inputs.set(request, build(request, false));
       } catch {
         // The adapter must never fail a request; resolve() builds the input late if this did not.
@@ -135,7 +149,7 @@ export function createAdapter<Proxies extends readonly AnyProxy[], Req, R extend
       if (known !== undefined) return known;
       let built = inputs.get(request);
       if (built === undefined) {
-        firstRequest(request);
+        askAboutProxies(request);
         built = build(request, true);
         inputs.set(request, built);
       }

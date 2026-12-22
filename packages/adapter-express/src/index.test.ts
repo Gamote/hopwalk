@@ -1,3 +1,5 @@
+import { once } from "node:events";
+import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { type NodeRequestLike, nodeInput } from "@hopwalk/adapter-node";
 import express from "express";
@@ -376,6 +378,36 @@ describe("the adapter's warnings and options", () => {
     await rawRequests(server.port, [cdnLines, cdnLines]);
     await server.close();
     expect(onWarning.mock.calls.map(([warning]) => warning.code)).toEqual(codes);
+  });
+
+  it.each<[unknown, string]>([
+    [true, "FRAMEWORK_TRUSTS_EVERY_PROXY"],
+    [1, "FRAMEWORK_COUNTS_PROXIES"],
+  ])("warns about trust proxy %j also when a WebSocket came first", async (setting, code) => {
+    const onWarning = vi.fn();
+    const app = express();
+    app.set("trust proxy", setting);
+    const adapter = expressAdapter(chain(onWarning), { input: fromLoadBalancer });
+    app.use(adapter);
+    app.get("/who", (req, res) => res.json(adapter.resolve(req).logFields()));
+    const http = createServer(app).listen(0, "127.0.0.1");
+    await once(http, "listening");
+    http.on("upgrade", (req, socket) => {
+      const { client } = adapter.resolve(req);
+      socket.end(`HTTP/1.1 403 Forbidden\r\nContent-Length: 11\r\n\r\n${client?.ip}`);
+    });
+    const { port } = http.address() as AddressInfo;
+    const websocket = ["Upgrade: websocket", "Connection: Upgrade", ...cdnLines];
+    expect(await rawRequests(port, [websocket])).toEqual(["203.0.113.7"]);
+    expect(onWarning.mock.calls.map(([warning]) => warning.code)).toEqual([
+      "ADAPTER_REGISTERED_LATE",
+    ]);
+    await rawRequests(port, [cdnLines, cdnLines]);
+    http.close();
+    expect(onWarning.mock.calls.map(([warning]) => warning.code)).toEqual([
+      "ADAPTER_REGISTERED_LATE",
+      code,
+    ]);
   });
 
   it("gives INTERNAL_ERROR, never a failed request, when the input option throws", async () => {

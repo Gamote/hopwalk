@@ -149,6 +149,46 @@ describe("createAdapter", () => {
     ]);
   });
 
+  it("asks each question again until a request can answer it", () => {
+    const onWarning = vi.fn<(warning: HopwalkWarning) => void>();
+    const answers = (...given: readonly (boolean | undefined | Error)[]) => {
+      const left = [...given];
+      return vi.fn(() => {
+        const answer = left.shift();
+        if (answer instanceof Error) throw answer;
+        return answer;
+      });
+    };
+    const trustsEveryProxy = answers(undefined, new Error("no app"), false);
+    const countsProxies = answers(undefined, undefined, undefined, true);
+    const adapter = createAdapter(chain(onWarning), {
+      name: "custom",
+      input,
+      trustsEveryProxy,
+      countsProxies,
+    });
+    for (let request = 0; request < 6; request++) adapter.capture(viaLoadBalancer());
+    expect(trustsEveryProxy).toHaveBeenCalledTimes(3);
+    expect(countsProxies).toHaveBeenCalledTimes(4);
+    expect(onWarning.mock.calls.map(([warning]) => warning.code)).toEqual([
+      "FRAMEWORK_COUNTS_PROXIES",
+    ]);
+  });
+
+  it("says what to do for a WebSocket when a request comes late", () => {
+    const onWarning = vi.fn<(warning: HopwalkWarning) => void>();
+    createAdapter(chain(onWarning), { name: "custom", input }).resolve(viaLoadBalancer());
+    expect(onWarning.mock.calls).toEqual([
+      [
+        {
+          code: "ADAPTER_REGISTERED_LATE",
+          message:
+            "hopwalk (custom adapter): a request reached resolve() before the adapter captured it; register the adapter before the routes, on the app that serves them. If the request opens a WebSocket, which the framework may never pass to the adapter, call hopwalk.resolve(nodeInput(request)) instead, as soon as it opens. See https://github.com/Gamote/hopwalk/blob/main/docs/reference/codes.md#adapter_registered_late",
+        },
+      ],
+    ]);
+  });
+
   it("gives INTERNAL_ERROR, never a throw, when input or trustsEveryProxy throws, and passes on what input threw", () => {
     const onWarning = vi.fn();
     const broken = new Error("broken");

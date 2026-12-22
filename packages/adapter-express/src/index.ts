@@ -54,7 +54,7 @@ export interface ExpressAdapter<Proxies extends readonly AnyProxy[], Req> {
 /** The requests whose `protocol` is an adapter's answer. */
 const withProtocol = new WeakSet<object>();
 
-/** What the app set as Express's `trust proxy`. */
+/** What the app set as Express's `trust proxy`; undefined for a request that Express didn't see, such as a WebSocket's. */
 function trustProxySetting(req: NodeRequestLike): unknown {
   const app = (req as { app?: { get?: unknown } }).app;
   return typeof app?.get === "function" ? app.get.call(app, "trust proxy") : undefined;
@@ -66,9 +66,9 @@ function trustProxySetting(req: NodeRequestLike): unknown {
  * request arrives, before the client can leave. `resolve(req)` builds the input late, and warns once,
  * for a request the middleware did not see. `req.protocol` and `req.secure` say what the visitor used, and
  * stay Express's own where hopwalk doesn't know it; after two adapters they are the first one's. With a
- * declared `requestType`, Express's request is passed as `input.request`. On the first request it warns
- * when Express trusts every proxy, or a number of them, since the client can then choose what `req.ip`
- * says.
+ * declared `requestType`, Express's request is passed as `input.request`. On the first request that Express
+ * handles, it warns when Express trusts every proxy, or a number of them, since the client can then choose
+ * what `req.ip` says.
  */
 export function expressAdapter<Proxies extends readonly AnyProxy[], Req>(
   hopwalk: Hopwalk<Proxies, Req> & ExpressCompatible<Req>,
@@ -79,11 +79,11 @@ export function expressAdapter<Proxies extends readonly AnyProxy[], Req>(
     input: (options?.input ?? nodeInput) as (req: NodeRequestLike) => HopwalkInput,
     trustsEveryProxy: (req) => {
       const setting = trustProxySetting(req);
-      return setting === true || typeof setting === "function";
+      return setting === undefined ? undefined : setting === true || typeof setting === "function";
     },
     countsProxies: (req) => {
       const setting = trustProxySetting(req);
-      return typeof setting === "number" && setting > 0;
+      return setting === undefined ? undefined : typeof setting === "number" && setting > 0;
     },
   });
   const middleware = (req: NodeRequestLike, _res: unknown, next: (error?: unknown) => void) => {
