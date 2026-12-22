@@ -2,20 +2,20 @@
 
 Find what stands in front of your app, copy the settings, and go through the points below them. [Frameworks](frameworks.md) shows how to install hopwalk and connect the settings to your app. A setup that needs another package starts with the command that adds it.
 
-| In front of your app                          | Settings                                                                                |
-| --------------------------------------------- | --------------------------------------------------------------------------------------- |
-| nothing                                       | [No proxy](#no-proxy)                                                                   |
-| a reverse proxy you run                       | [nginx, Caddy, Traefik or HAProxy](#nginx-caddy-traefik-or-haproxy)                     |
-| an ingress or a gateway                       | [Kubernetes](#kubernetes)                                                               |
-| an AWS load balancer                          | [AWS load balancer](#aws-load-balancer)                                                 |
-| a Google Cloud load balancer                  | [Google Cloud load balancer](#google-cloud-load-balancer)                               |
-| a load balancer that sends the PROXY protocol | [PROXY protocol](#proxy-protocol)                                                       |
-| Cloudflare                                    | [Cloudflare](#cloudflare)                                                               |
-| Fastly                                        | [Fastly](#fastly)                                                                       |
-| two CDNs, where each request uses one         | [Cloudflare or Fastly](#cloudflare-or-fastly)                                           |
-| CloudFront                                    | [CloudFront](#cloudfront)                                                               |
-| a platform that runs your code                | [AWS Lambda](#aws-lambda), [Vercel](#vercel), [Cloudflare Workers](#cloudflare-workers) |
-| something else                                | [Another proxy](#another-proxy)                                                         |
+| In front of your app                          | Settings                                                                                 |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| nothing                                       | [No proxy](#no-proxy)                                                                    |
+| a reverse proxy you run                       | [nginx, Caddy, Traefik or HAProxy](#nginx-caddy-traefik-or-haproxy)                      |
+| an ingress or a gateway                       | [Kubernetes](#kubernetes)                                                                |
+| an AWS load balancer                          | [AWS load balancer](#aws-load-balancer), [Network Load Balancer](#network-load-balancer) |
+| a Google Cloud load balancer                  | [Google Cloud load balancer](#google-cloud-load-balancer)                                |
+| a load balancer that sends the PROXY protocol | [PROXY protocol](#proxy-protocol)                                                        |
+| Cloudflare                                    | [Cloudflare](#cloudflare)                                                                |
+| Fastly                                        | [Fastly](#fastly)                                                                        |
+| two CDNs, where each request uses one         | [Cloudflare or Fastly](#cloudflare-or-fastly)                                            |
+| CloudFront                                    | [CloudFront](#cloudfront)                                                                |
+| a platform that runs your code                | [AWS Lambda](#aws-lambda), [Vercel](#vercel), [Cloudflare Workers](#cloudflare-workers)  |
+| something else                                | [Another proxy](#another-proxy)                                                          |
 
 If requests pass several proxies, list them all, starting with the one nearest to your app. For visitors who pass Cloudflare and then your load balancer, the list is `[loadBalancer, cloudflare]`.
 
@@ -172,7 +172,14 @@ For `exclusive` to be true, the app's security group must let in only the load b
 
 The load balancer's own health checks are recognized and never returned as a visitor.
 
-A Network Load Balancer that [preserves the client's address](https://docs.aws.amazon.com/elasticloadbalancing/latest/network/edit-target-group-attributes.html#client-ip-preservation) needs [no proxy](#no-proxy) in the settings. One that doesn't can send the [PROXY protocol](#proxy-protocol).
+### Network Load Balancer
+
+A Network Load Balancer works on connections and doesn't read the request, so it writes no header. It can [keep the visitor's address](https://docs.aws.amazon.com/elasticloadbalancing/latest/network/edit-target-group-attributes.html#client-ip-preservation) on the connection instead. Your app then sees the visitor directly, and you need [no proxy](#no-proxy) in the settings, as long as both of these are true:
+
+- "Preserve client IP addresses" is on for the target group. With TCP or TLS it is off by default if you registered your targets by IP address.
+- Your visitors and your targets use the same version of IP. When an IPv6 visitor reaches an IPv4 target, or the other way round, AWS puts the load balancer's own address there.
+
+If one of them isn't true, hopwalk takes the load balancer for the visitor and gives you its private address as `STRONG`, which an allow-list for your own network would let in. In that case, and for requests through AWS PrivateLink, turn on the PROXY protocol for the target group and use [the settings for it](#proxy-protocol).
 
 ## Google Cloud load balancer
 
