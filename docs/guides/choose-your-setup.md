@@ -651,7 +651,7 @@ Akamai sends its header only after you turn on "Send True Client IP Header". Lea
 
 Railway and Fly.io publish no addresses for `trust`. Log the address that a few requests come from, and trust the whole [private range](../reference/settings.md#specialranges) that it belongs to, because the single address can change. Both also have a private network, over which your other services can reach the app and write the header themselves:
 
-- Railway's staff say that its edge [overwrites `X-Real-IP` on every request](https://station.railway.com/questions/need-authoritative-client-ip-proxy-tru-090eac86), as it works today and not as a promise. A request over [the private network](https://docs.railway.com/networking/private-networking) skips the edge, so leave the address `WEAK`.
+- Railway's staff say that its edge [overwrites `X-Real-IP` on every request](https://station.railway.com/questions/need-authoritative-client-ip-proxy-tru-090eac86), as it works today and not as a promise. A request over [the private network](https://docs.railway.com/networking/private-networking) skips the edge, so leave the address `WEAK`. If Cloudflare stands in front of Railway, don't add it to `proxies`. The edge already takes the visitor's address from Cloudflare, though the staff confirm that only for requests that Cloudflare sends over IPv4, so compare the result with an address you know.
 - On Fly.io, let the app listen on `0.0.0.0` and not on `::`. The private network uses only IPv6, so the app is then [reachable only through Fly's proxy](https://community.fly.io/t/security-guidance-verifying-fly-proxy-socket-peers-and-forwarded-headers/28891).
 
 If none of this fits, [write a proxy](write-a-proxy.md) with your own code.
