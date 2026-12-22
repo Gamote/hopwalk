@@ -1,7 +1,8 @@
 import { request as httpRequest, type IncomingMessage } from "node:http";
 import { text } from "node:stream/consumers";
 import { nodeInput } from "@hopwalk/adapter-node";
-import Fastify, { type FastifyRequest } from "fastify";
+import StableFastify, { type FastifyReply, type FastifyRequest } from "fastify";
+import NextFastify from "fastify-next";
 import {
   ConnectionKind,
   credential,
@@ -52,7 +53,10 @@ async function get(port: number, lines: readonly string[]): Promise<string> {
   return text(response);
 }
 
-describe("fastifyAdapter", () => {
+describe.each<[string, typeof StableFastify]>([
+  ["the stable version", StableFastify],
+  ["the next version", NextFastify as unknown as typeof StableFastify],
+])("fastifyAdapter on %s", (_, Fastify) => {
   it("resolves on a real socket, with two lines of one header joined", async () => {
     const app = Fastify();
     const adapter = fastifyAdapter(chain(), { input: fromLoadBalancer });
@@ -147,6 +151,36 @@ describe("fastifyAdapter", () => {
     await app.inject({ method: "GET", url: "/who", headers: viaCdn });
     await app.close();
     expect(early).toEqual(["203.0.113.7", "203.0.113.7"]);
+    expect(onWarning.mock.calls.map(([warning]) => warning.code)).toEqual([
+      "ADAPTER_REGISTERED_LATE",
+    ]);
+  });
+
+  it("resolves before any hook too, in a log serializer and for a URL that Fastify can't read", async () => {
+    const onWarning = vi.fn();
+    const adapter = fastifyAdapter(chain(onWarning), { input: fromLoadBalancer });
+    const early: unknown[] = [];
+    const app = Fastify({
+      logger: {
+        stream: { write: () => {} },
+        serializers: {
+          req: (request: FastifyRequest) => ({
+            ip: early.push(["serializer", adapter.resolve(request).client?.ip]),
+          }),
+        },
+      },
+      frameworkErrors: (_error, request, reply) => {
+        early.push(["frameworkErrors", adapter.resolve(request as FastifyRequest).client?.ip]);
+        void (reply as FastifyReply).code(400).send();
+      },
+    });
+    await app.register(adapter);
+    app.get("/who", () => ({}));
+    await app.inject({ method: "GET", url: "/who", headers: viaCdn });
+    await app.inject({ method: "GET", url: "/%zz", headers: viaCdn });
+    await app.close();
+    expect(early).toContainEqual(["serializer", "203.0.113.7"]);
+    expect(early).toContainEqual(["frameworkErrors", "203.0.113.7"]);
     expect(onWarning.mock.calls.map(([warning]) => warning.code)).toEqual([
       "ADAPTER_REGISTERED_LATE",
     ]);
