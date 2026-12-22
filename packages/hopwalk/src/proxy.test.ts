@@ -143,6 +143,7 @@ describe("proxy", () => {
       { proxyProtocol: true, appendsForwardedFor: false },
     ],
     ["an empty object", {}],
+    ["a protocol without an address", { protocol: "x-forwarded-proto" }],
     ["proxyProtocol: false", { proxyProtocol: false }],
   ])("refuses %s as INVALID_OPTION", (_, reads) => {
     expect(configErrorCode(() => proxy({ name: "x", trust: ["10.0.0.0/8"], reads } as never))).toBe(

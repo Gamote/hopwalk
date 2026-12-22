@@ -34,6 +34,8 @@ Below is everything by name, each with a link to the place that explains it. For
 | [`oneOf()`](settings.md#oneof)                                                    | Each request comes through one of two CDNs, or on one of two ways        |
 | [`nodeInput()`](../guides/frameworks.md#nodes-own-server)                         | You use Node's own server, or another framework on Node                  |
 | [`awsLambdaInput()`](../guides/choose-your-setup.md#aws-lambda)                   | Your app runs on AWS Lambda                                              |
+| [`protocol`](result.md#protocol)                                                  | Your app has to know whether a visitor used `http` or `https`            |
+| [`headersForNextService()`](result.md#headersfornextservice)                      | Your app calls another service of yours, or passes requests on to it     |
 | [`defineProxy()`](../guides/write-a-proxy.md#read-the-address-with-your-own-code) | Only your own code can read the address that a proxy sends               |
 | [`createAdapter()`](../guides/frameworks.md#write-an-adapter)                     | You write an adapter for another framework                               |
 | [`unreadableInput()`](../guides/frameworks.md#any-other-server)                   | Your own adapter gets a request that it can't read                       |

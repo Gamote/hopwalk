@@ -79,6 +79,7 @@ Front Door also sends a header called `X-Azure-ClientIP`, which looks like the o
 - `anomalies` are your own codes for `at.anomaly`, each with its class, as in `{ PORT_CHANGED: "SUSPICIOUS" }`.
 - `credentials` are the names of the credentials that a [`trust` function](#decide-who-to-trust-with-your-own-code) checks.
 - `view` returns extra data for you, which you find in `result.at(name).view` once the proxy is trusted.
+- `protocol` returns `"http"` or `"https"`, for a proxy that writes it in a form of its own, such as JSON. It reads headers from `values` with `at.value(name)`. When the header holds nothing else, write its name in [`reads.protocol`](../reference/settings.md#reads) instead, because hopwalk then notices when a proxy nearer to your app overwrites it. Your function would get that proxy's answer without a warning. If that can happen, read the header only while `at.isFirst` is `true`.
 
 Inside `read`, you get the address with one of these, and return what it gives you:
 

@@ -3,6 +3,8 @@ import { Assurance, isAtLeast } from "./assurance.js";
 import { stopReasonLink } from "./docs-links.js";
 import { ConnectionKind, type HeaderSource } from "./input.js";
 import { formatAddress, type IpBytes } from "./ip-parse.js";
+import { type HeadersLike, nextHeaders } from "./next-headers.js";
+import type { ProtocolReading } from "./protocol.js";
 import type { ReadLog } from "./request-state.js";
 import type { StopReason } from "./stop-reason.js";
 import { type ProxyRecordData, ProxyStatus } from "./walk.js";
@@ -132,6 +134,19 @@ export type ClientAddress<
     readonly minimumAssurance: A;
     readonly requireFullyTrusted?: boolean | undefined;
   }): Accepted<H, A> | undefined;
+  /**
+   * Whether `client` used `http` or `https`, as the proxy that reported it says, or as the app's own
+   * connection shows when it came without one. Undefined when nobody says it.
+   */
+  readonly protocol: "http" | "https" | undefined;
+  /**
+   * The headers for a request to another service of yours: `X-Forwarded-For` with the address that
+   * `visitor` has, and `X-Forwarded-Proto` with `protocol`, each left out when there is none. To pass a
+   * request on, give it that request's headers: they stay, except `Connection` and those that name a visitor
+   * or that these settings read, whoever wrote them. A header that only a `credential` checks stays too, so take a
+   * secret out yourself. Never for another company's service, which would learn your visitor's address.
+   */
+  headersForNextService(headers?: HeadersLike): Record<string, string>;
   logFields(): LogFields<H, keyof X["codes"] & string, StopReason | X["reasons"]>;
   /** The same as `logFields()`, so that `JSON.stringify` and loggers that serialise objects write the same fields. */
   toJSON(): LogFields<H, keyof X["codes"] & string, StopReason | X["reasons"]>;
@@ -163,6 +178,7 @@ export interface ResultData {
   readonly anomalies: readonly AnomalyData[];
   readonly anomaliesDropped: number;
   readonly reads: readonly ReadLog[];
+  readonly protocol: ProtocolReading;
   /** Finds the request's headers, for `explain()`; undefined when they are gone or could not be read. */
   readonly headers: () => HeaderSource | undefined;
 }
@@ -178,6 +194,8 @@ export interface ResultHooks {
   readonly weakProxies: ReadonlySet<string>;
   /** The address headers that no proxy of these settings reads. */
   readonly unreadHeaders: readonly string[];
+  /** The headers that a proxy of these settings reads, by their `comparableName`. */
+  readonly readHeaders: ReadonlySet<string>;
 }
 
 function located(data: LocatedData | undefined) {
@@ -322,6 +340,21 @@ export function makeClientAddress(data: ResultData, hooks: ResultHooks): ClientA
     get visitor() {
       return clientAtLeast(hooks.minimumAssurance, true, VISITOR);
     },
+    get protocol() {
+      const { protocol, missing } = data.protocol;
+      if (missing !== undefined)
+        hooks.warnings.warnAt(missing.proxy, WarningCode.PROTOCOL_MISSING, missing.message);
+      return protocol;
+    },
+    headersForNextService(headers?: HeadersLike) {
+      const { visitor, protocol } = result;
+      const found = { ip: visitor?.ip, protocol };
+      try {
+        return nextHeaders(headers, hooks.readHeaders, found);
+      } catch {
+        return nextHeaders(undefined, hooks.readHeaders, found);
+      }
+    },
     logFields,
     toJSON: logFields,
     explain(): string {
@@ -332,14 +365,23 @@ export function makeClientAddress(data: ResultData, hooks: ResultHooks): ClientA
       }
     },
   };
-  // Reading it can warn, so a logger that lists the fields of a result must not come across it.
-  Object.defineProperty(result, "visitor", { enumerable: false });
+  // Reading them can warn, so a logger that lists the fields of a result must not come across them.
+  Object.defineProperties(result, {
+    visitor: { enumerable: false },
+    protocol: { enumerable: false },
+  });
   return Object.freeze(result) as unknown as ClientAddress;
 }
 
 function describeLocated(entry: ReturnType<typeof located>): string {
   if (entry === undefined) return "none";
   return `${entry.ip} via ${entry.via}, ${entry.assurance}${entry.infrastructure ? ", infrastructure" : ""}`;
+}
+
+function describeProtocol({ protocol, source, missing }: ProtocolReading): string[] {
+  if (missing !== undefined)
+    return [`protocol: none via ${missing.proxy}, because ${missing.cause}`];
+  return protocol === undefined ? [] : [`protocol: ${protocol} via ${source}`];
 }
 
 function explain(
@@ -365,7 +407,7 @@ function explain(
     ];
     lines.push(`proxy ${name}: ${parts.filter(Boolean).join(", ")}`);
   }
-  lines.push(`client: ${describeLocated(client)}`);
+  lines.push(`client: ${describeLocated(client)}`, ...describeProtocol(data.protocol));
   lines.push(`fully trusted: ${data.fullyTrusted ? "yes" : "no"}`);
   if (data.stoppedAt !== undefined) {
     lines.push(`stopped at: ${data.stoppedAt.proxy}, ${data.stoppedAt.reason}`);

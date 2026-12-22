@@ -93,6 +93,26 @@ describe("describeSettings()", () => {
       "the PROXY protocol source",
     ],
     [
+      "the protocol in a header",
+      proxy({
+        name: "nginx",
+        trust: ["10.0.0.0/8"],
+        reads: { forwardedFor: 1, protocol: "X-Forwarded-Proto" },
+      }),
+      "X-Forwarded-For, 1 entry; the protocol in x-forwarded-proto",
+    ],
+    [
+      "the protocol by a function, which wins over a header",
+      defineProxy({
+        name: "gateway",
+        trust: ["10.0.0.0/8"],
+        reads: { forwardedFor: 1, values: ["x-kind"], protocol: "x-forwarded-proto" },
+        read: (at) => at.forwardedFor(1),
+        protocol: (at) => at.value("x-kind"),
+      }),
+      "values x-kind; X-Forwarded-For, 1 entry; the protocol by its own function",
+    ],
+    [
       "nothing",
       defineProxy({
         name: "gate",
@@ -106,6 +126,36 @@ describe("describeSettings()", () => {
     expect(lines(new Hopwalk({ proxies: [reader] }).describeSettings())).toContain(
       `reads: ${read}`,
     );
+  });
+
+  it("names the proxies that leave the protocol out, where a visitor can come through them last", () => {
+    const reads = { forwardedFor: 1 } as const;
+    const says = { forwardedFor: 1, protocol: "x-forwarded-proto" } as const;
+    const inner = proxy({ name: "inner", trust: ["10.1.0.0/16"], reads });
+    const outer = (name: string, trust: string, protocol: boolean) =>
+      proxy({ name, trust: [trust], reads: protocol ? says : reads });
+    const said = (proxies: ConstructorParameters<typeof Hopwalk>[0]) =>
+      lines(new Hopwalk(proxies).describeSettings()).filter((line) => line.includes("protocol is"));
+    expect(said({ proxies: [inner, outer("cdn", "10.2.0.0/16", true)] })).toEqual([]);
+    expect(said({ proxies: [] })).toEqual([]);
+    const ways = oneOf({
+      name: "way-in",
+      members: [
+        outer("a", "10.3.0.0/16", false),
+        outer("b", "10.4.0.0/16", true),
+        outer("c", "10.5.0.0/16", false),
+        defineProxy({
+          name: "d",
+          trust: ["10.6.0.0/16"],
+          reads,
+          read: (at) => at.forwardedFor(1),
+          protocol: () => "https",
+        }),
+      ],
+    });
+    expect(said({ proxies: [inner, ways] })).toEqual([
+      "protocol is undefined for a client via: a, c, because reads.protocol is left out",
+    ]);
   });
 
   it("prints the declarations that silently change results when wrong", () => {
@@ -274,6 +324,7 @@ describe("describeSettings()", () => {
       "     - gateway",
       "         reads: X-Forwarded-For, 1 entry",
       "     required",
+      "protocol is undefined for a client via: shield, edge, other, gateway, because reads.protocol is left out",
       "visitor needs a STRONG address, because minimumAssurance is left out",
     ]);
     expect(text).toContain(

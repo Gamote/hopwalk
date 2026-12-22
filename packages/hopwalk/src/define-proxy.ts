@@ -118,6 +118,7 @@ export interface ProxyDef {
     readonly forwardedFor: number;
     readonly proxyProtocol: boolean;
     readonly appendsNothing: boolean;
+    readonly protocol: string | undefined;
   };
   readonly anomalies: ReadonlyMap<string, AnomalyClass>;
   readonly reasons: ReadonlySet<string>;
@@ -135,6 +136,12 @@ export interface ProxyDef {
   readonly check: (at: TrustContext<string, string, string>) => unknown;
   readonly read: (at: ReadContext<string, string, string, string, number, boolean>) => unknown;
   readonly view: ((at: ViewContext<string, string>) => unknown) | undefined;
+  readonly protocol:
+    | ((
+        at: Pick<ViewContext<string, string>, "value"> &
+          Pick<TrustContext<string, string, string>, "isFirst" | "connection">,
+      ) => unknown)
+    | undefined;
 }
 
 export type Position = ProxyDef | OneOfDef;
@@ -213,6 +220,11 @@ export function defineProxy(spec: CheckedProxySpec | TrustedProxySpec): unknown 
   ];
   const headers = lowerTokens("headers");
   const values = lowerTokens("values");
+  const [protocolHeader] = tokenList(
+    reads.protocol === undefined ? undefined : [reads.protocol],
+    "reads.protocol",
+    name,
+  );
   const { forwardedFor = 0, proxyProtocol = false, appendsForwardedFor } = reads;
   if (reads.forwardedFor !== undefined && !(Number.isInteger(forwardedFor) && forwardedFor >= 1)) {
     throw new HopwalkConfigError(
@@ -333,6 +345,12 @@ export function defineProxy(spec: CheckedProxySpec | TrustedProxySpec): unknown 
       `view of ${name} must be a function`,
     );
   }
+  if (spec.protocol !== undefined && typeof spec.protocol !== "function") {
+    throw new HopwalkConfigError(
+      ConfigErrorCode.INVALID_OPTION,
+      `protocol of ${name} must be a function; the name of a header goes into reads.protocol`,
+    );
+  }
   const def: ProxyDef = Object.freeze({
     kind: "proxy",
     name,
@@ -342,6 +360,7 @@ export function defineProxy(spec: CheckedProxySpec | TrustedProxySpec): unknown 
       forwardedFor,
       proxyProtocol,
       appendsNothing: appendsForwardedFor === false,
+      protocol: protocolHeader?.toLowerCase(),
     }),
     anomalies,
     reasons: new Set(reasons),
@@ -355,6 +374,7 @@ export function defineProxy(spec: CheckedProxySpec | TrustedProxySpec): unknown 
     check: typeof trust === "function" ? trust : trustCheck(trust, treatAsStrong),
     read: spec.read,
     view: spec.view,
+    protocol: spec.protocol,
   });
   return makeProxy(def);
 }

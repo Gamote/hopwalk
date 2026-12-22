@@ -18,7 +18,7 @@ console.log(hopwalk.describeSettings());
 console.log(result.explain());
 ```
 
-`describeSettings()` puts your settings into words. The last two lines say how strong an address can get, here `WEAK`, and how strong it has to be for `visitor`:
+`describeSettings()` puts your settings into words. Below the proxies it says how strong an address can get, here `WEAK`, whether you will know [`http` from `https`](frameworks.md#http-or-https), and how strong an address has to be for `visitor`:
 
 ```text
 proxies, nearest the app first:
@@ -27,6 +27,7 @@ proxies, nearest the app first:
        reads: X-Forwarded-For, 1 entry
        required
 a fully trusted client can come via: load-balancer (WEAK)
+protocol is undefined for a client via: load-balancer, because reads.protocol is left out
 visitor may have a WEAK address
 ```
 
@@ -133,6 +134,7 @@ hopwalk logs a warning once, or once for each proxy or function that it names. O
 - `FRAMEWORK_COUNTS_PROXIES` is about a number in the same two settings. Express then takes that many addresses on trust and never checks who connects, so a visitor who finds a shorter way to your app chooses what `req.ip` says. An older Fastify does the same. A newer one trusts nobody when it is given a number, and `request.ip` is your proxy's address. Turn the setting off or don't use them.
 - `PROXY_NOT_IN_SETTINGS` names a private address that came with an address from outside before it in `X-Forwarded-For`. If a proxy of yours has it, do what the message says: add that proxy to `proxies`, let the one it names [repeat](../reference/settings.md#repeats), or correct the `trust` of the entry that it already has. If a server of yours has it, [see what your API needs](choose-your-setup.md#a-frontend-server-that-calls-your-api). If neither does, something replaced the visitor's address, and [this section](#i-get-the-proxys-address-or-the-same-one-for-everybody) names what it can be.
 - `FORWARDED_FOR_TOO_HIGH` names a proxy that adds fewer addresses to `X-Forwarded-For` than you wrote in `forwardedFor`. [`reads`](../reference/settings.md#reads) shows how to find the right number. If it is right for most requests, some of them take a shorter way to your app, and on that way anyone can make up an address.
+- `PROTOCOL_MISSING` names a proxy that should say whether a visitor used `http` or `https`, and why hopwalk doesn't know. `request.protocol` stays what your framework says then. If the header didn't come, [let the proxy write it](choose-your-setup.md#pass-on-https). If a proxy nearer to your app writes the same one, let that proxy pass on what arrives, and take `protocol` out of its entry. An AWS load balancer always writes its own, so behind two of them in a row the visitor's protocol is lost.
 - `MOST_REQUESTS_WITHOUT_ADDRESS` names the proxy and [the reason](#i-get-no-address) why most requests end there. Often the proxy got new addresses. If the message names private ones and [they belong to that proxy](choose-your-setup.md#find-the-addresses-of-your-proxy), add their network to its `trust`. If they belong to another proxy of yours, add that one to `proxies` instead. Don't add them if they are [Docker's gateway](choose-your-setup.md#do-i-have-to-change-the-settings-when-my-proxys-address-changes) or something else that replaced the visitor's address. When it names none, look at the reason. With `NOT_TRUSTED`, most requests go around that proxy, or something that `trust` checks has changed, such as an address or a secret. hopwalk repeats this at most every 10 minutes, until it is no longer true.
 - `UNEXPECTED_ERROR` means that a function you gave hopwalk failed, such as the `read` of your own proxy. The message names the function, and `error` in `onWarning` says why. The console doesn't show the error, because its text can contain parts of a request.
 

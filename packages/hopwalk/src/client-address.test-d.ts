@@ -1,3 +1,4 @@
+import type { IncomingMessage } from "node:http";
 import { assertType, expectTypeOf, test } from "vitest";
 import { type AcmeView, acme, acmeRanges, loadBalancer } from "../test/example-proxies.js";
 import {
@@ -16,6 +17,7 @@ import {
 // An app's function that needs an accepted address takes what visitor and clientWith give.
 declare function allowListed(client: AcceptedClient<string, Assurance>): boolean;
 
+declare const nodeRequest: IncomingMessage;
 const headers = new Headers();
 const tcpInput = { kind: "TCP", address: "203.0.113.7" } as const;
 const albSubnets: readonly string[] = ["10.10.0.0/16"];
@@ -51,6 +53,17 @@ test("without proxies, the client is the connection's", () => {
   expectTypeOf<NonNullable<typeof who0.client>["via"]>().toEqualTypeOf<"connection">();
   expectTypeOf<NonNullable<typeof who0.stoppedAt>["proxy"]>().toEqualTypeOf<"connection">();
   expectTypeOf<NonNullable<typeof who0.client>["assurance"]>().toEqualTypeOf<"STRONG" | "WEAK">();
+});
+
+test("the protocol is one of two texts or missing, and the next service's headers are plain texts", () => {
+  expectTypeOf(who.protocol).toEqualTypeOf<"http" | "https" | undefined>();
+  expectTypeOf(who.headersForNextService()).toEqualTypeOf<Record<string, string>>();
+  who.headersForNextService(nodeRequest.headers);
+  who.headersForNextService(new Headers());
+  who.headersForNextService([["accept", "*/*"]]);
+  assertType<RequestInit>({ headers: who.headersForNextService({ accept: "*/*" }) });
+  // @ts-expect-error a text is not a set of headers
+  who.headersForNextService("accept: */*");
 });
 
 test("the names of the settings flow into via, stoppedAt and the views", () => {

@@ -13,6 +13,8 @@ import { ADDRESS_HEADERS, FORWARDED_FOR } from "./headers.js";
 import { CONNECTION, ConnectionKind, type HeaderSource, type StartConnection } from "./input.js";
 import { formatAddress, type IpBytes } from "./ip-parse.js";
 import { MostRequests } from "./most-requests.js";
+import { comparableName } from "./next-headers.js";
+import { NO_PROTOCOL, readProtocol } from "./protocol.js";
 import {
   computeReachability,
   type Reachability,
@@ -50,6 +52,7 @@ function internalErrorClientAddress(hooks: ResultHooks): ClientAddress {
       ],
       anomaliesDropped: 0,
       reads: [],
+      protocol: NO_PROTOCOL,
       headers: () => undefined,
     },
     hooks,
@@ -92,6 +95,11 @@ export class Engine {
       strongReachable,
       weakProxies: weak,
       unreadHeaders: unreadHeaders(settings.positions),
+      readHeaders: new Set(
+        proxyDefs(settings.positions).flatMap(({ reads }) =>
+          [...reads.headers, ...reads.values, reads.protocol ?? []].flat().map(comparableName),
+        ),
+      ),
     };
   }
 
@@ -126,6 +134,7 @@ export class Engine {
         anomalies,
         anomaliesDropped: dropped,
         reads: state.reads,
+        protocol: readProtocol(state, walked),
         headers: isHeld ? state.headers.weakly() : strongly(state.headers.view),
       },
       this.hooks,

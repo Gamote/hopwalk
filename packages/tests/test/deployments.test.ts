@@ -551,6 +551,146 @@ describe("an optional proxy that the request didn't come through, with others af
   });
 });
 
+describe("the protocol, and the headers for the next service", () => {
+  const VISITOR = "203.0.113.7";
+  const EDGE = "172.68.4.9";
+  const CLOUDFRONT = "130.176.4.9";
+  const OUTER = "10.20.0.9";
+  const near = awsAlb({ trust: ["10.10.0.0/16"] });
+  const far = awsAlb({ name: "outer-alb", trust: ["10.20.0.0/16"] });
+  const cdn = cloudflare({ trust: cloudflareRanges });
+  const scheme = (protocol: string) => `{"scheme":"${protocol}"}`;
+  /** What each of them sends for a visitor on `https`, whose request goes on over `http`. */
+  const viaCloudflare = {
+    "cf-connecting-ip": VISITOR,
+    "cf-visitor": scheme("https"),
+    "x-forwarded-proto": "http",
+  };
+  const onServer = (headers: Record<string, string>) => ({
+    connection: tcp("10.10.3.21"),
+    headers: new Headers(headers),
+    protocol: "http" as const,
+  });
+
+  it.each<[string, readonly AnyProxy[], HopwalkInput, string | undefined, string[]]>([
+    [
+      "two load balancers in a row, which start, where the nearer one hides what the visitor used",
+      [near, far],
+      onServer({ "x-forwarded-for": `${VISITOR}, ${OUTER}`, "x-forwarded-proto": "http" }),
+      undefined,
+      ["PROTOCOL_MISSING"],
+    ],
+    [
+      "Cloudflare in front of these two, with a header of its own",
+      [near, far, cdn],
+      onServer({ ...viaCloudflare, "x-forwarded-for": `${VISITOR}, ${EDGE}, ${OUTER}` }),
+      "https",
+      [],
+    ],
+    [
+      "nginx behind a load balancer, whose header it passes on",
+      [proxy({ name: "nginx", trust: specialRanges.loopback, reads: { forwardedFor: 1 } }), near],
+      {
+        connection: tcp("127.0.0.1"),
+        headers: new Headers({
+          "x-forwarded-for": `${VISITOR}, 10.10.3.21`,
+          "x-forwarded-proto": "https",
+        }),
+      },
+      "https",
+      [],
+    ],
+    [
+      "CloudFront in front of a load balancer, with the header that a policy adds",
+      [
+        near,
+        proxy({
+          name: "cloudfront",
+          trust: ["130.176.0.0/17"],
+          reads: { forwardedFor: 1, protocol: "cloudfront-forwarded-proto" },
+        }),
+      ],
+      onServer({
+        "x-forwarded-for": `${VISITOR}, ${CLOUDFRONT}`,
+        "cloudfront-forwarded-proto": "https",
+        "x-forwarded-proto": "http",
+      }),
+      "https",
+      [],
+    ],
+    [
+      "a function URL",
+      [],
+      awsLambdaInput({ requestContext: { http: { sourceIp: VISITOR } }, headers: {} }),
+      "https",
+      [],
+    ],
+    [
+      "Cloudflare in front of a function URL, for a visitor on http",
+      [cdn],
+      awsLambdaInput({
+        requestContext: { http: { sourceIp: EDGE } },
+        headers: { ...viaCloudflare, "cf-visitor": scheme("http"), "x-forwarded-proto": "https" },
+      }),
+      "http",
+      [],
+    ],
+    [
+      "a load balancer that calls Lambda",
+      [awsAlb({ trust: exclusiveConnection("only the load balancer may invoke the function") })],
+      awsLambdaInput({
+        requestContext: { elb: {} },
+        headers: { "x-forwarded-for": VISITOR, "x-forwarded-proto": "http" },
+      }),
+      "http",
+      [],
+    ],
+  ])("the visitor's protocol: %s", (_, proxies, input, protocol, warnings) => {
+    const onWarning = vi.fn();
+    const hopwalk = new Hopwalk({ proxies, minimumAssurance: Assurance.WEAK, onWarning });
+    const result = hopwalk.resolve(input);
+    expect(result.visitor?.ip).toBe(VISITOR);
+    expect(result.protocol).toBe(protocol);
+    expect(onWarning.mock.calls.map(([{ code }]) => code)).toEqual(warnings);
+  });
+
+  it("the next service finds the same visitor and protocol, and nobody for a request that went around the proxies", () => {
+    const app = new Hopwalk({ proxies: [near, cdn], minimumAssurance: Assurance.WEAK });
+    const next = new Hopwalk({
+      proxies: [
+        proxy({
+          name: "app",
+          trust: ["10.30.0.0/16"],
+          reads: { forwardedFor: 1, protocol: "x-forwarded-proto" },
+        }),
+      ],
+      minimumAssurance: Assurance.WEAK,
+    });
+    const madeUp = { "x-forwarded-host": "evil.example", "x-real-ip": "192.0.2.1" };
+    const passedOn = (input: HopwalkInput, incoming: Headers) => {
+      const headers = new Headers(app.resolve(input).headersForNextService(incoming));
+      const { visitor, protocol } = next.resolve({ connection: tcp("10.30.0.5"), headers });
+      return [visitor?.ip, protocol, [...headers.keys()]];
+    };
+    const honest = new Headers({
+      ...viaCloudflare,
+      ...madeUp,
+      "x-forwarded-for": `192.0.2.1, ${VISITOR}, ${EDGE}`,
+      accept: "text/html",
+    });
+    expect(passedOn({ connection: tcp("10.10.3.21"), headers: honest }, honest)).toEqual([
+      VISITOR,
+      "https",
+      ["accept", "x-forwarded-for", "x-forwarded-proto"],
+    ]);
+    expect(passedOn({ connection: tcp("198.51.100.4"), headers: honest }, honest)).toEqual([
+      undefined,
+      undefined,
+      ["accept"],
+    ]);
+  });
+});
+
 describe("deployments", () => {
   it("no proxy: the client is the peer, strong, fully trusted, and no header is read", () => {
     const get = vi.fn(() => "203.0.113.99");

@@ -136,6 +136,21 @@ Caddy and Traefik drop the `X-Forwarded-For` that they receive, unless it comes 
 
 Leave Traefik's option [`notAppendXForwardedFor`](https://doc.traefik.io/traefik/reference/install-configuration/entrypoints/) off, because with it Traefik adds no address, and you get none, or one that somebody made up if you told Traefik to trust the sender.
 
+### Pass on `https`
+
+If your visitors use `https`, let the proxy write that down as well. Then name the header in your settings, as in `reads: { forwardedFor: 1, protocol: "x-forwarded-proto" }`, and [`request.protocol`](frameworks.md#http-or-https) is right:
+
+| Proxy                                                                                  | What to set                                                           | Behind another proxy that has the certificate                                                                |
+| -------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| [nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header)    | `proxy_set_header X-Forwarded-Proto $scheme;`                         | leave that line out                                                                                          |
+| [HAProxy](https://docs.haproxy.org/3.2/configuration.html#4.4-set-header)              | `http-request set-header X-Forwarded-Proto %[ssl_fc,iif(https,http)]` | leave that line out                                                                                          |
+| [Caddy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#defaults)      | nothing                                                               | [`trusted_proxies`](https://caddyserver.com/docs/caddyfile/options#trusted-proxies)                          |
+| [Traefik](https://doc.traefik.io/traefik/reference/install-configuration/entrypoints/) | nothing                                                               | [`forwardedHeaders.trustedIPs`](https://doc.traefik.io/traefik/reference/install-configuration/entrypoints/) |
+
+Without that line, nginx and HAProxy pass on what the visitor wrote, so visitors can choose the protocol of their own request. For everyone else there is no header, and hopwalk warns with [`PROTOCOL_MISSING`](troubleshooting.md#i-see-a-warning).
+
+When another proxy stands in front, it is the one that visitors connect to. So write `protocol` in its entry and not in this one, and let this proxy pass the header on, as the last column says. `awsAlb` and `cloudflare` have `protocol` built in.
+
 ## Kubernetes
 
 The ingress or gateway connects to your app from the cluster's pod network:
@@ -157,6 +172,8 @@ const hopwalk = new Hopwalk({
 ```
 
 Any pod can connect from that network, so the address is `WEAK`. A cluster can have more than one pod network, [as on GKE](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/multi-pod-cidr), and then all of them belong in `trust`. On Amazon EKS, pods [get their addresses from your VPC](https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html), so list the subnets that they run in.
+
+If your app has to know [whether a visitor used `https`](frameworks.md#http-or-https), send the ingress a made-up `X-Forwarded-Proto` and look at what arrives. When it is right anyway, add `protocol: "x-forwarded-proto"` to `reads`.
 
 ### Keep the visitor's address on the way in
 
@@ -308,6 +325,8 @@ const hopwalk = new Hopwalk({
 ```
 
 The address is `WEAK`, or `STRONG` if you can promise with `exclusive` that only the load balancer connects from there.
+
+Don't add `protocol` to `reads` here. A load balancer that only passes connections on writes no header, so you would read what the visitor wrote. Without it, `request.protocol` stays what your framework says, which is right when your app has the certificate.
 
 ## Cloudflare
 
@@ -576,6 +595,8 @@ To make it `STRONG`, let CloudFront send a secret header and let the load balanc
 
 CloudFront can also send a header called `CloudFront-Viewer-Address`. You don't need it, and it carries a port as well.
 
+If your app has to know [whether a visitor used `https`](frameworks.md#http-or-https), let CloudFront send [`CloudFront-Forwarded-Proto`](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/adding-cloudfront-headers.html), which you turn on in an origin request policy. Then write `reads: { forwardedFor: 1, protocol: "cloudfront-forwarded-proto" }`.
+
 ## AWS Lambda
 
 ```sh
@@ -750,7 +771,7 @@ const hopwalk = new Hopwalk({
       trust: ipRanges(["10.0.0.7"], {
         exclusive: "only the frontend server has this address",
       }),
-      reads: { forwardedFor: 1 },
+      reads: { forwardedFor: 1, protocol: "x-forwarded-proto" },
     }),
   ],
 });
@@ -758,7 +779,7 @@ const hopwalk = new Hopwalk({
 
 The address is `STRONG` because of `exclusive`, and `WEAK` with `trust: ["10.0.0.7"]`.
 
-The frontend server finds out who its visitor is with settings of its own, and passes on that address:
+The frontend server finds out who its visitor is with settings of its own. `headersForNextService()` then gives you the headers for the API, with the visitor's address and whether they used `http` or `https`:
 
 ```ts
 import { fastifyAdapter } from "@hopwalk/adapter-fastify";
@@ -772,23 +793,91 @@ const app = Fastify();
 await app.register(hopwalkFastify);
 
 app.get("/", async (request) => {
-  const { visitor } = hopwalkFastify.resolve(request);
-  const answer = await fetch("http://api.internal:4000/", {
-    headers: visitor === undefined ? {} : { "X-Forwarded-For": visitor.ip },
-  });
+  const headers = hopwalkFastify.resolve(request).headersForNextService();
+  const answer = await fetch("http://api.internal:4000/", { headers });
   return answer.json();
 });
 
 await app.listen({ port: 3000 });
 ```
 
-Never pass on the header that came in. A visitor can write it, and the API would take whatever address they made up. The API can't see how sure the frontend server was either, so give `minimumAssurance` there the strength that the API needs. Here it is left out, which means `STRONG`.
+Never pass on the header that came in. A visitor can write it, and the API would take whatever address they made up. Use these headers only for services of your own, because anyone else would learn your visitor's address.
+
+The address is that of the `visitor`, and without one the API gets none. The API can't see how sure the frontend server was. So give `minimumAssurance` on the frontend server the strength that the API needs, which is `STRONG` when you leave it out as here. If you write `WEAK` there, take the address for `WEAK` in the API too, by leaving `exclusive` out.
 
 If the calls go through a load balancer in front of the API, the frontend server comes after it in the list, with `required: false`. Visitors who call the API directly are then found as well.
 
 When the frontend server calls for itself, as in a scheduled job, there is no visitor. It sends no `X-Forwarded-For`, so the API finds none either, and hopwalk reports `REPORT_MISSING`. If the frontend server connects straight to the API, you can keep that out of your alerts: give those calls a `User-Agent` of their own and name it in [`healthCheck`](../reference/settings.md#healthcheck). Behind a load balancer that isn't possible, because `healthCheck` works only for the first proxy. Leave `REPORT_MISSING` from the frontend server out of your alerts there.
 
 If the API wants the address of the frontend server itself, as for an allow-list, leave the server out of `proxies` and let it send no `X-Forwarded-For` at all. With the header, it looks like [a proxy missing from your settings](../how-it-works.md#a-proxy-missing-from-your-settings), and its address is only `WEAK`.
+
+### Pass a whole request on
+
+An app that hands requests on to another service is a proxy itself, and the service behind it needs the settings above. Give `headersForNextService` the headers of the request. It takes out `Connection` and those that say who the visitor is, whoever wrote them, and leaves the rest as it is. In Fastify, [`@fastify/http-proxy`](https://github.com/fastify/fastify-http-proxy) has a place for it:
+
+```sh
+pnpm add @fastify/http-proxy
+```
+
+```ts
+import httpProxy from "@fastify/http-proxy";
+import { fastifyAdapter } from "@hopwalk/adapter-fastify";
+import Fastify from "fastify";
+import { Hopwalk } from "hopwalk";
+
+const hopwalkFastify = fastifyAdapter(new Hopwalk()); // with your own settings
+
+const app = Fastify();
+await app.register(hopwalkFastify);
+await app.register(httpProxy, {
+  upstream: "http://orders.internal:3000",
+  prefix: "/orders",
+  replyOptions: {
+    rewriteRequestHeaders: (request, headers) =>
+      hopwalkFastify.resolve(request).headersForNextService(headers),
+  },
+});
+```
+
+For WebSockets the package asks [another function](https://github.com/fastify/fastify-http-proxy#wsclientoptions), `rewriteRequestHeaders` in `wsClientOptions`, and sends only the cookie until you write one. Let it return `hopwalkFastify.resolve(request).headersForNextService({ cookie: request.headers.cookie })`. The request is its second argument.
+
+In Express, [`http-proxy-middleware`](https://github.com/chimurai/http-proxy-middleware) has already copied the visitor's headers when it calls your code. So first take away what `headersForNextService` leaves out:
+
+```sh
+pnpm add http-proxy-middleware
+```
+
+```ts
+import { expressAdapter } from "@hopwalk/adapter-express";
+import express from "express";
+import { Hopwalk } from "hopwalk";
+import { createProxyMiddleware } from "http-proxy-middleware";
+
+const hopwalkExpress = expressAdapter(new Hopwalk()); // with your own settings
+
+const app = express();
+app.use(hopwalkExpress);
+app.use(
+  "/orders",
+  createProxyMiddleware<express.Request>({
+    target: "http://orders.internal:3000",
+    on: {
+      proxyReq: (outgoing, req) => {
+        const result = hopwalkExpress.resolve(req);
+        const kept = result.headersForNextService(req.headers);
+        for (const name of Object.keys(req.headers)) {
+          if (!(name in kept)) outgoing.removeHeader(name);
+        }
+        for (const [name, value] of Object.entries(result.headersForNextService())) {
+          outgoing.setHeader(name, value);
+        }
+      },
+    },
+  }),
+);
+```
+
+[The reference](../reference/result.md#headersfornextservice) says which headers go and which stay. A secret that your own proxy sends stays, for example.
 
 ## Another proxy
 
@@ -800,6 +889,8 @@ The second is how it passes on the visitor's address, which tells you what to wr
 
 - `{ forwardedFor: 1 }` when it adds the address to the end of `X-Forwarded-For`, or `2` when it adds two
 - `{ header: "x-real-ip" }` when it writes the address to a separate header
+
+If your app has to know [whether a visitor used `https`](frameworks.md#http-or-https), look for a header with `http` or `https` as well, and add it to `reads` as `protocol`.
 
 If it writes a port after the address, as in `203.0.113.7:4711`, add `allowPort: true` to the proxy. If it is the outermost one, facing the internet, add [`edge: true`](../reference/settings.md#edge), so that hopwalk refuses private addresses from it.
 

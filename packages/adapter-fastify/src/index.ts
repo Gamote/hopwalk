@@ -66,7 +66,8 @@ function trustProxySetting(app: FastifyLike | undefined): unknown {
  * fastify.register(hopwalkFastify)` before the routes, then `hopwalkFastify.resolve(request)` in a
  * route or a hook. It adds an `onRequest` hook to the instance that registers it, outside
  * encapsulation, so routes in child scopes are covered too; a request the hook did not see is built
- * late, with one warning. With a declared `requestType`, Fastify's request is passed as
+ * late, with one warning. `request.protocol` says what the visitor used, `"http"` or `"https"`, and stays
+ * Fastify's own where hopwalk doesn't know it. With a declared `requestType`, Fastify's request is passed as
  * `input.request`. On the first request it warns when Fastify trusts every proxy, or is given a number
  * of them.
  */
@@ -92,6 +93,16 @@ export function fastifyAdapter<Proxies extends readonly AnyProxy[], Req>(
     registeredOn = instance;
     instance.addHook("onRequest", (request, _reply, next) => {
       adapter.capture(request);
+      const own = Object.getOwnPropertyDescriptor(request, "protocol");
+      const before = own
+        ? Object.defineProperty({}, "protocol", own)
+        : Object.getPrototypeOf(request);
+      // On each request, because Fastify refuses a decorator of this name when `trustProxy` is on. It
+      // leaves one of the app's own that can't be replaced, where Object.defineProperty would throw.
+      Reflect.defineProperty(request, "protocol", {
+        configurable: true,
+        get: () => adapter.resolve(request).protocol ?? Reflect.get(before, "protocol", request),
+      });
       next();
     });
     done();

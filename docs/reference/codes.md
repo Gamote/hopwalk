@@ -88,6 +88,7 @@ A warning tells you about a mistake in your code or your settings. You get each 
 | `FRAMEWORK_COUNTS_PROXIES` <a name="framework_counts_proxies"></a>           | Your framework trusts a number of proxies, whoever connects.       |
 | `UNEXPECTED_ERROR` <a name="unexpected_error"></a>                           | A function you gave hopwalk failed, and the warning has its error. |
 | `PROXY_NOT_IN_SETTINGS` <a name="proxy_not_in_settings"></a>                 | A proxy seems to be missing from your settings.                    |
+| `PROTOCOL_MISSING` <a name="protocol_missing"></a>                           | A proxy doesn't say whether a visitor used `http` or `https`.      |
 | `FORWARDED_FOR_TOO_HIGH` <a name="forwarded_for_too_high"></a>               | A proxy adds fewer addresses than its `forwardedFor` says.         |
 | `MOST_REQUESTS_WITHOUT_ADDRESS` <a name="most_requests_without_address"></a> | More than half of the requests end without an address.             |
 

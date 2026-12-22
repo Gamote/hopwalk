@@ -1,4 +1,4 @@
-import { Hopwalk, proxy } from "hopwalk";
+import { exclusiveConnection, Hopwalk, proxy } from "hopwalk";
 import { describe, expect, it } from "vitest";
 import { awsLambdaInput } from "./index.js";
 
@@ -33,6 +33,7 @@ describe("awsLambdaInput", () => {
       address: "203.0.113.7",
       forwardedFor: 0,
     });
+    expect(input.protocol).toBe("https");
     expect(input.headers.get("X-Test")).toBe("a,b");
     expect(input.headers.get("x-empty")).toBe("");
     expect(input.headers.get("absent")).toBeNull();
@@ -51,6 +52,7 @@ describe("awsLambdaInput", () => {
       address: "203.0.113.7",
       forwardedFor: 0,
     });
+    expect(input.protocol).toBe("https");
     expect(input.headers.get("x-test")).toBe("a, b");
     expect(input.headers.get("host")).toBe("example.com");
   });
@@ -67,10 +69,11 @@ describe("awsLambdaInput", () => {
     ["single headers", { headers: { "x-forwarded-for": "1.1.1.1, 203.0.113.7" } }],
     ["lists of headers", { multiValueHeaders: { "x-forwarded-for": ["1.1.1.1", "203.0.113.7"] } }],
   ])(
-    "reads a load balancer's event with %s: no address, since the event has none",
+    "reads a load balancer's event with %s: no address and no protocol, since the event has none",
     (_, headers) => {
       const input = awsLambdaInput({ requestContext: { elb }, ...headers });
       expect(input.connection).toEqual({ kind: "PLATFORM", name: "aws-lambda", forwardedFor: 0 });
+      expect(input.protocol).toBeUndefined();
       expect(input.headers.get("x-forwarded-for")).toBe("1.1.1.1, 203.0.113.7");
     },
   );
@@ -115,6 +118,27 @@ describe("a header the event has under two spellings", () => {
     const who = new Hopwalk({ proxies: [front] }).resolve(awsLambdaInput(event));
     expect(who.client).toBeUndefined();
     expect(who.stoppedAt).toEqual({ proxy: "front", reason: "INTERNAL_ERROR" });
+  });
+
+  it("costs only the protocol when it is the one that says it", () => {
+    const alb = proxy({
+      name: "alb",
+      trust: exclusiveConnection("only the load balancer may invoke the function"),
+      reads: { forwardedFor: 1, protocol: "x-forwarded-proto" },
+    });
+    const event = {
+      requestContext: { elb },
+      headers: {
+        "x-forwarded-for": "203.0.113.7",
+        "X-Forwarded-Proto": "https",
+        "x-forwarded-proto": "http",
+      },
+    };
+    const result = new Hopwalk({ proxies: [alb], onWarning: () => {} }).resolve(
+      awsLambdaInput(event),
+    );
+    expect(result.client?.ip).toBe("203.0.113.7");
+    expect([result.fullyTrusted, result.protocol]).toEqual([true, undefined]);
   });
 
   it("changes nothing when no proxy reads it", () => {

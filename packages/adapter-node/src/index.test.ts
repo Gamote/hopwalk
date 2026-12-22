@@ -89,6 +89,18 @@ describe("nodeInput on a real socket", () => {
     expect(JSON.parse(body)).toEqual({ header: null, trailers: ["X-Forwarded-For", "192.0.2.1"] });
   });
 
+  it("gives the protocol of this connection, whatever a header claims", async () => {
+    const server = await serve((req) => {
+      const { remoteAddress } = req.socket;
+      const encrypted = { rawHeaders: req.rawHeaders, socket: { remoteAddress, encrypted: true } };
+      return [nodeInput(req).protocol, nodeInput(encrypted).protocol];
+    });
+    const { port } = server.address() as net.AddressInfo;
+    const body = await rawRequest({ port }, ["X-Forwarded-Proto: ftp"]);
+    server.close();
+    expect(JSON.parse(body)).toEqual(["http", "https"]);
+  });
+
   it("gives a Unix socket when the server that received the request listens on one", async () => {
     const socketPath = path.join(dir, "unix.sock");
     const server = http.createServer((req, res) =>

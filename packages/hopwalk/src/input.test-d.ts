@@ -33,6 +33,8 @@ test("the connection is an object of one of the forms, and headers have Fetch's 
       },
       headers: { get: (name: string) => (name === "x" ? "y" : null) },
     },
+    { connection: { kind: "TCP", address: "203.0.113.7" }, headers, protocol: "https" },
+    { connection: { kind: "TCP", address: "203.0.113.7" }, headers, protocol: undefined },
     unreadableInput(),
   ]);
 });
@@ -42,6 +44,8 @@ test("an input outside the forms does not compile, and only the library makes th
   assertType<HopwalkInput>({ connection: "203.0.113.7", headers });
   // @ts-expect-error headers are required
   assertType<HopwalkInput>({ connection: { kind: "TCP" } });
+  // @ts-expect-error the protocol is http or https, without the colon of a URL
+  assertType<HopwalkInput>({ connection: { kind: "TCP" }, headers, protocol: "https:" });
   // @ts-expect-error a platform start says which platform
   assertType<HopwalkInput>({ connection: { kind: "PLATFORM" }, headers });
   assertType<HopwalkInput>({

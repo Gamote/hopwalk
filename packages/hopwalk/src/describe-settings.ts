@@ -2,7 +2,7 @@ import { Assurance } from "./assurance.js";
 import type { Position, ProxyDef } from "./define-proxy.js";
 import { WhenNotFirst } from "./proxy-spec.js";
 import { type Reachability, strongIsReachable } from "./reachability.js";
-import type { Settings } from "./settings.js";
+import { proxyDefs, type Settings } from "./settings.js";
 import { describeTrust } from "./trust.js";
 
 function describeReads(proxy: ProxyDef): string {
@@ -14,6 +14,9 @@ function describeReads(proxy: ProxyDef): string {
       `X-Forwarded-For, ${proxy.reads.forwardedFor} ${proxy.reads.forwardedFor === 1 ? "entry" : "entries"}`,
     );
   if (proxy.reads.proxyProtocol) parts.push("the PROXY protocol source");
+  if (proxy.protocol !== undefined) parts.push("the protocol by its own function");
+  else if (proxy.reads.protocol !== undefined)
+    parts.push(`the protocol in ${proxy.reads.protocol}`);
   return parts.length === 0 ? "nothing" : parts.join("; ");
 }
 
@@ -86,6 +89,16 @@ export function describeSettings(settings: Settings, reachability: Reachability)
   if (strongIsReachable(reachability))
     lines.push(
       `on a platform such as AWS Lambda, no client is ${Assurance.STRONG} unless the connection says treatAsStrong`,
+    );
+  const silent = proxyDefs(settings.positions)
+    .filter(
+      ({ name, protocol, reads }) =>
+        reachability.has(name) && protocol === undefined && reads.protocol === undefined,
+    )
+    .map(({ name }) => name);
+  if (silent.length > 0)
+    lines.push(
+      `protocol is undefined for a client via: ${silent.join(", ")}, because reads.protocol is left out`,
     );
   lines.push(
     settings.minimumAssurance === Assurance.WEAK

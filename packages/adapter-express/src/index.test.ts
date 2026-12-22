@@ -139,6 +139,105 @@ describe("expressAdapter on a real server", () => {
   });
 });
 
+describe("req.protocol", () => {
+  const front = (protocol?: string) =>
+    new Hopwalk({
+      proxies: [
+        proxy({ name: "front", trust: ["10.10.0.0/16"], reads: { forwardedFor: 1, protocol } }),
+      ],
+    });
+  const viaFront = (protocol?: string) =>
+    expressAdapter(front(protocol), { input: fromLoadBalancer });
+  const lines = [
+    "X-Forwarded-For: 203.0.113.7",
+    "X-Forwarded-Proto: https",
+    "X-Real-Protocol: http",
+  ];
+  const around = (req: Parameters<typeof nodeInput>[0]): HopwalkInput => ({
+    ...nodeInput(req),
+    connection: { kind: ConnectionKind.TCP, address: "198.51.100.9" },
+  });
+
+  const put =
+    (descriptor: PropertyDescriptor): express.RequestHandler =>
+    (req, _res, next) => {
+      Object.defineProperty(req, "protocol", descriptor);
+      next();
+    };
+
+  it.each<[string, "http" | "https", readonly express.RequestHandler[], unknown?]>([
+    ["what the proxy says", "https", [viaFront("x-forwarded-proto")]],
+    [
+      "the app's own connection around the proxy",
+      "http",
+      [expressAdapter(front("x-forwarded-proto"), { input: around })],
+    ],
+    ["Express's own when no proxy says it", "http", [viaFront()]],
+    ["Express's own with trust proxy on", "https", [viaFront()], "loopback"],
+    [
+      "what the proxy says also with trust proxy on",
+      "http",
+      [viaFront("x-real-protocol")],
+      "loopback",
+    ],
+    ["Express's own when the proxy didn't say it", "http", [viaFront("x-scheme")]],
+    [
+      "that of the first of two adapters",
+      "https",
+      [viaFront("x-forwarded-proto"), viaFront("x-real-protocol")],
+    ],
+    [
+      "what the app put there before the adapter, when no proxy says it",
+      "https",
+      [put({ configurable: true, value: "https" }), viaFront()],
+    ],
+    [
+      "what a getter of the app says, when no proxy says it",
+      "https",
+      [put({ configurable: true, get: () => "https" }), viaFront()],
+    ],
+    [
+      "what the proxy says also when the app put something there",
+      "https",
+      [put({ configurable: true, value: "http" }), viaFront("x-forwarded-proto")],
+    ],
+    [
+      "the app's own when it can't be replaced",
+      "http",
+      [put({ value: "http" }), viaFront("x-forwarded-proto")],
+    ],
+  ])("is %s", async (_, protocol, adapters, trustProxy) => {
+    const app = express();
+    const inner = express();
+    app.set("trust proxy", trustProxy ?? false);
+    inner.set("trust proxy", trustProxy ?? false);
+    app.use(...(adapters as express.RequestHandler[]));
+    app.use(inner);
+    inner.get("/who", (req, res) => {
+      res.json({ protocol: req.protocol, secure: req.secure });
+    });
+    const server = await listen(app);
+    const [body] = await rawRequests(server.port, [lines]);
+    await server.close();
+    expect(JSON.parse(body)).toEqual({ protocol, secure: protocol === "https" });
+  });
+});
+
+it("leaves req.protocol open to the app, which can put its own there", async () => {
+  const app = express();
+  app.use(expressAdapter(chain(), { input: fromLoadBalancer }), (req, _res, next) => {
+    Object.defineProperty(req, "protocol", { value: "https" });
+    next();
+  });
+  app.get("/who", (req, res) => {
+    res.json(req.secure);
+  });
+  const server = await listen(app);
+  const [body] = await rawRequests(server.port, [cdnLines]);
+  await server.close();
+  expect(body).toBe("true");
+});
+
 describe("expressAdapter registered after the routes", () => {
   it("builds the results late and warns once", async () => {
     const onWarning = vi.fn();

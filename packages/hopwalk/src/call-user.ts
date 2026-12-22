@@ -68,7 +68,7 @@ export class Call {
   readonly what: string;
   protected readonly env: ProxyEnv;
 
-  constructor(env: ProxyEnv, kind: "trust" | "read" | "view") {
+  constructor(env: ProxyEnv, kind: "trust" | "read" | "view" | "protocol") {
     this.env = env;
     this.what = `the ${kind} function of ${env.def.name}`;
   }

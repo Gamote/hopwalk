@@ -2,6 +2,7 @@ import type { HeaderSource } from "./input.js";
 import { type IpBytes, parseAddress } from "./ip-parse.js";
 
 export const FORWARDED_FOR = "x-forwarded-for";
+export const FORWARDED_PROTO = "x-forwarded-proto";
 
 /** The headers in which proxies, CDNs and hosts send the visitor's address, and that `reads` can take. */
 export const ADDRESS_HEADERS: readonly string[] = [
@@ -18,6 +19,36 @@ export const ADDRESS_HEADERS: readonly string[] = [
   "fly-client-ip",
   "x-vercel-forwarded-for",
   "x-envoy-external-address",
+];
+
+/**
+ * Every header that tells a service behind the app something about the visitor: their address, or the
+ * protocol or host they used. Beside these it is each one that begins with `x-forwarded`.
+ */
+export const VISITOR_HEADERS: readonly string[] = [
+  ...ADDRESS_HEADERS,
+  "forwarded",
+  "forwarded-for",
+  "x-original-forwarded-for",
+  "x-original-for",
+  "x-cluster-client-ip",
+  "x-remote-ip",
+  "x-remote-addr",
+  "cf-connecting-ipv6",
+  "cf-pseudo-ipv4",
+  "x-azure-clientip",
+  "x-appengine-user-ip",
+  "x-nf-client-connection-ip",
+  "proxy-client-ip",
+  "wl-proxy-client-ip",
+  "x-proxyuser-ip",
+  "x-original-proto",
+  "x-original-host",
+  "x-scheme",
+  "x-url-scheme",
+  "front-end-https",
+  "cf-visitor",
+  "cloudfront-forwarded-proto",
 ];
 
 /** Those that more than one product writes, so that they don't tell which proxy a request came through. */

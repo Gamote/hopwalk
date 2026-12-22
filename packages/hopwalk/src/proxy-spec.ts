@@ -82,6 +82,8 @@ interface ProxySpecBase<
     readonly proxyProtocol?: P | undefined;
     /** Declared by a proxy that reads a single header and appends nothing to X-Forwarded-For. */
     readonly appendsForwardedFor?: false | undefined;
+    /** The header in which this proxy writes `http` or `https` on every request, whatever the visitor sent. */
+    readonly protocol?: string | undefined;
   };
   readonly anomalies?: (C & NoCoreCodes<C>) | undefined;
   readonly reasons?: (readonly R[] & NoCoreReasons<R>) | undefined;
@@ -104,6 +106,15 @@ interface ProxySpecBase<
   readonly repeats?: boolean | undefined;
   /** Who handed it the request? */
   read(at: ReadContext<H, V, keyof C & string, R, F, P, IntegrityCodes<C>>): Report;
+  /**
+   * The protocol, `http` or `https`, for a proxy that writes it in a form of its own, such as JSON. It
+   * reads headers declared in `values`, and it wins over `reads.protocol`, which then only says which
+   * header this proxy overwrites. `isFirst` is true when no other proxy stood between it and the app.
+   */
+  protocol?(
+    at: Pick<ViewContext<H, V>, "value"> &
+      Pick<TrustContext<string, string, string>, "isFirst" | "connection">,
+  ): string | undefined;
   /** Plain data for `who.at(name).view`, computed only when the read gave a report. */
   view?(at: ViewContext<H, V>): View;
 }
@@ -254,7 +265,11 @@ export function checkEdge(value: unknown, proxy: string): ProxyDef["edge"] {
 /** The ranges in which a proxy can repeat, or why it can't, as the end of a sentence about it. */
 export function repeatRanges(
   plan: TrustPlan | undefined,
-  { headers, forwardedFor, proxyProtocol }: Omit<ProxyDef["reads"], "values" | "appendsNothing">,
+  {
+    headers,
+    forwardedFor,
+    proxyProtocol,
+  }: Pick<ProxyDef["reads"], "headers" | "forwardedFor" | "proxyProtocol">,
 ): IpRanges | string {
   if (plan?.kind !== "ranges")
     return "its trust has to be ranges and nothing else: any other check would take what the visitor wrote in X-Forwarded-For for one more proxy. Give a proxy that sends a secret an entry of its own";

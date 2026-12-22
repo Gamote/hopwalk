@@ -40,6 +40,11 @@ export const WarningCode = {
   FORWARDED_FOR_TOO_HIGH: "FORWARDED_FOR_TOO_HIGH",
   /** More than half of the requests that named a visitor in a header ended without an address. */
   MOST_REQUESTS_WITHOUT_ADDRESS: "MOST_REQUESTS_WITHOUT_ADDRESS",
+  /**
+   * The app asked for `protocol`, and the proxy that should say it didn't, or another one overwrote its
+   * header.
+   */
+  PROTOCOL_MISSING: "PROTOCOL_MISSING",
 } as const;
 export type WarningCode = (typeof WarningCode)[keyof typeof WarningCode];
 

@@ -108,9 +108,18 @@ export type Connection =
   | PlatformConnection
   | UnreadableConnection;
 
+/** The protocol of a request, written as the frameworks write it. */
+export type Protocol = "http" | "https";
+
 export interface BaseInput {
   readonly connection: Connection;
   readonly headers: HeaderSource;
+  /**
+   * How this connection itself was made: `"https"` when your own server has the certificate, or on a
+   * platform that takes nothing else. Never from a header: a proxy in the settings reads those, with
+   * `reads.protocol`.
+   */
+  readonly protocol?: "http" | "https" | undefined;
 }
 
 /**

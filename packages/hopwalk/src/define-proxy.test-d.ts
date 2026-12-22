@@ -89,6 +89,10 @@ test("the README's example, every member of the three contexts, and a trust decl
       if (appended === undefined) return at.proxySource();
       return at.value("x-edge-port") ? at.forwardedFor(1, { allowPort: true }) : client;
     },
+    protocol: (at) => {
+      expectTypeOf(at.isFirst).toEqualTypeOf<boolean>();
+      return at.isFirst && at.connection.kind === "TCP" ? at.value("x-edge-port") : undefined;
+    },
     view: (at) => ({
       reported: at.report,
       alt: at.parsed("x-edge-alt"),
@@ -293,6 +297,21 @@ test("a read and a view use only what the definition declares", () => {
     read: (at) => at.header("x-gw"),
     // @ts-expect-error an undeclared value
     view: (at) => ({ other: at.value("x-other") }),
+  });
+  defineProxy({
+    ...gw,
+    trust: (at) => at.inRanges(ranges2),
+    read: (at) => at.header("x-gw"),
+    // @ts-expect-error an undeclared value for the protocol
+    protocol: (at) => at.value("x-other"),
+  });
+  defineProxy({
+    ...gw,
+    // @ts-expect-error the same mistake: TypeScript 7 also fails the overload on this line
+    trust: (at) => at.inRanges(ranges2),
+    read: (at) => at.header("x-gw"),
+    // @ts-expect-error a boolean is not a protocol
+    protocol: (at) => at.isFirst,
   });
 });
 

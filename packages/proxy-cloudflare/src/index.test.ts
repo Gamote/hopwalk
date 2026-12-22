@@ -1,14 +1,17 @@
 import { cloudflareRanges } from "@hopwalk/ranges-cloudflare";
 import {
+  type AnyProxy,
   ConfigErrorCode,
   ConnectionKind,
   credential,
   Hopwalk,
   type HopwalkInput,
+  type HopwalkWarning,
   ipRanges,
   proxy,
+  WarningCode,
 } from "hopwalk";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { cloudflare, PseudoIpv4 } from "./index.js";
 
 const loadBalancer = proxy({
@@ -388,6 +391,127 @@ describe("Workers", () => {
       through(cloudflare({ trust: cloudflareRanges }), { ...forged, headers: withoutWorker })
         .fullyTrusted,
     ).toBe(true);
+  });
+});
+
+describe("the protocol", () => {
+  const cdn = cloudflare({ trust: cloudflareRanges });
+  const alb = proxy({
+    name: "load-balancer",
+    trust: ["10.10.0.0/16"],
+    reads: { forwardedFor: 1, protocol: "x-forwarded-proto" },
+  });
+  const onLambda = (address: string) => ({
+    kind: ConnectionKind.PLATFORM,
+    name: "aws-lambda",
+    address,
+  });
+  const visitor = (scheme: string) => `{"scheme":"${scheme}"}`;
+  /** The protocol of a visitor who came through Cloudflare, and what a warning says about it. */
+  function protocolOf(
+    proxies: readonly AnyProxy[],
+    connection: HopwalkInput["connection"],
+    headers: Record<string, string>,
+  ) {
+    const onWarning = vi.fn<(warning: HopwalkWarning) => void>();
+    const appended = proxies.length > 1 ? `${VISITOR}, ${EDGE}` : VISITOR;
+    const { client, protocol } = new Hopwalk({ proxies, onWarning }).resolve({
+      connection,
+      headers: new Headers({
+        "x-forwarded-for": appended,
+        "cf-connecting-ip": VISITOR,
+        ...headers,
+      }),
+    });
+    const warnings = onWarning.mock.calls
+      .filter(([{ code }]) => code === WarningCode.PROTOCOL_MISSING)
+      .map(([{ message }]) => /but (.*?), so/.exec(message)?.[1]);
+    return [client?.ip, protocol, ...warnings];
+  }
+  const direct = tcp(EDGE);
+  const behind = tcp("10.10.3.21");
+
+  it.each<
+    [string, readonly AnyProxy[], HopwalkInput["connection"], Record<string, string>, string]
+  >([
+    [
+      "alone",
+      [cdn],
+      direct,
+      { "x-forwarded-proto": "https", "cf-visitor": visitor("http") },
+      "https",
+    ],
+    ["alone, over http", [cdn], direct, { "x-forwarded-proto": "http" }, "http"],
+    [
+      "in front of a load balancer that it calls over http",
+      [alb, cdn],
+      behind,
+      { "x-forwarded-proto": "http", "cf-visitor": visitor("https") },
+      "https",
+    ],
+    [
+      "in front of a load balancer that it calls over https",
+      [alb, cdn],
+      behind,
+      { "x-forwarded-proto": "https", "cf-visitor": visitor("http") },
+      "http",
+    ],
+    [
+      "in front of a load balancer, with spaces as on Cloudflare's page",
+      [alb, cdn],
+      behind,
+      { "x-forwarded-proto": "http", "cf-visitor": '{ "scheme":"https"}' },
+      "https",
+    ],
+    [
+      "in front of AWS Lambda, where AWS stands in between",
+      [cdn],
+      onLambda(EDGE),
+      { "x-forwarded-proto": "https", "cf-visitor": visitor("http") },
+      "http",
+    ],
+  ])("is the visitor's when Cloudflare stands %s", (_, proxies, connection, headers, expected) => {
+    expect(protocolOf(proxies, connection, headers)).toEqual([VISITOR, expected]);
+  });
+
+  it.each<
+    [string, readonly AnyProxy[], HopwalkInput["connection"], Record<string, string>, string]
+  >([
+    ["no header", [cdn], direct, {}, "x-forwarded-proto didn't come"],
+    [
+      "only the load balancer's header",
+      [alb, cdn],
+      behind,
+      { "x-forwarded-proto": "https" },
+      "cf-visitor didn't come",
+    ],
+    ...[
+      '"https"',
+      "https",
+      visitor("ftp"),
+      '{"scheme":"https","scheme":"http"}',
+      "{",
+      `x${visitor("https")}`,
+      `${visitor("https")}x`,
+    ].map(
+      (
+        text,
+      ): [
+        string,
+        readonly AnyProxy[],
+        HopwalkInput["connection"],
+        Record<string, string>,
+        string,
+      ] => [
+        `a CF-Visitor of ${text}`,
+        [alb, cdn],
+        behind,
+        { "cf-visitor": text },
+        "cf-visitor says neither",
+      ],
+    ),
+  ])("is undefined with a warning for %s", (_, proxies, connection, headers, cause) => {
+    expect(protocolOf(proxies, connection, headers)).toEqual([VISITOR, undefined, cause]);
   });
 });
 

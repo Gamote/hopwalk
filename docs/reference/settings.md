@@ -125,6 +125,8 @@ Which one you need depends on what your proxy does:
 - `{ header: "x-real-ip" }` is for a proxy that writes the address to a separate header. It must overwrite what the visitor sent in that header.
 - `{ proxyProtocol: true }` is for a proxy that sends the [PROXY protocol](../guides/choose-your-setup.md#proxy-protocol). It works only for the first proxy.
 
+Each of them can have `protocol` as well, as in `{ forwardedFor: 1, protocol: "x-forwarded-proto" }`. It names the header in which the proxy writes whether it was called over `http` or `https`, and [Frameworks](../guides/frameworks.md#http-or-https) shows what you gain. The proxy must write that header on every request, whatever the visitor sent. In front of a function URL or an API Gateway on AWS Lambda, let it write one with another name than `X-Forwarded-Proto`. hopwalk doesn't believe that one there, because AWS stands between your proxy and your app. hopwalk reads the header only from the outermost proxy that a request came through, and accepts `ws` and `wss` too, which some proxies write for a WebSocket.
+
 hopwalk doesn't read the parts of a standard `Forwarded` header, such as `for=203.0.113.7`. Let the proxy write the address to `X-Forwarded-For` or to a header of its own.
 
 Never write a higher number in `forwardedFor` than your proxy adds, because hopwalk would then read an address that the visitor wrote. Say the proxy adds one and you wrote `2`. Most visitors send no `X-Forwarded-For`, and you get no address for them. But for a visitor who sends a made-up one, you get exactly that, and with `exclusive` it is even `STRONG`. The first honest visitor causes the warning [`FORWARDED_FOR_TOO_HIGH`](codes.md#warnings). To find the right number, send your app a request with `X-Forwarded-For: 192.0.2.1` and log the header. The addresses after this one were added by all your proxies together, and those of the proxy nearest to your app come last. Give each proxy only its own. Behind Cloudflare and nginx you see two, one from each, and nginx still gets `forwardedFor: 1`. If `192.0.2.1` is gone, one of the proxies replaced the header, and every address you see comes from them.
@@ -185,7 +187,7 @@ export const loadBalancer = awsAlb({
 });
 ```
 
-It reads the last address of `X-Forwarded-For` and recognizes the load balancer's health checks. Besides the [options of every proxy](#options-of-every-proxy), it takes [`allowPort`](#allowport), [`edge`](#edge) and [`repeats`](#repeats), for requests that pass several load balancers in the same subnets.
+It reads the last address of `X-Forwarded-For`, takes the visitor's [`protocol`](result.md#protocol) from `X-Forwarded-Proto`, and recognizes the load balancer's health checks. Besides the [options of every proxy](#options-of-every-proxy), it takes [`allowPort`](#allowport), [`edge`](#edge) and [`repeats`](#repeats), for requests that pass several load balancers in the same subnets.
 
 ## `cloudflare`
 
@@ -210,6 +212,8 @@ Besides the [options of every proxy](#options-of-every-proxy), it takes these:
 | `workerZones` | list of host names | none                  | Names the zones whose Workers may call your app |
 
 A zone is a domain in Cloudflare. Include your own in `workerZones` if one of your own Workers calls the app.
+
+It also knows the visitor's [`protocol`](result.md#protocol). When Cloudflare connects to your app itself, that is `X-Forwarded-Proto`. Behind another proxy or on a platform such as AWS Lambda it is `CF-Visitor`, because the other header was overwritten on the way.
 
 `cloudflareRangesAsOf` is the day on which the list of addresses was taken.
 

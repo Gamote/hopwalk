@@ -48,6 +48,7 @@ export { ipRanges } from "./ip-ranges.js";
 export type { SpecialRanges } from "./ip-special.js";
 export { specialRanges } from "./ip-special.js";
 export type { NonEmptyReason, UnionToIntersection } from "./literal-checks.js";
+export type { HeadersLike } from "./next-headers.js";
 export {
   type MergeExtra,
   type OneOfMember,

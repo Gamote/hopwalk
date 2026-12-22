@@ -73,6 +73,8 @@ export interface WalkSummary {
    */
   readonly isComplete: boolean;
   readonly records: ReadonlyMap<string, ProxyRecordData>;
+  /** The proxies that reported an address, nearest the app first, one that repeats once for each time. */
+  readonly used: readonly ProxyDef[];
   /** The names of the way that was taken, in order: each position, and after a `oneOf` its chosen member. */
   readonly listed: readonly string[];
   readonly views: ReadonlyMap<string, unknown>;
@@ -116,6 +118,7 @@ function ownHeaderCame(proxy: ProxyDef, others: readonly ProxyDef[], state: Requ
 export function walk(positions: readonly Position[], state: RequestState): WalkSummary {
   const records = new Map<string, ProxyRecordData>();
   const listed: string[] = [];
+  const used: ProxyDef[] = [];
   const views = new Map<string, unknown>();
   let notFullyTrusted = false;
   const result = (
@@ -124,7 +127,7 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
     isComplete = false,
   ): WalkSummary => {
     const fullyTrusted = caller !== undefined && !caller.infrastructure && !notFullyTrusted;
-    return { caller, stoppedAt, isComplete, records, listed, views, fullyTrusted };
+    return { caller, stoppedAt, isComplete, records, used, listed, views, fullyTrusted };
   };
   const internalError = (proxy: string): WalkSummary => {
     state.raise(AnomalyCode.INTERNAL_ERROR, { proxy });
@@ -326,6 +329,7 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
         if (next.notFullyTrusted) notFullyTrusted = true;
         state.cursor += proxy.reads.forwardedFor;
         known.push(next.ip);
+        used.push(proxy);
         return next;
       };
       let read = readNext();

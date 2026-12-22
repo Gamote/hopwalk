@@ -20,19 +20,21 @@ console.log(result.visitor?.ip); // 203.0.113.7
 
 Most apps need only `visitor`. The rest helps you to log a request, or to find out what went wrong with it:
 
-| Part                                 | What it gives you                                           |
-| ------------------------------------ | ----------------------------------------------------------- |
-| [`visitor`](#visitor)                | The visitor, if every check passed                          |
-| [`clientWith(options)`](#clientwith) | The same, for a strength that you choose on the spot        |
-| [`client`](#client)                  | The last address hopwalk reached, even after a failed check |
-| [`fullyTrusted`](#fullytrusted)      | Whether every check passed                                  |
-| [`stoppedAt`](#stoppedat)            | Where and why hopwalk stopped early                         |
-| [`anomalies`](#anomalies)            | What was wrong or unusual about the request                 |
-| [`proxies`](#proxies)                | What happened at each proxy                                 |
-| [`at(name)`](#atname)                | What happened at one proxy, with its extra data             |
-| [`connection`](#connection)          | How the request reached your app                            |
-| [`logFields()`](#logfields)          | The result as plain values for a logger                     |
-| [`explain()`](#explain)              | The result as text for people                               |
+| Part                                                | What it gives you                                               |
+| --------------------------------------------------- | --------------------------------------------------------------- |
+| [`visitor`](#visitor)                               | The visitor, if every check passed                              |
+| [`clientWith(options)`](#clientwith)                | The same, for a strength that you choose on the spot            |
+| [`protocol`](#protocol)                             | Whether they used `http` or `https`                             |
+| [`headersForNextService()`](#headersfornextservice) | The visitor's address and protocol for another service of yours |
+| [`client`](#client)                                 | The last address hopwalk reached, even after a failed check     |
+| [`fullyTrusted`](#fullytrusted)                     | Whether every check passed                                      |
+| [`stoppedAt`](#stoppedat)                           | Where and why hopwalk stopped early                             |
+| [`anomalies`](#anomalies)                           | What was wrong or unusual about the request                     |
+| [`proxies`](#proxies)                               | What happened at each proxy                                     |
+| [`at(name)`](#atname)                               | What happened at one proxy, with its extra data                 |
+| [`connection`](#connection)                         | How the request reached your app                                |
+| [`logFields()`](#logfields)                         | The result as plain values for a logger                         |
+| [`explain()`](#explain)                             | The result as text for people                                   |
 
 To write down the type of a result, see [The type of a result](#the-type-of-a-result).
 
@@ -54,6 +56,28 @@ Returns the visitor as well, for a place that needs another strength than your s
 [`minimumAssurance`](settings.md#minimumassurance) takes the same two values here as in the settings.
 
 Leave `requireFullyTrusted` alone if you can, because after a failed check the address may be a proxy's own.
+
+## `protocol`
+
+Is `"http"` or `"https"`, depending on what the [`client`](#client) used, or `undefined` when nobody says it. The outermost proxy that the request came through decides, with the header that its settings name as [`protocol`](settings.md#reads). For a request without a proxy it is the connection to your own app, and on AWS Lambda `"https"`, because [function URLs](https://docs.aws.amazon.com/lambda/latest/dg/urls-configuration.html) and [API Gateway](https://aws.amazon.com/api-gateway/faqs/) take nothing else.
+
+When the header is missing or was overwritten, hopwalk also warns with [`PROTOCOL_MISSING`](codes.md#warnings). When the settings name no header, it stays silent, and [`describeSettings()`](settings.md#describesettings) tells you.
+
+In a framework, `request.protocol` gives the same answer, and [falls back to the framework's own](../guides/frameworks.md#http-or-https). Like `visitor`, `protocol` is missing in a copy of the result.
+
+## `headersForNextService`
+
+Returns headers for a request to another service of yours: `X-Forwarded-For` with the address of [`visitor`](#visitor), and `X-Forwarded-Proto` with [`protocol`](#protocol). Each is left out when there is none.
+
+To pass a whole request on, call it with the headers of that request, as an object or as a Web `Headers`. You get them back by their lower-case names, without these:
+
+- `Forwarded`, and everything that begins with `X-Forwarded`, such as `X-Forwarded-Host`
+- the headers in which other proxies, CDNs and hosts name a visitor, such as `X-Real-IP` and `CF-Connecting-IP`
+- the headers that your settings read
+
+They go even when your own proxy wrote them, because the two headers above take their place. `Connection` goes as well, because a proxy on the way drops every header that it names, and a visitor could name these two. All others stay, and two of them may be ones that you don't want to pass on. One is a secret which a [`credential`](settings.md#credential) checks, since hopwalk doesn't see which header your check reads. The other is a header with a name of your own, such as `X-Visitor-Ip`, unless your settings read it. Remove them yourself if the other service shouldn't get them.
+
+[A frontend server that calls your API](../guides/choose-your-setup.md#a-frontend-server-that-calls-your-api) has examples for both.
 
 ## `client`
 

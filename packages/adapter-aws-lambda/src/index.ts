@@ -53,6 +53,8 @@ export function awsLambdaInput<const W extends string = never>(
         forwardedFor: awsAppended(texts.get("x-forwarded-for")?.[0], address) ? 1 : 0,
       },
       headers: headerSource(texts),
+      // A function URL and API Gateway take only HTTPS. A load balancer says in a header what it was.
+      ...(address === undefined ? {} : { protocol: "https" }),
     };
   } catch {
     return unreadableInput();

@@ -2,6 +2,7 @@ import {
   AnomalyClass,
   type CheckTrust,
   ConfigErrorCode,
+  ConnectionKind,
   type CredentialsOfTrust,
   defineProxy,
   HopwalkConfigError,
@@ -205,8 +206,9 @@ export function cloudflare<
     name: name as N,
     reads: {
       headers: VISITOR_IP_HEADERS,
-      values: ["cf-worker"],
+      values: ["cf-worker", "cf-visitor", "x-forwarded-proto"],
       forwardedFor: 1,
+      protocol: "x-forwarded-proto",
     },
     anomalies: {
       [CloudflareAnomalyCode.CLOUDFLARE_HEADERS_DISAGREE]: AnomalyClass.INTEGRITY,
@@ -215,6 +217,11 @@ export function cloudflare<
       [CloudflareAnomalyCode.CLOUDFLARE_WORKER]: AnomalyClass.INFO,
     },
     edge: true,
+    // Cloudflare writes both. A proxy or a platform between it and the app overwrites X-Forwarded-Proto.
+    protocol: (at) =>
+      at.isFirst && at.connection.kind !== ConnectionKind.PLATFORM
+        ? at.value("x-forwarded-proto")
+        : /^\{\s*"scheme"\s*:\s*"(https?)"\s*\}$/i.exec(at.value("cf-visitor") ?? "")?.[1],
     required,
     trust,
     treatAsStrong,

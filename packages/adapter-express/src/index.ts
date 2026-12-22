@@ -32,6 +32,9 @@ export interface ExpressAdapter<Proxies extends readonly AnyProxy[], Req> {
   resolve(req: ExpressAdapterRequest<Req>): ResultOfTypes<Proxies>;
 }
 
+/** The requests whose `protocol` is an adapter's answer. */
+const withProtocol = new WeakSet<object>();
+
 /** What the app set as Express's `trust proxy`. */
 function trustProxySetting(req: NodeRequestLike): unknown {
   const app = (req as { app?: { get?: unknown } }).app;
@@ -42,9 +45,11 @@ function trustProxySetting(req: NodeRequestLike): unknown {
  * The Express middleware: `const hopwalkExpress = expressAdapter(hopwalk)`, `app.use(hopwalkExpress)`
  * before the routes, then `hopwalkExpress.resolve(req)` in a route. It captures the input when each
  * request arrives, before the client can leave. `resolve(req)` builds the input late, and warns once,
- * for a request the middleware did not see. With a declared `requestType`, Express's request is
- * passed as `input.request`. On the first request it warns when Express trusts every proxy, or a number
- * of them, since the client can then choose what `req.ip` says.
+ * for a request the middleware did not see. `req.protocol` and `req.secure` say what the visitor used, and
+ * stay Express's own where hopwalk doesn't know it; after two adapters they are the first one's. With a
+ * declared `requestType`, Express's request is passed as `input.request`. On the first request it warns
+ * when Express trusts every proxy, or a number of them, since the client can then choose what `req.ip`
+ * says.
  */
 export function expressAdapter<Proxies extends readonly AnyProxy[], Req>(
   hopwalk: Hopwalk<Proxies, Req> & ExpressCompatible<Req>,
@@ -64,6 +69,17 @@ export function expressAdapter<Proxies extends readonly AnyProxy[], Req>(
   });
   const middleware = (req: NodeRequestLike, _res: unknown, next: (error?: unknown) => void) => {
     adapter.capture(req);
+    // From the first adapter only: a session reads it after the route, and it must not change until then.
+    if (!withProtocol.has(req)) {
+      withProtocol.add(req);
+      const own = Object.getOwnPropertyDescriptor(req, "protocol");
+      const before = own ? Object.defineProperty({}, "protocol", own) : Object.getPrototypeOf(req);
+      // Leaves one of the app's own that can't be replaced, where Object.defineProperty would throw.
+      Reflect.defineProperty(req, "protocol", {
+        configurable: true,
+        get: () => adapter.resolve(req).protocol ?? Reflect.get(before, "protocol", req),
+      });
+    }
     next();
   };
   return Object.assign(middleware, {

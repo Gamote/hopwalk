@@ -59,7 +59,9 @@ app.addHook("onRequest", async (request) => {
 
 Fastify calls a log serializer, and a [`frameworkErrors`](https://fastify.dev/docs/latest/Reference/Server/#frameworkerrors) handler for a URL it can't read, before any hook runs. `resolve` gives you the right address there too, but hopwalk logs the warning `ADAPTER_REGISTERED_LATE` once. You can ignore it if your adapter is in the right place.
 
-Don't use `request.ip`. Leave Fastify's own [`trustProxy`](https://fastify.dev/docs/latest/Reference/Server/#trustproxy) off as well, unless you need it for something else, such as `request.hostname`. If `trustProxy` trusts every proxy, `request.ip` is whatever the visitor writes. If it is a number, `request.ip` is your proxy's address, since Fastify [no longer counts proxies](https://github.com/advisories/GHSA-3m5p-2c4r-xxw2). hopwalk warns you about both.
+Don't use `request.ip`, and leave Fastify's own [`trustProxy`](https://fastify.dev/docs/latest/Reference/Server/#trustproxy) off. If `trustProxy` trusts every proxy, `request.ip` is whatever the visitor writes. If it is a number, `request.ip` is your proxy's address, since Fastify [no longer counts proxies](https://github.com/advisories/GHSA-3m5p-2c4r-xxw2). hopwalk warns you about both.
+
+You don't need `trustProxy` for `request.protocol`, because [hopwalk answers that](#http-or-https). For the right `request.hostname`, let your proxy pass on `Host`, as with [`proxy_set_header Host $host;`](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header) in nginx. With `trustProxy` on, visitors could choose the hostname themselves, because nginx also passes on the `X-Forwarded-Host` that they send.
 
 ## Express
 
@@ -118,6 +120,46 @@ createServer((req, res) => {
 ```
 
 The same works in a framework that hands you Node's request, with `nodeInput(ctx.req)` in [Koa](https://github.com/koajs/koa/blob/master/docs/api/context.md#ctxreq) and `nodeInput(c.env.incoming)` in [Hono on Node](https://hono.dev/docs/getting-started/nodejs#access-the-raw-node-js-apis).
+
+## http or https
+
+When your proxy takes care of `https`, your app itself sees plain `http`. A session package then sends no secure cookie, for example, and nobody can log in. With the Fastify and the Express adapter, `request.protocol` says what the visitor used. You only name the header in which your proxy writes it, as `protocol`:
+
+```ts
+import Fastify from "fastify";
+import { Hopwalk, proxy, specialRanges } from "hopwalk";
+import { fastifyAdapter } from "@hopwalk/adapter-fastify";
+
+const hopwalk = new Hopwalk({
+  proxies: [
+    proxy({
+      name: "nginx",
+      trust: specialRanges.loopback,
+      reads: { forwardedFor: 1, protocol: "x-forwarded-proto" },
+    }),
+  ],
+});
+
+const app = Fastify();
+await app.register(fastifyAdapter(hopwalk));
+
+app.addHook("onRequest", async (request, reply) => {
+  if (request.routeOptions.url === "/health") return;
+  if (request.protocol === "http") return reply.redirect(`https://shop.example.com${request.url}`);
+});
+```
+
+`awsAlb` and `cloudflare` know their header, so with them you write nothing. nginx and HAProxy write it only [when you tell them to](choose-your-setup.md#pass-on-https). Packages that ask for `request.protocol`, such as [`@fastify/session`](https://github.com/fastify/session) and [`express-session`](https://github.com/expressjs/session), get the right answer without a setting of their own. In Express, `req.secure` is right as well.
+
+The answer comes from the proxy that the visitor connected to. For someone who went around it, it comes from the connection to your app. When hopwalk doesn't know, `request.protocol` stays what your framework says, or what your app put there before. If the header is missing, or a second proxy has overwritten it, the warning [`PROTOCOL_MISSING`](troubleshooting.md#i-see-a-warning) tells you which proxy to change.
+
+A group of routes can have an adapter of its own, for example because visitors reach it through another proxy. In Fastify, `request.protocol` is that adapter's answer in the plugin with those routes. Express doesn't tell which router asks, so there `req.protocol` is the answer of the first adapter that the request passed. Ask the other one with `resolve(req).protocol`.
+
+If a CDN connects straight to your app, keep its address list [up to date](choose-your-setup.md#cloudflare) before you add such a redirect. hopwalk can't tell a request from a range that the list doesn't have from one that went around the CDN. It then goes by the connection to your app, and when that is `http`, the redirect sends the visitor in a circle.
+
+Leave the route of your health check out of the redirect. A load balancer often calls it over `http`, and one on AWS [counts only the status 200 as healthy](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/target-group-health-checks.html), unless you change that.
+
+Write the address of your app in its code, as in this example, and don't take it from the request. The visitor writes the host, so a link for a new password that is built from it [can lead somewhere else](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html).
 
 ## Health checks
 
@@ -276,6 +318,8 @@ export const unreadable = hopwalk.resolve(unreadableInput());
 | a platform called your code | `{ kind: ConnectionKind.PLATFORM, name }`                  |
 
 An address that arrives through a platform is `WEAK`, unless you add `treatAsStrong` with your reason to this last one.
+
+If your server has the certificate itself, add `protocol: "https"` beside `connection` and `headers`, so that [`protocol`](../reference/result.md#protocol) is right for visitors who come without a proxy. Take it from the connection and never from a header.
 
 ### Write an adapter
 

@@ -10,8 +10,8 @@ import type {
   Trust,
 } from "./trust.js";
 
-/** The three forms of `reads` on `proxy`; they exclude each other. */
-export type ProxyReads =
+/** The three forms of `reads` on `proxy`, which exclude each other, and what goes with each of them. */
+export type ProxyReads = (
   | {
       /** The proxy appended this many X-Forwarded-For entries; the leftmost of them is the address it saw. */
       readonly forwardedFor: number;
@@ -33,7 +33,14 @@ export type ProxyReads =
       readonly forwardedFor?: undefined;
       readonly header?: undefined;
       readonly appendsForwardedFor?: undefined;
-    };
+    }
+) & {
+  /**
+   * The header in which the proxy writes whether it was called over `http` or `https`, such as
+   * `x-forwarded-proto`. Only for a proxy that writes it on every request, whatever the visitor sent.
+   */
+  readonly protocol?: string | undefined;
+};
 
 export interface ProxyExtra<C, N extends string> {
   readonly codes: Record<never, never>;
@@ -139,6 +146,7 @@ export function proxy<
       forwardedFor,
       proxyProtocol,
       appendsForwardedFor,
+      protocol: reads.protocol,
     },
     read: (at) =>
       proxyProtocol

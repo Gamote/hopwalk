@@ -9,6 +9,7 @@ import {
   type Connection,
   ConnectionKind,
   type HopwalkInput,
+  type Protocol,
   type StartConnection,
   startConnection,
   type TrustConnection,
@@ -27,6 +28,8 @@ export interface ReadLog {
 /** The reading state of one request, shared by the walk and every user function. */
 export class RequestState {
   readonly headers: RequestHeaders;
+  /** The protocol of the app's own connection. */
+  readonly protocol: Protocol | undefined;
   readonly start: StartConnection;
   readonly publicConnection: Connection;
   /** What a proxy's check sees: the connection without the PROXY protocol source. */
@@ -45,13 +48,15 @@ export class RequestState {
 
   constructor(input: unknown, warnings: Warnings) {
     this.warnings = warnings;
-    const { connection, headers, request } = (
+    const { connection, headers, request, protocol } = (
       typeof input === "object" && input !== null ? input : {}
     ) as {
       connection?: unknown;
       headers?: unknown;
       request?: unknown;
+      protocol?: unknown;
     };
+    this.protocol = protocol === "http" || protocol === "https" ? protocol : undefined;
     this.start = startConnection(connection);
     this.cursor = this.start.kind === ConnectionKind.PLATFORM ? this.start.forwardedFor : 0;
     this.headers = new RequestHeaders(headers);
@@ -66,15 +71,12 @@ export class RequestState {
     this.requiredInput = Object.freeze({
       connection: this.publicConnection,
       headers: this.headers.view,
+      protocol: this.protocol,
     });
     this.userInput =
       request === undefined
         ? this.requiredInput
-        : (Object.freeze({
-            connection: this.publicConnection,
-            headers: this.headers.view,
-            request,
-          }) as HopwalkInput);
+        : (Object.freeze({ ...this.requiredInput, request }) as HopwalkInput);
   }
 
   forwardedFor(): ForwardedFor {

@@ -56,6 +56,21 @@ describe("defineProxy checks its declarations when it is called", () => {
       { reads: { headers: ["x-gateway-client"], values: ["X-Forwarded-For"] } },
       ConfigErrorCode.FORWARDED_FOR_AS_SINGLE_HEADER,
     ],
+    [
+      "a protocol header that is not a token",
+      { reads: { headers: ["x-gateway-client"], protocol: "x-forwarded-proto: https" } },
+      ConfigErrorCode.INVALID_NAME,
+    ],
+    [
+      "a protocol header that is not a text",
+      { reads: { headers: ["x-gateway-client"], protocol: true } },
+      ConfigErrorCode.INVALID_NAME,
+    ],
+    [
+      "a protocol that is not a function",
+      { protocol: "x-forwarded-proto" },
+      ConfigErrorCode.INVALID_OPTION,
+    ],
     ["forwardedFor of zero", { reads: { forwardedFor: 0 } }, ConfigErrorCode.INVALID_OPTION],
     [
       "forwardedFor that is not an integer",

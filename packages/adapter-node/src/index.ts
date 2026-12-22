@@ -8,7 +8,11 @@ import {
 
 /** The members of Node's `IncomingMessage` that `nodeInput` reads. Node's request satisfies it. */
 export interface NodeRequestLike {
-  readonly socket: { readonly remoteAddress?: string | undefined };
+  readonly socket: {
+    readonly remoteAddress?: string | undefined;
+    /** True on a TLS connection, which Node's own type names only there. */
+    readonly encrypted?: unknown;
+  };
   readonly rawHeaders: readonly string[];
 }
 
@@ -30,6 +34,7 @@ export function nodeInput(req: NodeRequestLike): HopwalkInput {
     return {
       connection: socketConnection(socket),
       headers: rawHeadersSource(rawHeaders as readonly string[]),
+      protocol: (socket as { encrypted?: unknown }).encrypted === true ? "https" : "http",
     };
   } catch {
     return unreadableInput();

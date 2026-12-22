@@ -27,6 +27,15 @@ describe("awsAlb", () => {
     });
   });
 
+  it("says whether the visitor used http or https", () => {
+    const headers = { "x-forwarded-for": "203.0.113.7" };
+    const protocols = ["https", "http"].map(
+      (protocol) =>
+        through(awsAlb({ trust: LB }), { ...headers, "x-forwarded-proto": protocol }).protocol,
+    );
+    expect(protocols).toEqual(["https", "http"]);
+  });
+
   it("takes the appended client port when declared", () => {
     const headers = { "x-forwarded-for": "203.0.113.7:51234" };
     expect(through(awsAlb({ trust: LB }), headers).stoppedAt?.reason).toBe("REPORT_INVALID");

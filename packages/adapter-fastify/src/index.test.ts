@@ -57,6 +57,124 @@ describe.each<[string, typeof StableFastify]>([
   ["the stable version", StableFastify],
   ["the next version", NextFastify as unknown as typeof StableFastify],
 ])("fastifyAdapter on %s", (_, Fastify) => {
+  describe("request.protocol", () => {
+    const front = (protocol?: string, onWarning?: (warning: { code: string }) => void) =>
+      new Hopwalk({
+        proxies: [
+          proxy({ name: "front", trust: ["10.10.0.0/16"], reads: { forwardedFor: 1, protocol } }),
+        ],
+        onWarning,
+      });
+    const HTTPS = { "x-forwarded-for": "203.0.113.7", "x-forwarded-proto": "https" };
+    const around = (raw: Parameters<typeof nodeInput>[0]): HopwalkInput => ({
+      ...nodeInput(raw),
+      connection: { kind: ConnectionKind.TCP, address: "198.51.100.9" },
+    });
+
+    it.each<[string, string, Parameters<typeof front>, object]>([
+      ["what the proxy says", "https", ["x-forwarded-proto"], {}],
+      [
+        "the app's own connection around the proxy",
+        "http",
+        ["x-forwarded-proto"],
+        { input: around },
+      ],
+      ["Fastify's own when no proxy says it", "http", [], {}],
+      ["Fastify's own with trustProxy on", "https", [], { trustProxy: ["127.0.0.1"] }],
+      [
+        "what the proxy says also with trustProxy on",
+        "http",
+        ["x-real-protocol"],
+        { trustProxy: ["127.0.0.1"] },
+      ],
+      [
+        "Fastify's own when the proxy didn't say it",
+        "http",
+        ["x-real-protocol", vi.fn()],
+        { headers: HTTPS },
+      ],
+      [
+        "what the app put there before the adapter, when no proxy says it",
+        "https",
+        [],
+        { own: { configurable: true, value: "https" } },
+      ],
+      [
+        "what a getter of the app says, when no proxy says it",
+        "https",
+        [],
+        { own: { configurable: true, get: () => "https" } },
+      ],
+      [
+        "what the proxy says also when the app put something there",
+        "https",
+        ["x-forwarded-proto"],
+        { own: { configurable: true, value: "http" } },
+      ],
+      [
+        "the app's own when it can't be replaced",
+        "http",
+        ["x-forwarded-proto"],
+        { own: { value: "http" } },
+      ],
+    ])(
+      "is %s",
+      async (_, expected, settings, {
+        input,
+        trustProxy,
+        headers,
+        own,
+      }: {
+        input?: typeof around;
+        trustProxy?: string[];
+        headers?: Record<string, string>;
+        own?: PropertyDescriptor;
+      }) => {
+        const app = Fastify({ trustProxy: trustProxy ?? false });
+        const seen: unknown[] = [];
+        const see = (request: FastifyRequest) => void seen.push(request.protocol);
+        if (own !== undefined)
+          app.addHook("onRequest", async (request) => {
+            Object.defineProperty(request, "protocol", own);
+          });
+        await app.register(
+          fastifyAdapter(front(...settings), { input: input ?? fromLoadBalancer }),
+        );
+        app.addHook("onRequest", async (request) => see(request));
+        app.addHook("onSend", async (request) => see(request));
+        await app.register(
+          async (child) => void child.get("/who", async (request) => see(request)),
+        );
+        await app.inject({
+          url: "/who",
+          headers: headers ?? { ...HTTPS, "x-real-protocol": "http" },
+        });
+        await app.close();
+        expect(seen).toEqual([expected, expected, expected]);
+      },
+    );
+
+    it.each<[string, string | undefined, string]>([
+      ["that of the plugin's own adapter in its routes", "x-real-protocol", "http"],
+      ["the app's when the plugin's own adapter doesn't know it", undefined, "https"],
+    ])("is %s", async (_, inPlugin, expected) => {
+      const adapter = (protocol?: string) =>
+        fastifyAdapter(front(protocol), { input: fromLoadBalancer });
+      const app = Fastify();
+      await app.register(adapter("x-forwarded-proto"));
+      app.get("/outside", (request) => request.protocol);
+      await app.register(async (plugin) => {
+        await plugin.register(adapter(inPlugin));
+        plugin.get("/inside", (request) => request.protocol);
+      });
+      const headers = { ...HTTPS, "x-real-protocol": "http" };
+      const outside = await app.inject({ url: "/outside", headers });
+      const inside = await app.inject({ url: "/inside", headers });
+      await app.close();
+      expect([outside.body, inside.body]).toEqual(["https", expected]);
+    });
+  });
+
   it("resolves on a real socket, with two lines of one header joined", async () => {
     const app = Fastify();
     const adapter = fastifyAdapter(chain(), { input: fromLoadBalancer });

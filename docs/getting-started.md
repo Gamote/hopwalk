@@ -110,13 +110,14 @@ The request didn't come through the load balancer, so hopwalk has no reason to b
 connection: TCP 127.0.0.1
 proxy load-balancer: NOT_TRUSTED
 client: 127.0.0.1 via connection, STRONG
+protocol: http via connection
 fully trusted: no
 stopped at: load-balancer, NOT_TRUSTED
 see https://github.com/Gamote/hopwalk/blob/main/docs/guides/troubleshooting.md#not_trusted
 anomaly: REQUIRED_PROXY_NOT_TRUSTED, INTEGRITY (proxy load-balancer)
 ```
 
-`client` is the last address that hopwalk reached, here your own machine. It is `STRONG`, because nobody can make up the address of a connection, but it didn't come through the load balancer. That is why the next line says `fully trusted: no`, and why there is no `visitor`. The words in capitals are [codes](reference/codes.md) that you can look up.
+`client` is the last address that hopwalk reached, here your own machine. It is `STRONG`, because nobody can make up the address of a connection, but it didn't come through the load balancer. That is why `fully trusted` says `no`, and why there is no `visitor`. The words in capitals are [codes](reference/codes.md) that you can look up.
 
 ## 4. Write your own settings
 
