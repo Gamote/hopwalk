@@ -201,15 +201,21 @@ For any other header, such as `CF-IPCountry`, read the request yourself once `cl
 
 ## `oneOf`
 
-Groups alternatives, such as two CDNs, when each request comes through one of them. [Cloudflare or Fastly](../guides/choose-your-setup.md#cloudflare-or-fastly) has an example.
+Groups alternatives when each request comes through one of them, such as [one of two CDNs](../guides/choose-your-setup.md#cloudflare-or-fastly) or [one of two ways to your app](../guides/choose-your-setup.md#two-ways-to-your-app).
 
 | Option     | Type                | Default         | What it does                             |
 | ---------- | ------------------- | --------------- | ---------------------------------------- |
 | `name`     | text                | you must set it | Names the group in the result            |
-| `members`  | list of proxies     | you must set it | Names the proxies                        |
+| `members`  | list                | you must set it | Names the alternatives                   |
 | `required` | boolean or function | `true`          | Works as on a proxy, for the whole group |
 
-The members can't have a `required` of their own. In the result, `result.at(name).view?.chosen` is the name of the proxy that the request came through, or `undefined` if it came through none.
+A member is a proxy, or a list of proxies that stand one behind the other, the nearest to your app first. For a list, hopwalk looks at its first proxy to see whether the request came this way, and then goes on to the others as in `proxies`.
+
+A member can't have a `required` of its own, and neither can the first proxy of a list. The others in the list can.
+
+Exactly one member has to fit. When a request fits two, it gets no address, and the anomaly is [`AMBIGUOUS_PROXY`](codes.md#anomalies). Two members can share their addresses only when you tell them apart by a [`credential`](#credential) each.
+
+In the result, `result.at(name).view?.chosen` is the name of the proxy that the request came through, or `undefined` if it came through none. For a list, it is the name of its first proxy.
 
 ## What `trust` takes
 

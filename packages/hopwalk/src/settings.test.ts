@@ -4,6 +4,7 @@ import { acme, acmeRanges, loadBalancer } from "../test/example-proxies.js";
 import { headersOf } from "../test/walk-helpers.js";
 import {
   AnomalyClass,
+  type AnyProxy,
   ConfigErrorCode,
   ConnectionKind,
   credential,
@@ -214,6 +215,48 @@ describe("the settings are checked at construction", () => {
           }),
       ),
     ).toBe(ConfigErrorCode.POSITIONAL_READ_BEYOND);
+  });
+
+  describe("each way through a oneOf by itself", () => {
+    const at = (name: string, second: number, reads: object, extra: object = {}) =>
+      proxy({ name, trust: [`10.${second}.0.0/16`], reads, ...extra } as never);
+    const positional = at("positional", 1, { forwardedFor: 1 });
+    const edge = at("edge", 2, { forwardedFor: 1 }, { edge: true });
+    const single = at("single", 3, { header: "x-single" });
+    const last = at("last", 4, { header: "x-last" });
+    const socket = proxy({
+      name: "socket",
+      trust: exclusiveConnection("only nginx has access to the socket"),
+      reads: { forwardedFor: 1 },
+    });
+    const wayIn = (...members: readonly unknown[]) =>
+      oneOf({ name: "way-in", members: members as never }) as AnyProxy;
+
+    it.each<[string, readonly AnyProxy[], string]>([
+      ["a list, outermost first", [wayIn([edge, positional], last)], "POSITIONAL_READ_BEYOND"],
+      [
+        "a list with a single header before a positional read",
+        [wayIn([single, positional], last)],
+        "HEADER_READ_BEFORE_POSITIONAL",
+      ],
+      [
+        "a list that ends in an edge",
+        [wayIn([last, edge], single), positional],
+        "POSITIONAL_READ_BEYOND",
+      ],
+      ["a socket further out in a list", [wayIn([last, socket], single)], "FIRST_PROXY_ONLY"],
+      ["a socket behind another proxy", [last, wayIn(socket, single)], "FIRST_PROXY_ONLY"],
+    ])("refuses %s", (_, proxies, code) => {
+      expect(configErrorCode(() => new Hopwalk({ proxies }))).toBe(code);
+    });
+
+    it.each<[string, readonly AnyProxy[]]>([
+      ["an edge and a positional read", [wayIn(edge, positional)]],
+      ["a single header and a positional read", [wayIn(single, [positional, last])]],
+      ["a socket and a proxy with an address", [wayIn([socket, edge], positional)]],
+    ])("accepts %s that are on different ways", (_, proxies) => {
+      expect(configErrorCode(() => new Hopwalk({ proxies }))).toBeUndefined();
+    });
   });
 
   it("lets an edge with allowPrivate report a private address", () => {

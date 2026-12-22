@@ -30,7 +30,7 @@ Below are all functions by name, each with a link to the place that explains it.
 | [`exclusiveConnection()`](settings.md#exclusiveconnection)                        | Your app listens on a Unix socket, or a platform such as Lambda calls it |
 | [`credential()`](settings.md#credential)                                          | The proxy proves who it is with a secret or a certificate                |
 | [`requestType()`](settings.md#credential)                                         | A `credential` looks at your framework's request                         |
-| [`oneOf()`](settings.md#oneof)                                                    | Each request comes through one of several proxies, such as two CDNs      |
+| [`oneOf()`](settings.md#oneof)                                                    | Each request comes through one of two CDNs, or on one of two ways        |
 | [`nodeInput()`](../guides/frameworks.md#nodes-own-server)                         | You use Node's own server, or another framework on Node                  |
 | [`awsLambdaInput()`](../guides/choose-your-setup.md#aws-lambda)                   | Your app runs on AWS Lambda                                              |
 | [`defineProxy()`](../guides/write-a-proxy.md#read-the-address-with-your-own-code) | Only your own code can read the address that a proxy sends               |

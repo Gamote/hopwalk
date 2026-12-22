@@ -591,6 +591,245 @@ describe("oneOf", () => {
   });
 });
 
+describe("a list of proxies as a member of a oneOf", () => {
+  const VISITOR = "203.0.113.7";
+  const COLLEAGUE = "10.80.1.7";
+  const STRANGER = "198.51.100.4";
+  const CDN = "172.68.4.9";
+  const reads = { forwardedFor: 1 } as const;
+  const balancer = loadBalancer({ trust: ["10.10.0.0/16"] });
+  const cdn = proxy({ name: "cdn", trust: ["172.64.0.0/13"], reads: { header: "x-cdn-client" } });
+  const gatewayRanges = ipRanges(["10.50.0.0/16"], { exclusive: "only the gateway's subnet" });
+  const gateway = proxy({ name: "gateway", trust: gatewayRanges, reads });
+  const at = (name: string, range: string, required?: boolean) =>
+    proxy({ name, trust: [range], reads, required });
+  const wayIn = (...members: readonly unknown[]) =>
+    oneOf({ name: "way-in", members: members as never });
+  const settings = [wayIn([balancer, cdn], gateway)];
+  const missed = (name: string, ip: string) => ({
+    caller: { ip },
+    stopped: { proxy: name, reason: "NOT_TRUSTED" },
+    codes: ["REQUIRED_PROXY_NOT_TRUSTED"],
+  });
+
+  interface Case {
+    readonly proxies?: readonly unknown[];
+    readonly from: string;
+    readonly forwarded?: string;
+    readonly headers?: Record<string, string>;
+    readonly caller?: object;
+    readonly listed: readonly string[];
+    readonly stopped?: object;
+    readonly codes?: readonly string[];
+  }
+  it.each<[string, Case]>([
+    [
+      "through all proxies of the list",
+      {
+        from: "10.10.3.21",
+        forwarded: `192.0.2.1, ${VISITOR}, ${CDN}`,
+        caller: { ip: VISITOR, assurance: "WEAK" },
+        listed: ["way-in", "load-balancer", "cdn"],
+      },
+    ],
+    [
+      "through the single proxy",
+      {
+        from: "10.50.0.9",
+        forwarded: COLLEAGUE,
+        caller: { ip: COLLEAGUE, assurance: "STRONG" },
+        listed: ["way-in", "gateway"],
+      },
+    ],
+    [
+      "around the outer proxy of the list",
+      {
+        from: "10.10.3.21",
+        forwarded: `192.0.2.1, ${STRANGER}`,
+        listed: ["way-in", "load-balancer", "cdn"],
+        ...missed("cdn", STRANGER),
+      },
+    ],
+    ["around everything", { from: STRANGER, listed: ["way-in"], ...missed("way-in", STRANGER) }],
+    [
+      "from the health check of the list's first proxy",
+      {
+        from: "10.10.3.21",
+        headers: { "user-agent": "Health-Check/1" },
+        caller: { ip: "10.10.3.21" },
+        listed: ["way-in", "load-balancer"],
+        stopped: { proxy: "load-balancer", reason: "STARTED_AT_PROXY" },
+        codes: ["STARTED_AT_PROXY"],
+      },
+    ],
+    [
+      "through two proxies on each way",
+      {
+        proxies: [wayIn([balancer, cdn], [gateway, at("vpn", "10.60.0.0/16")])],
+        from: "10.50.0.9",
+        forwarded: `${COLLEAGUE}, 10.60.0.2`,
+        caller: { ip: COLLEAGUE },
+        listed: ["way-in", "gateway", "vpn"],
+      },
+    ],
+    [
+      "with an optional proxy in the list that was skipped",
+      {
+        proxies: [wayIn([balancer, at("inner", "10.11.0.0/16", false), cdn], gateway)],
+        from: "10.10.3.21",
+        forwarded: `${VISITOR}, ${CDN}`,
+        caller: { ip: VISITOR },
+        listed: ["way-in", "load-balancer", "inner", "cdn"],
+      },
+    ],
+    [
+      "through a proxy that both ways share, and then a list",
+      {
+        proxies: [
+          balancer,
+          wayIn(cdn, [at("shield", "192.0.2.0/25"), at("edge", "198.51.100.128/25")]),
+        ],
+        from: "10.10.3.21",
+        forwarded: `${VISITOR}, 198.51.100.200, 192.0.2.9`,
+        caller: { ip: VISITOR },
+        listed: ["load-balancer", "way-in", "shield", "edge"],
+      },
+    ],
+    [
+      "around the outer step of that list",
+      {
+        proxies: [
+          balancer,
+          wayIn(cdn, [at("shield", "192.0.2.0/25"), at("edge", "198.51.100.128/25")]),
+        ],
+        from: "10.10.3.21",
+        forwarded: `${STRANGER}, 192.0.2.9`,
+        listed: ["load-balancer", "way-in", "shield", "edge"],
+        ...missed("edge", STRANGER),
+      },
+    ],
+    [
+      "through what comes after the oneOf, behind the list",
+      {
+        proxies: [
+          wayIn([balancer, at("inner", "10.11.0.0/16")], gateway),
+          at("front", "192.0.2.0/25"),
+        ],
+        from: "10.10.3.21",
+        forwarded: `${VISITOR}, 192.0.2.9, 10.11.0.2`,
+        caller: { ip: VISITOR },
+        listed: ["way-in", "load-balancer", "inner", "front"],
+      },
+    ],
+    [
+      "through what comes after the oneOf, behind the single proxy",
+      {
+        proxies: [
+          wayIn([balancer, at("inner", "10.11.0.0/16")], gateway),
+          at("front", "192.0.2.0/25"),
+        ],
+        from: "10.50.0.9",
+        forwarded: `${VISITOR}, 192.0.2.9`,
+        caller: { ip: VISITOR },
+        listed: ["way-in", "gateway", "front"],
+      },
+    ],
+    [
+      "with a oneOf inside the list",
+      {
+        proxies: [
+          wayIn(
+            [
+              balancer,
+              oneOf({ name: "cdns", members: [cdn, at("other", "192.0.2.0/25")] }),
+              at("front", "192.0.2.128/25"),
+            ],
+            gateway,
+          ),
+        ],
+        from: "10.10.3.21",
+        forwarded: `${VISITOR}, 192.0.2.200, 192.0.2.9`,
+        caller: { ip: VISITOR },
+        listed: ["way-in", "load-balancer", "cdns", "other", "front"],
+      },
+    ],
+    [
+      "from an address that begins both ways",
+      {
+        proxies: [
+          wayIn(
+            [balancer, cdn],
+            [proxy({ name: "part", trust: ["10.10.3.0/24", "10.70.0.0/16"], reads }), gateway],
+          ),
+        ],
+        from: "10.10.3.21",
+        forwarded: `${VISITOR}, ${CDN}`,
+        listed: ["way-in"],
+        stopped: { proxy: "way-in", reason: "AMBIGUOUS_PROXY" },
+        codes: ["AMBIGUOUS_PROXY"],
+      },
+    ],
+  ])("%s", (_, { proxies = settings, from, forwarded, headers, ...expected }) => {
+    const result = walkThrough(proxies, {
+      connection: tcp(from),
+      headers: {
+        "x-cdn-client": VISITOR,
+        ...(forwarded === undefined ? {} : { "x-forwarded-for": forwarded }),
+        ...headers,
+      },
+    });
+    expect(result.caller).toEqual(expected.caller && expect.objectContaining(expected.caller));
+    expect(result.listed).toEqual(expected.listed);
+    expect(result.stoppedAt).toEqual(expected.stopped);
+    expect(result.codes).toEqual(expected.codes ?? []);
+  });
+
+  it("names the first proxy of the chosen list, and gives the oneOf that proxy's record", () => {
+    const result = walkThrough(settings, {
+      connection: tcp("10.10.3.21"),
+      headers: { "x-forwarded-for": `${VISITOR}, ${CDN}`, "x-cdn-client": VISITOR },
+    });
+    expect(result.views["way-in"]).toEqual({ chosen: "load-balancer" });
+    expect(result.records["way-in"]).toMatchObject({ status: "TRUSTED", reported: CDN });
+    expect(result.records["cdn"]).toMatchObject({ status: "TRUSTED", reported: VISITOR });
+    expect(result.records["gateway"]).toMatchObject({ status: "NOT_TRUSTED" });
+  });
+
+  it("tells two ways with the same ranges apart by a secret of each", () => {
+    const known = (name: string) =>
+      proxy({
+        name,
+        trust: [
+          ipRanges(["10.10.0.0/16"]),
+          credential("secret", (input) => input.headers.get("x-secret") === name),
+        ],
+        reads,
+      });
+    const proxies = [wayIn([known("public"), cdn], known("internal"))];
+    const through = (secret: string, forwarded: string) =>
+      walkThrough(proxies, {
+        connection: tcp("10.10.3.21"),
+        headers: { "x-secret": secret, "x-forwarded-for": forwarded, "x-cdn-client": VISITOR },
+      }).caller;
+    expect(through("public", CDN)).toMatchObject({ ip: VISITOR, via: "cdn" });
+    expect(through("internal", COLLEAGUE)).toMatchObject({ ip: COLLEAGUE, via: "internal" });
+  });
+
+  it("begins one way at a Unix socket and the other at an ordinary connection", () => {
+    const socket = proxy({
+      name: "socket",
+      trust: exclusiveConnection("only nginx has access to the socket"),
+      reads,
+    });
+    const proxies = [wayIn([socket, cdn], gateway)];
+    const headers = { "x-forwarded-for": `${COLLEAGUE}, ${CDN}`, "x-cdn-client": VISITOR };
+    const bySocket = { connection: { kind: ConnectionKind.UNIX_SOCKET }, headers };
+    expect(walkThrough(proxies, bySocket).caller).toMatchObject({ ip: VISITOR, via: "cdn" });
+    const byAddress = { connection: tcp("10.50.0.9"), headers: { "x-forwarded-for": COLLEAGUE } };
+    expect(walkThrough(proxies, byAddress).caller).toMatchObject({ ip: COLLEAGUE, via: "gateway" });
+  });
+});
+
 describe("an anomaly a proxy's check raises", () => {
   const watchful = (passes: boolean) =>
     defineProxy({
@@ -1004,6 +1243,16 @@ describe("a header of an optional proxy that the request didn't come through", (
         headers: written,
         names: ["member"],
         client: MISSING_RANGE,
+      },
+    ],
+    [
+      "in a oneOf, by the second proxy of a list",
+      {
+        proxies: [oneOf({ name: "front", members: [[balancer, member], other], required: false })],
+        from: STRANGER,
+        headers: written,
+        names: ["member"],
+        client: STRANGER,
       },
     ],
     [

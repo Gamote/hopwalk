@@ -5,8 +5,9 @@ import {
   findPosition,
   type HopwalkProxy,
   makeProxy,
+  type NamesOfProxy,
+  type Position,
   type ProxyDef,
-  type ProxyNames,
   type ProxyOf,
   type RequestOfProxy,
   type UniqueProxies,
@@ -15,19 +16,42 @@ import {
 import type { NeedsRequest } from "./input.js";
 import type { Simplify, UnionToIntersection } from "./literal-checks.js";
 import { checkName, checkRequired, type RequiredOption, uniqueNames } from "./proxy-spec.js";
+import { allNames } from "./settings.js";
 
 /** A `oneOf` position as the library holds it. */
 export interface OneOfDef {
   readonly kind: "one-of";
   readonly name: string;
-  readonly members: readonly ProxyDef[];
+  readonly members: readonly OneOfMemberDef[];
   readonly required: RequiredOption | undefined;
 }
+/** A member, a single proxy too, as a list: the proxy whose check chooses it, then what is further out. */
+type OneOfMemberDef = readonly [ProxyDef, ...Position[]];
 
-/** A `oneOf` position's view: the member whose check passed. */
+/** A `oneOf` position's view: the member whose check passed, by the name of its first proxy. */
 export interface OneOfView<Member extends string> {
   readonly chosen: Member | undefined;
 }
+
+/** A member of a `oneOf`: a proxy, or a list of them one behind the other, nearest the app first. */
+export type OneOfMember = AnyProxy | readonly AnyProxy[];
+/** Every proxy of the members, those inside their lists included. */
+export type OneOfProxies<M extends readonly unknown[]> = M extends readonly [
+  infer First,
+  ...infer Rest,
+]
+  ? First extends readonly AnyProxy[]
+    ? [...First, ...OneOfProxies<Rest>]
+    : First extends AnyProxy
+      ? [First, ...OneOfProxies<Rest>]
+      : never
+  : [];
+/** The name a member is chosen by. A list whose order the compiler doesn't know gives all its names. */
+type MemberName<T> = T extends readonly [infer First, ...unknown[]]
+  ? NamesOfProxy<First>
+  : T extends readonly (infer P)[]
+    ? NamesOfProxy<P>
+    : NamesOfProxy<T>;
 
 export interface MergeExtra<M extends readonly AnyProxy[]> {
   readonly codes: Simplify<UnionToIntersection<ExtraOfProxy<M[number]>["codes"]>>;
@@ -39,16 +63,19 @@ type MergeRequest<M extends readonly AnyProxy[]> = UnionToIntersection<
 >;
 
 /**
- * Two or more proxies at one position (Cloudflare or another CDN), with a name and a `required` of its
- * own; members take none. Every member's check runs and exactly one must pass: none is a failed check
- * at `name`, two or more stop the walk with `AMBIGUOUS_PROXY`. A member at the first position counts as first.
+ * Two or more members at one position (Cloudflare or another CDN), with a name and a `required` of its
+ * own. A member is a proxy, or a list of proxies one behind the other, nearest the app first: a whole
+ * way to the app. The check of every member runs, for a list that of its first proxy, and exactly one
+ * must pass: none is a failed check at `name`, two or more stop the walk with `AMBIGUOUS_PROXY`. The
+ * rest of the chosen list then stands at this position. The proxy that chooses a member takes no
+ * `required`; those behind it do. A member at the first position counts as first.
  */
 export function oneOf<
   const N extends string,
-  const M extends readonly [AnyProxy, AnyProxy, ...AnyProxy[]],
+  const M extends readonly [OneOfMember, OneOfMember, ...OneOfMember[]],
 >(options: {
   readonly name: N;
-  readonly members: M & UniqueProxies<readonly [HopwalkProxy<N>, ...M]>;
+  readonly members: M & UniqueProxies<readonly [HopwalkProxy<N>, ...OneOfProxies<M>]>;
   /**
    * Whether every request must come through a member, default true: a request that skips
    * it is then not fully trusted. With `false`, a mistyped range in `trust` can return the proxy's
@@ -56,9 +83,9 @@ export function oneOf<
    */
   readonly required?: RequiredOption | undefined;
 }): ProxyOf<
-  ViewsOf<M> & { readonly [K in N]: OneOfView<ProxyNames<M>> },
-  MergeRequest<M>,
-  MergeExtra<M>
+  ViewsOf<OneOfProxies<M>> & { readonly [K in N]: OneOfView<MemberName<M[number]>> },
+  MergeRequest<OneOfProxies<M>>,
+  MergeExtra<OneOfProxies<M>>
 > {
   if (typeof options !== "object" || options === null)
     throw new HopwalkConfigError(ConfigErrorCode.INVALID_OPTION, "oneOf takes { name, members }");
@@ -72,25 +99,10 @@ export function oneOf<
   if (members.length < 2)
     throw new HopwalkConfigError(
       ConfigErrorCode.ONE_OF_TOO_SMALL,
-      `${name} holds fewer than two proxies`,
+      `${name} holds fewer than two members${Array.isArray(members[0]) ? "; a list is one member, with its proxies one behind the other" : ""}`,
     );
-  const defs = members.map((member) => {
-    const position = findPosition(member);
-    if (position === undefined || position.kind !== "proxy") {
-      throw new HopwalkConfigError(
-        ConfigErrorCode.INVALID_OPTION,
-        `a member of ${name} is not a single proxy`,
-      );
-    }
-    if (position.required !== undefined) {
-      throw new HopwalkConfigError(
-        ConfigErrorCode.ONE_OF_MEMBER_REQUIRED,
-        `${position.name} in ${name} has its own required; give it to the oneOf`,
-      );
-    }
-    return position;
-  });
-  uniqueNames([name, ...defs.map((def) => def.name)], "name", name);
+  const defs = members.map((member: unknown) => memberDef(member, name));
+  uniqueNames([name, ...defs.flatMap(allNames)], "name", name);
   const def: OneOfDef = Object.freeze({
     kind: "one-of",
     name,
@@ -98,4 +110,32 @@ export function oneOf<
     required: checkRequired(required, name),
   });
   return makeProxy(def);
+}
+
+function memberDef(member: unknown, name: string): OneOfMemberDef {
+  const list: readonly unknown[] = Array.isArray(member) ? member : [member];
+  const [first, ...further] = list.map((item) => {
+    const position = findPosition(item);
+    if (position !== undefined) return position;
+    throw new HopwalkConfigError(
+      ConfigErrorCode.INVALID_OPTION,
+      `a member of ${name} is neither a proxy nor a list of proxies`,
+    );
+  });
+  if (first === undefined)
+    throw new HopwalkConfigError(
+      ConfigErrorCode.INVALID_OPTION,
+      `a member of ${name} is an empty list`,
+    );
+  if (first.kind !== "proxy")
+    throw new HopwalkConfigError(
+      ConfigErrorCode.INVALID_OPTION,
+      `a member of ${name} begins with the oneOf ${first.name}; it begins with a single proxy, whose check chooses it`,
+    );
+  if (first.required !== undefined)
+    throw new HopwalkConfigError(
+      ConfigErrorCode.ONE_OF_MEMBER_REQUIRED,
+      `${first.name} in ${name} has its own required; give it to the oneOf`,
+    );
+  return [first, ...further];
 }

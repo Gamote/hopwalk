@@ -35,21 +35,36 @@ export function weakProxies(positions: readonly Position[]): ReadonlySet<string>
  * that can tag infrastructure or make a result not fully trusted is assumed not to.
  */
 export function computeReachability(positions: readonly Position[]): Reachability {
-  let states: { via: string; path: Assurance }[] = [{ via: CONNECTION, path: Assurance.STRONG }];
-  for (const position of positions) {
-    const next = new Map<string, { via: string; path: Assurance }>();
-    // Past a proxy that isn't required, the next one is checked with the same address.
-    if (position.required === false || typeof position.required === "function")
-      for (const state of states) next.set(`${state.via}|${state.path}`, state);
-    for (const state of states)
-      for (const proxy of proxyDefs([position]))
-        for (const assurance of possibleAssurances(proxy)) {
-          const path = weakest(state.path, assurance);
-          next.set(`${proxy.name}|${path}`, { via: proxy.name, path });
-        }
-    states = [...next.values()];
-  }
   const byVia = new Map<string, Set<Assurance>>();
-  for (const { via, path } of states) byVia.set(via, (byVia.get(via) ?? new Set()).add(path));
+  for (const { via, path } of reached([{ via: CONNECTION, path: Assurance.STRONG }], positions))
+    byVia.set(via, (byVia.get(via) ?? new Set()).add(path));
   return byVia;
+}
+
+/** Where a walk can be: the proxy that was used last, and the assurance up to there. */
+interface Reached {
+  readonly via: string;
+  readonly path: Assurance;
+}
+
+function reached(from: readonly Reached[], positions: readonly Position[]): readonly Reached[] {
+  let states = from;
+  for (const position of positions) {
+    const used =
+      position.kind === "one-of"
+        ? position.members.flatMap((member) => reached(states, member))
+        : states.flatMap(({ path }) =>
+            possibleAssurances(position).map((assurance) => ({
+              via: position.name,
+              path: weakest(path, assurance),
+            })),
+          );
+    // Past a proxy that isn't required, the next one is checked with the same address.
+    const next =
+      position.required === false || typeof position.required === "function"
+        ? [...states, ...used]
+        : used;
+    states = [...new Map(next.map((state) => [`${state.via}|${state.path}`, state])).values()];
+  }
+  return states;
 }

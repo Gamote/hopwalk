@@ -18,7 +18,7 @@ import {
   weakProxies,
 } from "./reachability.js";
 import { RequestState } from "./request-state.js";
-import type { Settings } from "./settings.js";
+import { proxyDefs, type Settings } from "./settings.js";
 import { StopReason } from "./stop-reason.js";
 import { walk } from "./walk.js";
 import type { Warnings } from "./warnings.js";
@@ -135,11 +135,9 @@ function strongly(headers: HeaderSource): () => HeaderSource {
 /** The address headers that no proxy of the settings declares. */
 function unreadHeaders(positions: readonly Position[]): readonly string[] {
   const read = new Set<string>();
-  for (const position of positions) {
-    for (const { reads } of position.kind === "proxy" ? [position] : position.members) {
-      if (reads.forwardedFor > 0) read.add(FORWARDED_FOR);
-      for (const header of [...reads.headers, ...reads.values]) read.add(header);
-    }
+  for (const { reads } of proxyDefs(positions)) {
+    if (reads.forwardedFor > 0) read.add(FORWARDED_FOR);
+    for (const header of [...reads.headers, ...reads.values]) read.add(header);
   }
   return ADDRESS_HEADERS.filter((header) => !read.has(header));
 }

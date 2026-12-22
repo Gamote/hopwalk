@@ -54,6 +54,19 @@ function describeRequired(required: Position["required"]): string {
   return "required";
 }
 
+function describePosition(position: Position, head: string, indent: string): string[] {
+  if (position.kind === "proxy")
+    return describeProxy(position, position.required ?? true, head, indent);
+  return [
+    `${head}${position.name}, one of:`,
+    ...position.members.flatMap(([first, ...further]) => [
+      ...describeProxy(first, undefined, `${indent}- `, `${indent}  `),
+      ...further.flatMap((next) => describePosition(next, `${indent}  then `, `${indent}       `)),
+    ]),
+    `${indent}${describeRequired(position.required)}`,
+  ];
+}
+
 export function describeSettings(settings: Settings, reachability: Reachability): string {
   const lines: string[] = [];
   if (settings.positions.length === 0) {
@@ -61,16 +74,7 @@ export function describeSettings(settings: Settings, reachability: Reachability)
   } else {
     lines.push("proxies, nearest the app first:");
     settings.positions.forEach((position, index) => {
-      if (position.kind === "one-of") {
-        lines.push(`  ${index + 1}. ${position.name}, one of:`);
-        for (const member of position.members)
-          lines.push(...describeProxy(member, undefined, "     - ", "       "));
-        lines.push(`     ${describeRequired(position.required)}`);
-      } else {
-        lines.push(
-          ...describeProxy(position, position.required ?? true, `  ${index + 1}. `, "     "),
-        );
-      }
+      lines.push(...describePosition(position, `  ${index + 1}. `, "     "));
     });
   }
   const vias = [...reachability].map(

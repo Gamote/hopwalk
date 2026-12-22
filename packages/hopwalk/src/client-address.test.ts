@@ -443,6 +443,23 @@ describe("explain()", () => {
       ],
       "x-forwarded-for",
     ],
+    [
+      "a oneOf with a list whose second proxy reads one",
+      [
+        oneOf({
+          name: "front",
+          required: false,
+          members: [
+            [
+              proxy({ name: "nginx", trust: ["10.1.0.0/16"], reads: { forwardedFor: 1 } }),
+              proxy({ name: "cdn", trust: ["10.2.0.0/16"], reads: { header: "cf-connecting-ip" } }),
+            ],
+            proxy({ name: "gateway", trust: ["10.3.0.0/16"], reads: { forwardedFor: 1 } }),
+          ],
+        }),
+      ],
+      "x-real-ip",
+    ],
   ])("names the address headers that no setting reads: %s", (_, proxies, names) => {
     const who = new Hopwalk({ proxies }).resolve({
       connection: tcp("198.51.100.4"),

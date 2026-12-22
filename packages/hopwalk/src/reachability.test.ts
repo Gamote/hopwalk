@@ -60,6 +60,27 @@ describe("which assurances a chain can reach", () => {
       { socket: ["STRONG"], edge: ["WEAK"] },
     ],
     [
+      "a list gives its last proxy, and what isn't required there may be skipped",
+      [
+        oneOf({
+          name: "way-in",
+          members: [
+            [lb, proxy({ name: "edge", ...shared })],
+            [socket, proxy({ name: "inner", ...shared, required: false })],
+          ],
+        }),
+      ],
+      { edge: ["WEAK"], socket: ["STRONG"], inner: ["WEAK"] },
+    ],
+    [
+      "what follows a oneOf follows each of its lists",
+      [
+        oneOf({ name: "way-in", members: [[lb, proxy({ name: "edge", ...shared })], gateway] }),
+        proxy({ name: "last", trust: ["203.0.113.0/24"], reads: { forwardedFor: 1 } }),
+      ],
+      { last: ["WEAK"] },
+    ],
+    [
       "a proxy trusted by a function may give STRONG or WEAK",
       [gateway],
       { gateway: ["STRONG", "WEAK"] },

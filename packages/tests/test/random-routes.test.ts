@@ -31,51 +31,60 @@ interface Machine {
   readonly exclusive: boolean;
 }
 interface Place {
-  readonly machines: readonly Machine[];
+  /** One machine, or for a `oneOf` those of each member, nearest the app first. */
+  readonly members: readonly (readonly Machine[])[];
   readonly required: boolean;
-  /** The machine that the request comes through here, if any. */
-  readonly used: Machine | undefined;
+  /** The machines that the request comes through here: those of one member, only its first ones, or none. */
+  readonly used: readonly Machine[];
+  /** Whether the request came the way the settings say. */
+  readonly isRight: boolean;
 }
 
 function randomPlaces(random: ReturnType<typeof numbers>): readonly Place[] {
   return Array.from({ length: 1 + random.below(4) }, (_, index) => {
-    const machines = Array.from({ length: random.chance(0.25) ? 2 : 1 }, (_unused, member) => {
-      const name = `p${index}${member}`;
-      return {
-        name,
-        address: `10.${index}.${member}.${1 + random.below(250)}`,
-        header: random.chance(0.4) ? `x-${name}` : undefined,
-        exclusive: random.chance(0.5),
-      };
-    });
+    const isGroup = random.chance(0.4);
+    const members = Array.from({ length: isGroup ? 2 : 1 }, (_unused, member) =>
+      Array.from({ length: isGroup ? 1 + random.below(3) : 1 }, (_none, step) => {
+        const name = `p${index}${member}${step}`;
+        return {
+          name,
+          address: `10.${index}.${member * 10 + step}.${1 + random.below(250)}`,
+          header: random.chance(0.4) ? `x-${name}` : undefined,
+          exclusive: random.chance(0.5),
+        };
+      }),
+    );
     const required = random.chance(0.5);
-    const isUsed = random.chance(required ? 0.85 : 0.5);
-    return {
-      machines,
-      required,
-      used: isUsed ? machines[random.below(machines.length)] : undefined,
-    };
+    const chosen = members[random.below(members.length)] ?? [];
+    const steps = random.chance(0.9) ? chosen.length : random.below(chosen.length);
+    const used = random.chance(required ? 0.85 : 0.5) ? chosen.slice(0, steps) : [];
+    const isRight = used.length === 0 ? !required : used.length === chosen.length;
+    return { members, required, used, isRight };
   });
 }
 
 function settingsFor(places: readonly Place[]): readonly AnyProxy[] {
-  return places.map(({ machines, required }, index) => {
-    const [only, ...others] = machines.map(({ name, address, header, exclusive }) => {
-      const range = [`${address.split(".").slice(0, 3).join(".")}.0/24`];
-      return {
-        name,
-        trust: ipRanges(range, exclusive ? { exclusive: "only it connects" } : {}),
-        reads:
-          header === undefined
-            ? { forwardedFor: 1 as const }
-            : { header, appendsForwardedFor: false as const },
-      };
-    });
-    if (only === undefined) throw new Error("a place without a machine");
-    const [second] = others;
+  const options = ({ name, address, header, exclusive }: Machine) => ({
+    name,
+    trust: ipRanges(
+      [`${address.split(".").slice(0, 3).join(".")}.0/24`],
+      exclusive ? { exclusive: "only it connects" } : {},
+    ),
+    reads:
+      header === undefined
+        ? { forwardedFor: 1 as const }
+        : { header, appendsForwardedFor: false as const },
+  });
+  return places.map(({ members, required }, index) => {
+    const [first, second] = members.map((machines) => machines.map(options));
+    if (first?.[0] === undefined) throw new Error("a place without a machine");
     return second === undefined
-      ? proxy({ ...only, required })
-      : oneOf({ name: `group${index}`, members: [proxy(only), proxy(second)], required });
+      ? proxy({ ...first[0], required })
+      : oneOf({
+          name: `group${index}`,
+          members: [first.map((one) => proxy(one)), second.map((one) => proxy(one))],
+          required,
+        });
   });
 }
 
@@ -84,14 +93,13 @@ function send(places: readonly Place[], random: ReturnType<typeof numbers>) {
   const madeUp = [FAKED, "10.0.0.7", "127.0.0.1", "::1", VISITOR, "unknown"];
   const entries = Array.from({ length: 1 + random.below(4) }, () => madeUp[random.below(6)]);
   const headers = new Headers({ "x-forwarded-for": entries.join(", ") });
-  for (const { header } of places.flatMap(({ machines }) => machines))
+  for (const { header } of places.flatMap(({ members }) => members.flat()))
     if (header !== undefined) headers.set(header, FAKED);
   let address = VISITOR;
-  for (const { used } of [...places].reverse()) {
-    if (used === undefined) continue;
-    if (used.header === undefined) headers.append("x-forwarded-for", address);
-    else headers.set(used.header, address);
-    address = used.address;
+  for (const machine of places.flatMap(({ used }) => used).reverse()) {
+    if (machine.header === undefined) headers.append("x-forwarded-for", address);
+    else headers.set(machine.header, address);
+    address = machine.address;
   }
   return { connection: { kind: ConnectionKind.TCP, address }, headers };
 }
@@ -109,20 +117,20 @@ describe("random routes through random settings", () => {
       const codes = who.anomalies.map(({ code }) => code);
       const route = JSON.stringify(places);
 
-      const complete = places.every(({ required, used }) => !required || used !== undefined);
+      const complete = places.every(({ isRight }) => isRight);
       expect(client?.ip, route).toBe(complete ? VISITOR : undefined);
       expect(codes.includes("REQUIRED_PROXY_NOT_TRUSTED"), route).toBe(!complete);
       expect(who.client?.ip, route).not.toBe(FAKED);
       if (client === undefined) continue;
 
       answered += 1;
-      const machines = places.flatMap(({ used }) => used ?? []);
+      const machines = places.flatMap(({ used }) => used);
       expect(client.via, route).toBe(machines.at(-1)?.name ?? "connection");
       const strength = machines.every(({ exclusive }) => exclusive) ? "STRONG" : "WEAK";
       expect(client.assurance, route).toBe(strength);
       const ways = hopwalk.describeSettings().split("can come via: ")[1]?.split("\n")[0];
       expect(ways, route).toMatch(new RegExp(`${client.via} \\([^)]*${strength}`));
-      expect(who.stoppedAt === undefined, route).toBe(places.at(-1)?.used !== undefined);
+      expect(who.stoppedAt === undefined, route).toBe(places.at(-1)?.used.length !== 0);
     }
     expect(answered).toBeGreaterThan(500);
     // The settings are right, so nothing that a visitor makes up may say otherwise.

@@ -71,7 +71,7 @@ export interface WalkSummary {
    */
   readonly isComplete: boolean;
   readonly records: ReadonlyMap<string, ProxyRecordData>;
-  /** The names `proxies` lists, in order: each position, and after a `oneOf` its chosen member. */
+  /** The names of the way that was taken, in order: each position, and after a `oneOf` its chosen member. */
   readonly listed: readonly string[];
   readonly views: ReadonlyMap<string, unknown>;
   /**
@@ -84,7 +84,7 @@ export interface WalkSummary {
 function readsProxyProtocol(position: Position): boolean {
   return position.kind === "proxy"
     ? position.reads.proxyProtocol
-    : position.members.some((member) => member.reads.proxyProtocol);
+    : position.members.some(([first]) => first.reads.proxyProtocol);
 }
 
 /** Whether every header this proxy forwards is absent, as on a request the proxy started itself. */
@@ -129,7 +129,7 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
     return result(undefined, { proxy, reason: StopReason.INTERNAL_ERROR });
   };
   let at: string = CONNECTION;
-  /** The proxies that aren't required and whose check said no. */
+  /** The proxies of each position that isn't required and whose check said no. */
   const unused: ProxyDef[] = [];
   /** Those that the request came through, and the required one that it didn't come through. */
   const expected: ProxyDef[] = [];
@@ -211,7 +211,8 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
       return result(callerNow(), { proxy: name, reason });
     };
 
-    for (const position of positions) {
+    const way = [...positions];
+    for (const [index, position] of way.entries()) {
       at = position.name;
       listed.push(position.name);
       let proxy: ProxyDef;
@@ -219,20 +220,23 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
       if (position.kind === "one-of") {
         const passed: {
           member: ProxyDef;
+          further: readonly Position[];
           assurance: Assurance;
           pending: readonly { code: string; class: AnomalyClass }[];
         }[] = [];
         const rejected: ProxyDef[] = [];
-        for (const member of position.members) {
+        for (const list of position.members) {
+          const [member, ...further] = list;
           at = member.name;
           const outcome = runCheck({ state, def: member, address: current.ip, isFirst });
           if (outcome.kind === "trusted") {
-            passed.push({ member, assurance: outcome.assurance, pending: outcome.pending });
+            const { assurance: found, pending } = outcome;
+            passed.push({ member, further, assurance: found, pending });
             continue;
           }
           if (outcome.kind === "failed")
             state.raise(AnomalyCode.TRUST_CHECK_ERROR, { proxy: member.name });
-          else rejected.push(member);
+          else rejected.push(...proxyDefs(list));
           records.set(member.name, {
             status: ProxyStatus.NOT_TRUSTED,
             reason: outcome.kind === "rejected" ? outcome.reason : StopReason.NOT_TRUSTED,
@@ -258,6 +262,8 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
           state.raiseWith(anomaly.code, anomaly.class, { proxy: proxy.name });
         listed.push(proxy.name);
         views.set(position.name, Object.freeze({ chosen: proxy.name }));
+        // The loop reads the list as it goes, so what is further out on the chosen way comes next.
+        way.splice(index + 1, 0, ...chosen.further);
       } else {
         const outcome = runCheck({ state, def: position, address: current.ip, isFirst });
         for (const anomaly of outcome.pending)

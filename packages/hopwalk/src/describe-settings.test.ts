@@ -219,6 +219,53 @@ describe("describeSettings()", () => {
     );
   });
 
+  it("prints the lists of a oneOf in full, a oneOf inside one too", () => {
+    const at = (name: string, range: string, required?: false) =>
+      proxy({ name, trust: [range], reads: { forwardedFor: 1 }, required });
+    const text = new Hopwalk({
+      proxies: [
+        oneOf({
+          name: "way-in",
+          members: [
+            [
+              at("inner", "10.10.0.0/16"),
+              oneOf({
+                name: "cdn",
+                members: [
+                  [at("shield", "192.0.2.0/25"), at("edge", "198.51.100.0/24", false)],
+                  at("other", "192.0.2.128/25"),
+                ],
+              }),
+            ],
+            at("gateway", "10.50.0.0/16"),
+          ],
+        }),
+      ],
+    }).describeSettings();
+    const names = text.split("\n").filter((line) => !/trusted by|come via|platform/.test(line));
+    expect(names).toEqual([
+      "proxies, nearest the app first:",
+      "  1. way-in, one of:",
+      "     - inner",
+      "         reads: X-Forwarded-For, 1 entry",
+      "       then cdn, one of:",
+      "            - shield",
+      "                reads: X-Forwarded-For, 1 entry",
+      "              then edge",
+      "                     reads: X-Forwarded-For, 1 entry",
+      "                     not required: a request may go around it",
+      "            - other",
+      "                reads: X-Forwarded-For, 1 entry",
+      "            required",
+      "     - gateway",
+      "         reads: X-Forwarded-For, 1 entry",
+      "     required",
+    ]);
+    expect(text).toContain(
+      "a fully trusted client can come via: shield (WEAK), edge (WEAK), other (WEAK), gateway (WEAK)",
+    );
+  });
+
   it("names a oneOf's members and an exclusive connection's reason", () => {
     const fastly = proxy({
       name: "fastly",

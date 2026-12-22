@@ -51,8 +51,8 @@ type CoveredProxies<Proxies extends readonly AnyProxy[], Req> = [
 export interface HopwalkSettings<Proxies extends readonly AnyProxy[], Req> {
   /**
    * The proxies in front of the app as a chain, nearest the app first: a request comes through all of
-   * them. For alternatives, where it comes through one or another, use `oneOf`; for one that only some
-   * requests come through, `required: false` on it.
+   * them. For alternatives, where it comes through one or another, or by one of two ways with proxies of
+   * their own, use `oneOf`; for one that only some requests come through, `required: false` on it.
    */
   readonly proxies?:
     | (Proxies & UniqueProxies<Proxies> & CoveredProxies<Proxies, NoInfer<Req>>)
@@ -68,18 +68,36 @@ export interface Settings {
   readonly passesRequest: boolean;
 }
 
+/** Every proxy, whichever way to the app it is on. */
 export function proxyDefs(positions: readonly Position[]): readonly ProxyDef[] {
   return positions.flatMap((position) =>
-    position.kind === "one-of" ? position.members : [position],
+    position.kind === "one-of" ? position.members.flatMap(proxyDefs) : [position],
   );
 }
 
 export function allNames(positions: readonly Position[]): readonly string[] {
   return positions.flatMap((position) =>
     position.kind === "one-of"
-      ? [position.name, ...position.members.map((member) => member.name)]
+      ? [position.name, ...position.members.flatMap(allNames)]
       : [position.name],
   );
+}
+
+/** A proxy, and those that can be nearer to the app on a way through it. */
+interface Placed {
+  readonly proxy: ProxyDef;
+  readonly nearer: readonly ProxyDef[];
+}
+
+function placed(positions: readonly Position[], nearer: readonly ProxyDef[] = []): Placed[] {
+  let before = nearer;
+  return positions.flatMap((position) => {
+    const here = before;
+    before = [...before, ...proxyDefs([position])];
+    return position.kind === "one-of"
+      ? position.members.flatMap((member) => placed(member, here))
+      : [{ proxy: position, nearer: here }];
+  });
 }
 
 function credentialNames(positions: readonly Position[]): readonly string[] {
@@ -110,7 +128,9 @@ export function checkSettings(raw: unknown): {
     );
   }
 
-  for (const proxy of proxyDefs(positions.slice(1))) {
+  const everywhere = placed(positions);
+  for (const { proxy, nearer } of everywhere) {
+    if (nearer.length === 0) continue;
     const firstOnly =
       proxy.trust?.kind === "exclusive-connection"
         ? "trust: exclusiveConnection(...)"
@@ -127,37 +147,27 @@ export function checkSettings(raw: unknown): {
     }
   }
 
-  const positional = (position: Position) =>
-    proxyDefs([position]).some((proxy) => proxy.reads.forwardedFor > 0);
-  const edgeIndex = positions.findIndex((position) =>
-    proxyDefs([position]).some((proxy) => proxy.edge !== undefined),
-  );
-  const edge = positions[edgeIndex];
-  if (edge !== undefined) {
-    const beyond = positions.slice(edgeIndex + 1).find(positional);
-    if (beyond !== undefined) {
+  const positional = everywhere.filter(({ proxy }) => proxy.reads.forwardedFor > 0);
+  for (const { proxy, nearer } of positional) {
+    const edge = nearer.find((before) => before.edge !== undefined);
+    if (edge !== undefined) {
       throw new HopwalkConfigError(
         ConfigErrorCode.POSITIONAL_READ_BEYOND,
-        `${beyond.name} reads X-Forwarded-For by position further out than the edge ${edge.name}; proxies are listed nearest the app first: was the list written outermost first?`,
+        `${proxy.name} reads X-Forwarded-For by position further out than the edge ${edge.name}; proxies are listed nearest the app first: was the list written outermost first?`,
       );
     }
   }
-  positions.forEach((position, index) => {
-    const single = proxyDefs([position]).find(
-      (proxy) =>
-        proxy.reads.headers.length > 0 &&
-        proxy.reads.forwardedFor === 0 &&
-        !proxy.reads.appendsNothing,
+  for (const { proxy, nearer } of positional) {
+    const single = nearer.find(
+      ({ reads }) => reads.headers.length > 0 && reads.forwardedFor === 0 && !reads.appendsNothing,
     );
-    if (single === undefined) return;
-    const further = positions.slice(index + 1).find(positional);
-    if (further !== undefined) {
+    if (single !== undefined) {
       throw new HopwalkConfigError(
         ConfigErrorCode.HEADER_READ_BEFORE_POSITIONAL,
-        `${single.name} reads a single header while ${further.name}, further out, reads X-Forwarded-For by position; read ${single.name} with forwardedFor, or declare appendsForwardedFor: false if it appends nothing`,
+        `${single.name} reads a single header while ${proxy.name}, further out, reads X-Forwarded-For by position; read ${single.name} with forwardedFor, or declare appendsForwardedFor: false if it appends nothing`,
       );
     }
-  });
+  }
 
   const classes = new Map<string, { proxy: string; anomalyClass: string }>();
   for (const proxy of proxyDefs(positions)) {

@@ -48,7 +48,13 @@ export { ipRanges } from "./ip-ranges.js";
 export type { SpecialRanges } from "./ip-special.js";
 export { specialRanges } from "./ip-special.js";
 export type { NonEmptyReason, UnionToIntersection } from "./literal-checks.js";
-export { type MergeExtra, type OneOfView, oneOf } from "./one-of.js";
+export {
+  type MergeExtra,
+  type OneOfMember,
+  type OneOfProxies,
+  type OneOfView,
+  oneOf,
+} from "./one-of.js";
 export { type ProxyExtra, type ProxyReads, proxy } from "./proxy.js";
 export type { Edge, HealthCheck, RequiredOption } from "./proxy-spec.js";
 export { WhenNotFirst } from "./proxy-spec.js";

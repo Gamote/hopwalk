@@ -19,6 +19,7 @@ const fastly = proxy({
 });
 const acmeLike = proxy({ name: "acme", trust: albSubnets, reads: { header: "x-acme-client" } });
 const acmeDefault = acme({ trust: acmeRanges });
+const tls = proxy({ name: "tls", trust: albSubnets, reads: { header: "x-tls-client" } });
 
 test("a oneOf has two or more members, a name, and a required of its own", () => {
   const cdn = oneOf({ name: "cdn", members: [acmeLike, fastly], required: true });
@@ -38,6 +39,41 @@ test("a oneOf has two or more members, a name, and a required of its own", () =>
   });
   // @ts-expect-error oneOf takes an object
   oneOf("cdn", [acmeLike, fastly]);
+});
+
+test("a member may be a list, which goes by the name of its first proxy", () => {
+  const inner = proxy({ name: "inner", trust: albSubnets, reads: { forwardedFor: 1 } });
+  const wayIn = oneOf({ name: "way-in", members: [[inner, acmeLike], fastly] });
+  expectTypeOf<NamesOfProxy<typeof wayIn>>().toEqualTypeOf<
+    "way-in" | "inner" | "acme" | "fastly"
+  >();
+  expectTypeOf<ViewsOfProxy<typeof wayIn>["way-in"]>().toEqualTypeOf<
+    OneOfView<"inner" | "fastly">
+  >();
+  const nested = oneOf({
+    name: "way-in",
+    members: [[inner, oneOf({ name: "cdn", members: [acmeLike, fastly] })], tls],
+  });
+  expectTypeOf<ViewsOfProxy<typeof nested>["cdn"]>().toEqualTypeOf<OneOfView<"acme" | "fastly">>();
+  expectTypeOf<ViewsOfProxy<typeof nested>["way-in"]>().toEqualTypeOf<OneOfView<"inner" | "tls">>();
+  // A list whose order the compiler doesn't know could begin with any of its proxies.
+  const list = [inner, acmeLike];
+  const loose = oneOf({ name: "way-in", members: [list, fastly] });
+  expectTypeOf<ViewsOfProxy<typeof loose>["way-in"]>().toEqualTypeOf<
+    OneOfView<"inner" | "acme" | "fastly">
+  >();
+  // @ts-expect-error one member: a list isn't a choice between its proxies
+  oneOf({ name: "way-in", members: [[inner, fastly]] });
+  // @ts-expect-error a list holds proxies, not lists
+  oneOf({ name: "way-in", members: [[inner, [acmeLike]], fastly] });
+  oneOf({
+    name: "way-in",
+    // @ts-expect-error the same name on both ways
+    members: [
+      [inner, acmeLike],
+      [fastly, acmeDefault],
+    ],
+  });
 });
 
 test("a oneOf's names are unique among its members and its own", () => {

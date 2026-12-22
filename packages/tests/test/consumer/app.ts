@@ -50,6 +50,9 @@ export const gateway = defineProxy({
 });
 export const cdn = oneOf({ name: "cdn", members: [cf, gateway] });
 export const nginx = proxy({ name: "nginx", trust: lb, reads: { forwardedFor: 1 } });
+const office = proxy({ name: "office", trust: ["10.50.0.0/16"], reads: { forwardedFor: 1 } });
+export const wayIn = oneOf({ name: "way-in", members: [[nginx, cf], office] });
+export const fromWayIn = new Hopwalk({ proxies: [wayIn] });
 export const onlyNginx = exclusiveConnection("only nginx has access to the socket");
 export const socket = proxy({ name: "socket", trust: onlyNginx, reads: { forwardedFor: 1 } });
 export const edge = proxy({

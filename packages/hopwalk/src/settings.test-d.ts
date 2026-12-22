@@ -178,6 +178,12 @@ test("a request a check reads must be declared, of its type, and given to resolv
   new Hopwalk({ proxies: [fastifyProxy] });
   // @ts-expect-error a oneOf member reads a request the settings do not declare
   new Hopwalk({ proxies: [oneOf({ name: "edges", members: [fastly, tlsEdge] })] });
+  new Hopwalk({
+    // @ts-expect-error a proxy in a list reads a request the settings do not declare
+    proxies: [
+      oneOf({ name: "edges", members: [[loadBalancer({ trust: albSubnets }), tlsEdge], fastly] }),
+    ],
+  });
   // @ts-expect-error a Fastify request is not the Node request the proxy reads, which is its raw
   new Hopwalk({ requestType: requestType<FastifyRequest>(), proxies: [tlsEdge] });
   // @ts-expect-error the declared request has less than the proxy reads

@@ -14,6 +14,7 @@ Find what stands in front of your app, copy the settings, and go through the poi
 | Cloudflare, through a tunnel                  | [Cloudflare Tunnel](#cloudflare-tunnel)                                                  |
 | Fastly                                        | [Fastly](#fastly)                                                                        |
 | two CDNs, where each request uses one         | [Cloudflare or Fastly](#cloudflare-or-fastly)                                            |
+| something else for some of the requests       | [Two ways to your app](#two-ways-to-your-app)                                            |
 | CloudFront                                    | [CloudFront](#cloudfront)                                                                |
 | a platform that runs your code                | [AWS Lambda](#aws-lambda), [Vercel](#vercel), [Cloudflare Workers](#cloudflare-workers)  |
 | your own server, which calls your API         | [A frontend server that calls your API](#a-frontend-server-that-calls-your-api)          |
@@ -461,6 +462,42 @@ const hopwalk = new Hopwalk({
 ```
 
 The address is `WEAK`, as with each of the two alone. [Fastly](#fastly) needs its VCL here as well.
+
+## Two ways to your app
+
+```sh
+pnpm add @hopwalk/proxy-aws-alb @hopwalk/proxy-cloudflare @hopwalk/ranges-cloudflare
+```
+
+When requests reach your app on two ways, each with proxies of its own, give `oneOf` a list for each way that has more than one proxy. Here visitors come through Cloudflare and a load balancer, and your colleagues through a gateway in your own network:
+
+```ts
+import { Hopwalk, ipRanges, oneOf, proxy } from "hopwalk";
+import { awsAlb } from "@hopwalk/proxy-aws-alb";
+import { cloudflare } from "@hopwalk/proxy-cloudflare";
+import { cloudflareRanges } from "@hopwalk/ranges-cloudflare";
+
+const loadBalancer = awsAlb({ trust: ["10.10.0.0/16"] });
+const gateway = proxy({
+  name: "gateway",
+  trust: ipRanges(["10.50.0.0/16"], { exclusive: "only the gateway is in this subnet" }),
+  reads: { forwardedFor: 1 },
+});
+const hopwalk = new Hopwalk({
+  proxies: [
+    oneOf({
+      name: "way-in",
+      members: [[loadBalancer, cloudflare({ trust: cloudflareRanges })], gateway],
+    }),
+  ],
+});
+```
+
+You write a list like `proxies` itself, with the proxy nearest to your app first. hopwalk sees which way a request took by the proxy that connects to your app, and from there on every proxy in that list is required. So someone who goes around Cloudflare, straight to the load balancer, is refused. If you put `cloudflare` behind both with `required: false` instead, nobody would notice them.
+
+The address of a visitor is `WEAK` here, as with Cloudflare alone, and that of a colleague is `STRONG`.
+
+The two ways have to begin at different addresses. If the load balancer and the gateway connect from the same ones, let each send a secret of its own and check it with a [`credential`](../reference/settings.md#credential). Your app can also listen on two ports, one for each way, with a `Hopwalk` of its own for each. Your firewall then has to keep the two apart.
 
 ## CloudFront
 
