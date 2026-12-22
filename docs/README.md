@@ -12,6 +12,7 @@ Connect hopwalk to what your app is built with:
 
 - A server or an API: [Fastify](frameworks/fastify.md), [Express](frameworks/express.md), [Hono](frameworks/hono.md), [Koa](frameworks/koa.md), [NestJS](frameworks/nestjs.md)
 - A website: [Next.js](frameworks/nextjs.md), [Nuxt](frameworks/nuxt.md), [SvelteKit](frameworks/sveltekit.md), [Astro](frameworks/astro.md), [React Router](frameworks/react-router.md), [TanStack Start](frameworks/tanstack-start.md), [SolidStart](frameworks/solidstart.md)
+- Live connections: [`ws`](frameworks/ws.md)
 - Without a framework: [Node](frameworks/node.md), [Bun](frameworks/bun.md), [Deno](frameworks/deno.md)
 - [Another framework](frameworks/another-framework.md)
 

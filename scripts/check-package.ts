@@ -58,13 +58,19 @@ declare const Deno: {
 `;
 
 /**
- * The pages for frameworks that bundle an app. Their examples import files without an ending and use types
- * that exist only inside such an app. So the calls to hopwalk are checked, and what comes out of the
- * framework isn't, also where that is a result of hopwalk that went through it.
+ * The pages for frameworks that aren't installed here. Many bundle an app, so their examples import files
+ * without an ending and use types that exist only inside such an app. The calls to hopwalk are checked, and
+ * what comes out of the framework isn't, also where that is a result of hopwalk that went through it.
  */
-const bundled = ["astro", "nuxt", "react-router", "solidstart", "sveltekit", "tanstack-start"].map(
-  (name) => `docs/frameworks/${name}.md`,
-);
+const untypedPages = [
+  "astro",
+  "nuxt",
+  "react-router",
+  "solidstart",
+  "sveltekit",
+  "tanstack-start",
+  "ws",
+].map((name) => `docs/frameworks/${name}.md`);
 const untyped = `declare module "$app/env";
 declare module "*/$types" {
   export type RequestHandler = any;
@@ -114,6 +120,7 @@ declare module "react-router" {
 declare module "solid-js";
 declare module "solid-js/web";
 declare module "virtual:react-router/server-build";
+declare module "ws";
 declare const defineNuxtConfig: any;
 interface ImportMeta {
   readonly prerender: boolean;
@@ -297,12 +304,12 @@ function check(work: string): { packages: number; examples: number } {
       },
       files: [],
       include: ["."],
-      exclude: [...bundled, "untyped.d.ts"],
+      exclude: [...untypedPages, "untyped.d.ts"],
     }),
   );
   writeFileSync(path.join(app, "examples", "untyped.d.ts"), untyped);
   writeFileSync(
-    path.join(app, "examples", "bundled.json"),
+    path.join(app, "examples", "untyped.json"),
     JSON.stringify({
       extends: "../tsconfig.json",
       compilerOptions: {
@@ -316,7 +323,7 @@ function check(work: string): { packages: number; examples: number } {
         noImplicitAny: false, // since the frameworks are untyped
       },
       files: ["untyped.d.ts"],
-      include: bundled.map((page) => `${page}/**/*`),
+      include: untypedPages.map((page) => `${page}/**/*`),
     }),
   );
   const tsc = path.join(root, "node_modules", "typescript", "bin", "tsc");
@@ -328,7 +335,7 @@ function check(work: string): { packages: number; examples: number } {
     throw error;
   }
   run(process.execPath, [tsc, "-p", path.join(app, "examples")], app);
-  run(process.execPath, [tsc, "-p", path.join(app, "examples", "bundled.json")], app);
+  run(process.execPath, [tsc, "-p", path.join(app, "examples", "untyped.json")], app);
   const declarations = readFileSync(path.join(app, "out", "app.d.ts"), "utf8");
   const deep = declarations.match(/import\("(?:\.|\/|[^"]*node_modules)[^"]*"\)\.\w+/g);
   if (deep !== null)
