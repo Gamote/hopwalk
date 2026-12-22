@@ -10,8 +10,9 @@ If you are new to hopwalk, read these three in order:
 
 Connect hopwalk to what your app is built with:
 
-- A framework: [Fastify](frameworks/fastify.md), [Express](frameworks/express.md), [Hono](frameworks/hono.md), [Koa](frameworks/koa.md), [Next.js](frameworks/nextjs.md), [NestJS](frameworks/nestjs.md)
-- A server without a framework: [Node](frameworks/node.md), [Bun](frameworks/bun.md), [Deno](frameworks/deno.md)
+- A server or an API: [Fastify](frameworks/fastify.md), [Express](frameworks/express.md), [Hono](frameworks/hono.md), [Koa](frameworks/koa.md), [NestJS](frameworks/nestjs.md)
+- A website: [Next.js](frameworks/nextjs.md), [Nuxt](frameworks/nuxt.md), [SvelteKit](frameworks/sveltekit.md), [Astro](frameworks/astro.md), [React Router](frameworks/react-router.md), [TanStack Start](frameworks/tanstack-start.md), [SolidStart](frameworks/solidstart.md)
+- Without a framework: [Node](frameworks/node.md), [Bun](frameworks/bun.md), [Deno](frameworks/deno.md)
 - [Another framework](frameworks/another-framework.md)
 
 ## Setups

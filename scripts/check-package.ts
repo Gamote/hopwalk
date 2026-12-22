@@ -57,6 +57,69 @@ declare const Deno: {
 };
 `;
 
+/**
+ * The pages for frameworks that bundle an app. Their examples import files without an ending and use types
+ * that exist only inside such an app. So the calls to hopwalk are checked, and what comes out of the
+ * framework isn't, also where that is a result of hopwalk that went through it.
+ */
+const bundled = ["astro", "nuxt", "react-router", "solidstart", "sveltekit", "tanstack-start"].map(
+  (name) => `docs/frameworks/${name}.md`,
+);
+const untyped = `declare module "$app/env";
+declare module "*/$types" {
+  export type RequestHandler = any;
+}
+declare module "*+types/admin" {
+  export namespace Route {
+    type MiddlewareFunction = any;
+    type ComponentProps = any;
+  }
+}
+declare module "*+types/home" {
+  export namespace Route {
+    type LoaderArgs = any;
+    type ComponentProps = any;
+  }
+}
+declare module "@react-router/express";
+declare module "@solidjs/router";
+declare module "@solidjs/start";
+declare module "@solidjs/start/middleware";
+declare module "@sveltejs/adapter-node";
+declare module "@sveltejs/kit" {
+  export type RequestEvent = any;
+  export const error: any;
+  export const json: any;
+}
+declare module "@sveltejs/kit/hooks" {
+  export type Handle = any;
+}
+declare module "@tanstack/react-router";
+declare module "@tanstack/react-start";
+declare module "astro" {
+  export type APIRoute = any;
+  export type MiddlewareHandler = any;
+}
+declare module "h3" {
+  export type H3Event = any;
+  export const createError: any;
+  export const defineEventHandler: any;
+}
+declare module "react-router" {
+  export type MiddlewareFunction<T> = any;
+  export const Outlet: any;
+  export const RouterContextProvider: any;
+  export function createContext<T>(): { readonly defaultValue?: T };
+}
+declare module "solid-js";
+declare module "solid-js/web";
+declare module "virtual:react-router/server-build";
+declare const defineNuxtConfig: any;
+interface ImportMeta {
+  readonly prerender: boolean;
+}
+`;
+
 interface Manifest {
   readonly name: string;
   readonly private?: boolean;
@@ -80,32 +143,27 @@ function run(command: string, args: readonly string[], cwd: string): string {
 }
 
 /**
- * Writes every `ts` block of the tracked Markdown files to a file of its own, on the same lines as in
- * the page, so that a compiler error names the page and the line. A block that starts with its file's
- * name, as in `// hopwalk.ts` or `// lib/visitor.ts`, can be imported by that name from the other
- * blocks of the same page.
+ * Writes every `ts` and `tsx` block of the tracked Markdown files to a file of its own, on the same lines as
+ * in the page, so that a compiler error names the page and the line. A block that starts with its file's
+ * name, as in `// hopwalk.ts` or `// lib/visitor.ts`, gets that name, so that the other blocks of the same
+ * page can import it.
  */
 function writeExamples(folder: string): number {
   let count = 0;
   for (const page of run("git", ["ls-files", "*.md"], root).split("\n")) {
     if (lstatSync(path.join(root, page)).isSymbolicLink()) continue;
     const text = readFileSync(path.join(root, page), "utf8");
-    for (const { 1: code = "", index } of text.matchAll(/^```ts\n(.*?)^```$/gms)) {
+    for (const { 1: type, 2: code = "", index } of text.matchAll(/^```(tsx?)\n(.*?)^```$/gms)) {
       count += 1;
-      const file = path.join(folder, page, `${count}.ts`);
+      const name = /^\/\/ (\S+\.tsx?)\n/.exec(code)?.[1] ?? `${count}.${type}`;
+      const file = path.join(folder, page, name);
+      if (existsSync(file))
+        throw new PackageCheckError(
+          `${page} has two examples named ${name}; give one of them another name`,
+        );
       mkdirSync(path.dirname(file), { recursive: true });
       const linesBefore = text.slice(0, index).split("\n").length;
       writeFileSync(file, "\n".repeat(linesBefore) + code);
-      const name = /^\/\/ ([\w/-]+)\.ts\n/.exec(code)?.[1];
-      if (name === undefined) continue;
-      const named = path.join(path.dirname(file), `${name}.ts`);
-      if (existsSync(named))
-        throw new PackageCheckError(
-          `${page} has two examples named ${name}.ts; give one of them another name`,
-        );
-      mkdirSync(path.dirname(named), { recursive: true });
-      const up = "../".repeat(name.split("/").length - 1);
-      writeFileSync(named, `export * from "./${up}${count}.js";\n`);
     }
   }
   return count;
@@ -239,6 +297,26 @@ function check(work: string): { packages: number; examples: number } {
       },
       files: [],
       include: ["."],
+      exclude: [...bundled, "untyped.d.ts"],
+    }),
+  );
+  writeFileSync(path.join(app, "examples", "untyped.d.ts"), untyped);
+  writeFileSync(
+    path.join(app, "examples", "bundled.json"),
+    JSON.stringify({
+      extends: "../tsconfig.json",
+      compilerOptions: {
+        declaration: false,
+        noEmit: true,
+        rootDir: ".",
+        lib: ["ES2024", "DOM"],
+        module: "ESNext",
+        moduleResolution: "Bundler",
+        jsx: "preserve",
+        noImplicitAny: false, // since the frameworks are untyped
+      },
+      files: ["untyped.d.ts"],
+      include: bundled.map((page) => `${page}/**/*`),
     }),
   );
   const tsc = path.join(root, "node_modules", "typescript", "bin", "tsc");
@@ -250,6 +328,7 @@ function check(work: string): { packages: number; examples: number } {
     throw error;
   }
   run(process.execPath, [tsc, "-p", path.join(app, "examples")], app);
+  run(process.execPath, [tsc, "-p", path.join(app, "examples", "bundled.json")], app);
   const declarations = readFileSync(path.join(app, "out", "app.d.ts"), "utf8");
   const deep = declarations.match(/import\("(?:\.|\/|[^"]*node_modules)[^"]*"\)\.\w+/g);
   if (deep !== null)

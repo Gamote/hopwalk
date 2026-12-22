@@ -2,15 +2,32 @@
 
 These pages show how to get the visitor's address in your framework. The examples use the settings for one load balancer, so replace them with [your own](../setups/README.md).
 
+A server or an API:
+
 - [Fastify](fastify.md)
 - [Express](express.md)
 - [Hono](hono.md)
 - [Koa](koa.md)
-- [Next.js](nextjs.md)
 - [NestJS](nestjs.md)
+
+A website:
+
+- [Next.js](nextjs.md)
+- [Nuxt](nuxt.md)
+- [SvelteKit](sveltekit.md)
+- [Astro](astro.md)
+- [React Router](react-router.md)
+- [TanStack Start](tanstack-start.md)
+- [SolidStart](solidstart.md)
+
+Without a framework:
+
 - [Node's own server](node.md)
 - [Bun's own server](bun.md)
 - [Deno's own server](deno.md)
+
+Something else:
+
 - [Another framework](another-framework.md)
 
 ## AWS Lambda, Vercel and Cloudflare Workers
