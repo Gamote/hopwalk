@@ -343,7 +343,7 @@ const hopwalk = new Hopwalk({
 
 These settings are for a `cloudflared` on the same machine as your app. The address is `STRONG`, since only your own tunnel ends there, and Cloudflare [authenticates its traffic with the tunnel's credentials](https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/). For that to hold, let the app listen on `127.0.0.1`, and let no other program on the machine pass on requests from outside.
 
-If `cloudflared` runs in a container or on another machine, trust [the address it connects from](#find-the-addresses-of-your-proxy) instead. Keep `exclusive` only if nothing else can connect from there.
+If `cloudflared` runs in a container or on another machine, trust [the address it connects from](#find-the-addresses-of-your-proxy) instead. Keep `exclusive` only if nothing else can connect from there. Leave it out as well if the tunnel has [a route to your private network](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/private-net/cloudflared/connect-cidr/) that includes the app, because the people who use this route can write the header themselves.
 
 ### Cloudflare in front of a load balancer
 
