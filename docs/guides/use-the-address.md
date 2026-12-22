@@ -49,13 +49,13 @@ app.get("/health", { config: { rateLimit: false } }, () => "ok");
 
 A request always gets a key, also when it has no visitor:
 
-| Who sends the request                       | The key                                |
-| ------------------------------------------- | -------------------------------------- |
-| a visitor                                   | their address                          |
-| someone who went around one of your proxies | the address that they really came from |
-| someone whose address hopwalk can't tell    | the address that connected to your app |
+| Who sends the request                       | The key                                 |
+| ------------------------------------------- | --------------------------------------- |
+| a visitor                                   | their address                           |
+| someone who went around one of your proxies | the address that connected in its place |
+| someone whose address hopwalk can't tell    | the address that connected to your app  |
 
-So whoever goes around a proxy uses up only their own limit. In the last row nobody can choose their key either, but they all share one. Health checks belong there too, which is why the health route has no limit. The same happens to every visitor of a proxy whose address isn't in `trust` yet, until you add it.
+So whoever goes around a proxy never uses up a visitor's limit. In the last row nobody can choose their key either, but they all share one. Health checks belong there too, which is why the health route has no limit. The same happens to every visitor of a proxy whose address isn't in `trust` yet, until you add it.
 
 A home has at least a whole `/64` network of IPv6 addresses, so one visitor could use a new address for every request. That is why the key of an IPv6 address is its network, such as `2001:db8:1:2::/64`. Many homes [have a `/56`](https://www.ripe.net/publications/docs/ripe-690/), which is 256 of these networks. If someone uses that against you, write `rateLimitKey({ ipv6: 56 })`. Phones often have a single `/64` each, so up to 256 of them would then share a limit. A [wrong size](../reference/result.md#ratelimitkey) never stops a request.
 
@@ -151,7 +151,7 @@ In Express, put the health route before `app.use(hopwalkExpress.allowAllExcept([
 
 A `WEAK` address is enough to refuse somebody. Behind a CDN, though, someone with an account there may be able to choose an address that isn't in your list, as with [a rate limit](#limit-requests).
 
-An IPv4 address that arrives inside an IPv6 one, as in `64:ff9b::203.0.113.7`, counts as that IPv4 address in both lists.
+When a visitor connects to your app directly and their IPv4 address arrives inside an IPv6 one, as in `64:ff9b::203.0.113.7`, it counts as that IPv4 address in both lists. hopwalk doesn't take such an address from a proxy.
 
 These lists stay as they are while your app runs. If your app decides itself whom to block, keep the addresses in a `Set` and ask it in a hook of your own. This one imports the adapter from [a file of its own](frameworks.md#routes-in-several-files):
 

@@ -269,6 +269,24 @@ A Network Load Balancer works on connections and doesn't read the request, so it
 
 If one of them isn't true, hopwalk takes the load balancer for the visitor and gives you its address as `STRONG`. That is usually a private one, which an allow-list for your own network would let in. In that case, and for requests through AWS PrivateLink, turn on the PROXY protocol for the target group and use [the settings for it](#proxy-protocol).
 
+The load balancer can also [have the certificate](https://docs.aws.amazon.com/elasticloadbalancing/latest/network/load-balancer-listeners.html). Your app then sees plain `http`, and nothing in the request says that the visitor used `https`. `request.protocol` is `http` for everyone, and a redirect to `https` would never end. If all your visitors use `https`, say so in the adapter's `input`:
+
+```sh
+pnpm add @hopwalk/adapter-node
+```
+
+```ts
+import { fastifyAdapter } from "@hopwalk/adapter-fastify";
+import { nodeInput } from "@hopwalk/adapter-node";
+import { Hopwalk } from "hopwalk";
+
+const hopwalkFastify = fastifyAdapter(new Hopwalk(), {
+  input: (request) => ({ ...nodeInput(request), protocol: "https" }),
+});
+```
+
+If the load balancer also takes `http`, send that to another port of your app, because nothing else tells the two apart. With the PROXY protocol, the load balancer is a proxy in your settings and answers for the visitor. Write it with [`defineProxy`](write-a-proxy.md#read-the-address-with-your-own-code) then, and add `protocol: () => "https"`.
+
 ## Google Cloud load balancer
 
 ```ts
@@ -876,6 +894,8 @@ app.use(
   }),
 );
 ```
+
+For WebSockets, which you turn on with `ws: true`, the package calls `proxyReqWs` in place of `proxyReq`, with the same two arguments. Give it the same function, but let it end with `outgoing.setHeader("connection", "Upgrade")`, because a WebSocket can't start without that header. If you leave `proxyReqWs` out, the next service gets every address that the visitor made up. These requests never reach `app.use`, so hopwalk warns once with `ADAPTER_REGISTERED_LATE`, which you can ignore here.
 
 [The reference](../reference/result.md#headersfornextservice) says which headers go and which stay. A secret that your own proxy sends stays, for example.
 
