@@ -46,7 +46,7 @@ If you switch on `useWSS` in Fastify, `createContext` gets Node's own request fo
 
 ## Let only some addresses in
 
-For all of tRPC, put [a list](../guides/allow-or-block-addresses.md) in front of it, as in `app.use("/trpc", hopwalkExpress.allowOnly([...]), createExpressMiddleware({ router, createContext }))`.
+For all of tRPC, put [a list](../guides/allow-or-block-addresses.md) in front of it, as in `app.use("/trpc", hopwalkExpress.allowOnly([...]), createExpressMiddleware({ router, createContext }))`. Calls over a WebSocket don't pass it in Express, so ask [where the connection opens](../guides/allow-or-block-addresses.md#what-a-list-covers) as well.
 
 A single procedure needs its list inside tRPC. Its path is no place for one, because tRPC answers [several procedures in one request](https://trpc.io/docs/client/links/httpBatchLink), and `/trpc/ip,report` doesn't begin with `/trpc/report`. A [middleware](https://trpc.io/docs/server/middlewares) sees each call:
 
