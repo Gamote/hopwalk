@@ -126,7 +126,7 @@ describe("every way visitors arrive", () => {
   const frontDoorAndGateway = new Hopwalk({
     proxies: [proxy({ name: "gateway", trust: LB, reads: { forwardedFor: 1 } }), frontDoor],
   });
-  /** Google's load balancer with the settings of our page, for each `trust` that the page has. */
+  /** A copy of the settings on the page about Google's load balancer, for each `trust` that the page has. */
   const google = (trust: string[] | IpRanges | AnyCredential, edge: Edge = true) =>
     proxy({
       name: "google-cloud",
@@ -448,7 +448,13 @@ describe("every way visitors arrive", () => {
     ],
     [
       "the server elsewhere behind Google's load balancer, with a wrong secret",
-      googleWithSecret.resolve(server(VISITOR, { ...viaGoogle, "x-origin-secret": "guessed" })),
+      googleWithSecret.resolve(
+        server(VISITOR, {
+          ...viaGoogle,
+          "x-forwarded-for": `${FAKED},::1`,
+          "x-origin-secret": "guessed",
+        }),
+      ),
     ],
     ["a server given the settings for Vercel", vercel.resolve(server(VISITOR, allFaked))],
     ["a server given the settings for a Worker", worker.resolve(server(VISITOR, allFaked))],
@@ -482,7 +488,11 @@ describe("every way visitors arrive", () => {
     [
       "Google Cloud",
       googleWithSecret.resolve(
-        server("34.127.193.4", { ...viaGoogle, "x-origin-secret": "guessed" }),
+        server("34.127.193.4", {
+          ...viaGoogle,
+          "x-forwarded-for": `${FAKED},${GOOGLE_RULE}`,
+          "x-origin-secret": "guessed",
+        }),
       ),
       "google-cloud",
     ],
@@ -536,34 +546,46 @@ describe("every way visitors arrive", () => {
     },
   );
 
-  it("Google's internal load balancer: a colleague's private address, and behind a gateway of ours the header that the gateway writes", () => {
-    const balancerAddress = "10.1.2.99";
-    const internal = [google(proxyOnlySubnet, { allowPrivate: true })];
-    const from = (proxies: readonly AnyProxy[], forwardedFor: string, own = {}) =>
-      new Hopwalk({ proxies, onWarning: () => {} }).resolve(
-        server("10.129.0.9", {
-          ...viaGoogle,
-          ...own,
-          "x-forwarded-for": `${forwardedFor},${balancerAddress}`,
-        }),
-      );
-    expect(from(internal, "10.20.0.7").visitor?.ip).toBe("10.20.0.7");
-    expect(from(internal, `${FAKED},10.20.0.7`).client?.ip).toBe("10.20.0.7");
-    expect(from([google(proxyOnlySubnet)], "10.20.0.7").visitor).toBeUndefined();
+  const viaInternalGoogle = (forwardedFor: string, own = {}) =>
+    server("10.129.0.9", {
+      ...viaGoogle,
+      ...own,
+      "x-forwarded-for": `${forwardedFor},10.1.2.99`,
+    });
 
+  it("Google's internal load balancer: a colleague's private address, only WEAK when they send an X-Forwarded-For of their own", () => {
+    const onWarning = vi.fn();
+    const internal = new Hopwalk({
+      proxies: [google(proxyOnlySubnet, { allowPrivate: true })],
+      onWarning,
+    });
+    expect(internal.resolve(viaInternalGoogle("10.20.0.7")).visitor?.ip).toBe("10.20.0.7");
+    expect(onWarning).not.toHaveBeenCalled();
+    const withTheirOwn = internal.resolve(viaInternalGoogle(`${FAKED},10.20.0.7`));
+    expect(withTheirOwn.client).toMatchObject({ ip: "10.20.0.7", assurance: Assurance.WEAK });
+    expect(withTheirOwn.visitor).toBeUndefined();
+    expect(onWarning.mock.calls.map(([{ code }]) => code)).toEqual(["PROXY_NOT_IN_SETTINGS"]);
+    expect(googleRegional.resolve(viaInternalGoogle("10.20.0.7")).visitor).toBeUndefined();
+  });
+
+  it("Google's internal load balancer behind a gateway of ours: the address in the header that the gateway writes, and nobody around the gateway", () => {
     const gateway = proxy({
       name: "gateway",
       trust: ipRanges(["10.30.0.0/24"], { exclusive: "only the gateway is in this subnet" }),
       reads: { header: "x-original-client-ip" },
       edge: true,
     });
-    const both = [
-      proxy({ name: "google-cloud", trust: proxyOnlySubnet, reads: { forwardedFor: 2 } }),
-      gateway,
-    ];
+    const both = new Hopwalk({
+      proxies: [
+        proxy({ name: "google-cloud", trust: proxyOnlySubnet, reads: { forwardedFor: 2 } }),
+        gateway,
+      ],
+    });
     const written = (address: string) => ({ "x-original-client-ip": address });
-    expect(from(both, "10.30.0.5", written(VISITOR)).visitor?.ip).toBe(VISITOR);
-    expect(from(both, "10.20.0.7", written(FAKED)).visitor).toBeUndefined();
+    expect(both.resolve(viaInternalGoogle("10.30.0.5", written(VISITOR))).visitor?.ip).toBe(
+      VISITOR,
+    );
+    expect(both.resolve(viaInternalGoogle("10.20.0.7", written(FAKED))).visitor).toBeUndefined();
   });
 
   it("a load balancer that calls Lambda, with the settings of one in front of a server: no client, since the event has no address to check", () => {
