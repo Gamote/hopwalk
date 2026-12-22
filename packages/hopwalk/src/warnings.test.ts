@@ -58,28 +58,28 @@ describe("PROXY_NOT_IN_SETTINGS", () => {
       [],
       "127.0.0.1",
       "203.0.113.7",
-      `hopwalk: a request came from 127.0.0.1 with an X-Forwarded-For header, but your settings name no proxy with that address. If a proxy stands in front of your app, every visitor now gets that address, so add the proxy to your settings. A server of yours that calls your API for a visitor is such a proxy too. Until then the address is only WEAK. If nothing of yours stands there, don't add it, because the sender wrote the header. ${link}`,
+      `hopwalk: a request came from 127.0.0.1 with an X-Forwarded-For header, but not through a proxy that your settings name. If a proxy stands in front of your app, every visitor now gets that address, so add the proxy to your settings, or correct its trust if it is there already. A server of yours that calls your API for a visitor is such a proxy too. Until then the address is only WEAK. If nothing of yours stands there, don't add it, because the sender wrote the header. ${link}`,
     ],
     [
       "only an optional one, which this isn't",
       [balancer],
       "10.0.0.5",
       "203.0.113.7",
-      `hopwalk: a request came from 10.0.0.5 with an X-Forwarded-For header, but your settings name no proxy with that address. If a proxy stands in front of your app, every visitor now gets that address, so add the proxy to your settings. A server of yours that calls your API for a visitor is such a proxy too. Until then the address is only WEAK. If nothing of yours stands there, don't add it, because the sender wrote the header. ${link}`,
+      `hopwalk: a request came from 10.0.0.5 with an X-Forwarded-For header, but not through a proxy that your settings name. If a proxy stands in front of your app, every visitor now gets that address, so add the proxy to your settings, or correct its trust if it is there already. A server of yours that calls your API for a visitor is such a proxy too. Until then the address is only WEAK. If nothing of yours stands there, don't add it, because the sender wrote the header. ${link}`,
     ],
     [
       "a second one",
       [balancer],
       "10.10.3.21",
       "203.0.113.7, 10.10.0.9",
-      `hopwalk: "load-balancer" reports the private address 10.10.0.9, and X-Forwarded-For has another address before it. If 10.10.0.9 is a proxy of yours, or a server that calls your API for a visitor, every visitor now gets its address, so add it to your settings after "load-balancer". Until then the address is only WEAK. If it is neither, as with Docker's gateway or a Kubernetes node, don't add it, because the sender wrote the header. ${link}`,
+      `hopwalk: "load-balancer" reports the private address 10.10.0.9, and X-Forwarded-For has another address before it. If 10.10.0.9 is a proxy of yours, or a server that calls your API for a visitor, every visitor now gets its address, so add it to your settings after "load-balancer", or correct its trust if it is there already. Until then the address is only WEAK. If it is neither, as with Docker's gateway or a Kubernetes node, don't add it, because the sender wrote the header. ${link}`,
     ],
     [
       "one between two others",
       [balancer, cdn],
       "10.10.3.21",
       "203.0.113.7, 10.20.0.9",
-      `hopwalk: "load-balancer" reports the private address 10.20.0.9, and X-Forwarded-For has another address before it. If 10.20.0.9 is a proxy of yours, or a server that calls your API for a visitor, every visitor now gets its address, so add it to your settings after "load-balancer". Until then the address is only WEAK. If it is neither, as with Docker's gateway or a Kubernetes node, don't add it, because the sender wrote the header. ${link}`,
+      `hopwalk: "load-balancer" reports the private address 10.20.0.9, and X-Forwarded-For has another address before it. If 10.20.0.9 is a proxy of yours, or a server that calls your API for a visitor, every visitor now gets its address, so add it to your settings after "load-balancer", or correct its trust if it is there already. Until then the address is only WEAK. If it is neither, as with Docker's gateway or a Kubernetes node, don't add it, because the sender wrote the header. ${link}`,
     ],
   ])("says once what to add: %s", (_, proxies, address, forwardedFor, message) => {
     const onWarning = vi.fn<(warning: HopwalkWarning) => void>();

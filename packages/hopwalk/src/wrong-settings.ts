@@ -10,9 +10,9 @@ import {
 } from "./ip-special.js";
 import type { RequestState } from "./request-state.js";
 
-// What a request can show about a mistake in the settings, and what the warning then says. A visitor
-// from the internet can cause it only where something replaces their address with a private one on the
-// way in, so each text also says when to change nothing.
+// What a request can show about a mistake in the settings, and what the warning then says. With right
+// settings, a visitor from the internet can cause it only where something replaces their address with a
+// private one on the way in.
 
 /**
  * How many entries are searched for a visitor. Nobody has as many proxies in a row, and the sender can
@@ -48,12 +48,15 @@ export function proxyIsMissing(
   return false;
 }
 
-/** The text of `PROXY_NOT_IN_SETTINGS`. It names only a private address, never a visitor's. */
+/**
+ * The text of `PROXY_NOT_IN_SETTINGS`. It names only a private address, never a visitor's, and it says
+ * when to add nothing, since a stranger can cause it where their address was replaced.
+ */
 export function missingProxyMessage(ip: IpBytes, via: string): string {
   const address = formatAddress(ip);
   return via === CONNECTION
-    ? `hopwalk: a request came from ${address} with an X-Forwarded-For header, but your settings name no proxy with that address. If a proxy stands in front of your app, every visitor now gets that address, so add the proxy to your settings. A server of yours that calls your API for a visitor is such a proxy too. Until then the address is only WEAK. If nothing of yours stands there, don't add it, because the sender wrote the header`
-    : `hopwalk: "${via}" reports the private address ${address}, and X-Forwarded-For has another address before it. If ${address} is a proxy of yours, or a server that calls your API for a visitor, every visitor now gets its address, so add it to your settings after "${via}". Until then the address is only WEAK. If it is neither, as with Docker's gateway or a Kubernetes node, don't add it, because the sender wrote the header`;
+    ? `hopwalk: a request came from ${address} with an X-Forwarded-For header, but not through a proxy that your settings name. If a proxy stands in front of your app, every visitor now gets that address, so add the proxy to your settings, or correct its trust if it is there already. A server of yours that calls your API for a visitor is such a proxy too. Until then the address is only WEAK. If nothing of yours stands there, don't add it, because the sender wrote the header`
+    : `hopwalk: "${via}" reports the private address ${address}, and X-Forwarded-For has another address before it. If ${address} is a proxy of yours, or a server that calls your API for a visitor, every visitor now gets its address, so add it to your settings after "${via}", or correct its trust if it is there already. Until then the address is only WEAK. If it is neither, as with Docker's gateway or a Kubernetes node, don't add it, because the sender wrote the header`;
 }
 
 /**
