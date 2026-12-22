@@ -44,7 +44,9 @@ export function createAdapter<Proxies extends readonly AnyProxy[], Req, R extend
   >;
   if (typeof name !== "string" || typeof input !== "function")
     throw new TypeError("hopwalk: createAdapter takes { name, input }, a string and a function");
-  const resolveInput = (built: HopwalkInput) => engine.resolve(built) as ResultOfTypes<Proxies>;
+  const resolveInput = (built: HopwalkInput) =>
+    engine.resolve(built, true) as ResultOfTypes<Proxies>;
+  /** Holds each input for as long as its request lives, also for the result, which only looks for it. */
   const inputs = new WeakMap<R, HopwalkInput>();
   const results = new WeakMap<R, ResultOfTypes<Proxies>>();
   let seenRequest = false;
@@ -102,6 +104,7 @@ export function createAdapter<Proxies extends readonly AnyProxy[], Req, R extend
           `hopwalk (${name} adapter): a request reached resolve() before the adapter captured it; register the adapter before the routes, on the app that serves them`,
         );
         built = build(request);
+        inputs.set(request, built);
       }
       const result = resolveInput(built);
       results.set(request, result);

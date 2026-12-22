@@ -8,7 +8,7 @@ import {
 import type { Position } from "./define-proxy.js";
 import { describeSettings } from "./describe-settings.js";
 import { ADDRESS_HEADERS, FORWARDED_FOR } from "./headers.js";
-import { CONNECTION, ConnectionKind, type StartConnection } from "./input.js";
+import { CONNECTION, ConnectionKind, type HeaderSource, type StartConnection } from "./input.js";
 import { formatAddress, type IpBytes } from "./ip-parse.js";
 import { MostRequests } from "./most-requests.js";
 import {
@@ -47,7 +47,7 @@ function internalErrorClientAddress(hooks: ResultHooks): ClientAddress {
       ],
       anomaliesDropped: 0,
       reads: [],
-      headers: undefined,
+      headers: () => undefined,
     },
     hooks,
   );
@@ -84,16 +84,17 @@ export class Engine {
     };
   }
 
-  resolve(input: unknown): ClientAddress {
+  /** With `isHeld`, something else keeps the input for as long as the request lives, so the result doesn't. */
+  resolve(input: unknown, isHeld = false): ClientAddress {
     try {
-      return this.resolveRequest(input);
+      return this.resolveRequest(input, isHeld);
     } catch (error) {
       this.warnings.failed("resolving a request", error);
       return internalErrorClientAddress(this.hooks);
     }
   }
 
-  private resolveRequest(input: unknown): ClientAddress {
+  private resolveRequest(input: unknown, isHeld: boolean): ClientAddress {
     const state = new RequestState(input, this.warnings);
     const walked = walk(this.settings.positions, state);
     this.mostRequests.count(state, walked);
@@ -113,7 +114,7 @@ export class Engine {
         anomalies,
         anomaliesDropped: dropped,
         reads: state.reads,
-        headers: state.headers,
+        headers: isHeld ? state.headers.weakly() : strongly(state.headers.view),
       },
       this.hooks,
     );
@@ -122,6 +123,11 @@ export class Engine {
   describe(): string {
     return describeSettings(this.settings, this.reachability);
   }
+}
+
+/** A function of its own, so that it holds the headers and nothing else of the request's state. */
+function strongly(headers: HeaderSource): () => HeaderSource {
+  return () => headers;
 }
 
 /** The address headers that no proxy of the settings declares. */

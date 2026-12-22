@@ -1,8 +1,7 @@
 import type { Anomaly, AnomalyClass, AnomalyData } from "./anomalies.js";
 import { Assurance, isAtLeast } from "./assurance.js";
 import { stopReasonLink } from "./docs-links.js";
-import type { RequestHeaders } from "./headers.js";
-import { ConnectionKind } from "./input.js";
+import { ConnectionKind, type HeaderSource } from "./input.js";
 import { formatAddress, type IpBytes } from "./ip-parse.js";
 import type { ReadLog } from "./request-state.js";
 import type { StopReason } from "./stop-reason.js";
@@ -157,8 +156,8 @@ export interface ResultData {
   readonly anomalies: readonly AnomalyData[];
   readonly anomaliesDropped: number;
   readonly reads: readonly ReadLog[];
-  /** The request's headers, for `explain()`; undefined when the request could not be read. */
-  readonly headers: RequestHeaders | undefined;
+  /** Finds the request's headers, for `explain()`; undefined when they are gone or could not be read. */
+  readonly headers: () => HeaderSource | undefined;
 }
 
 /** What a result needs from its instance: warnings, and what its settings can give. */
@@ -334,7 +333,7 @@ function explain(
   if (data.anomaliesDropped > 0) lines.push(`anomalies dropped: ${data.anomaliesDropped}`);
   const reads = data.reads.map((entry) => `read ${entry.header}: ${describeRead(entry)}`);
   lines.push(...new Set(reads));
-  const unread = present(unreadHeaders, data.headers);
+  const unread = present(unreadHeaders, data.headers());
   if (unread.length > 0)
     lines.push(
       `headers that no setting reads: ${unread.join(", ")}; a visitor can send such headers too`,
@@ -343,9 +342,9 @@ function explain(
 }
 
 /** Those of the names that the request has; none when its headers can no longer be read. */
-function present(names: readonly string[], headers: RequestHeaders | undefined): readonly string[] {
+function present(names: readonly string[], headers: HeaderSource | undefined): readonly string[] {
   try {
-    return names.filter((name) => headers !== undefined && headers.get(name) !== null);
+    return names.filter((name) => typeof headers?.get(name) === "string");
   } catch {
     return [];
   }

@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConnectionKind, createAdapter, Hopwalk, ipRanges, proxy } from "./index.js";
 
 /** A framework's request as an adapter author sees it: the peer and the headers, read by `input`. */
@@ -22,6 +24,14 @@ const viaLoadBalancer = (): Context => ({
   headers: { "x-forwarded-for": "203.0.113.7" },
 });
 
+setFlagsFromString("--expose-gc");
+const gc = runInNewContext("gc") as () => void;
+/** Frees what nothing holds any more. What the current job made stays until the job ends. */
+async function collectGarbage(): Promise<void> {
+  await new Promise((resolve) => setImmediate(resolve));
+  gc();
+}
+
 describe("createAdapter", () => {
   it("resolves a captured request on the first read and keeps the result per request", () => {
     const onWarning = vi.fn();
@@ -35,6 +45,50 @@ describe("createAdapter", () => {
     expect(onWarning.mock.calls.map(([warning]) => warning.code)).toEqual([
       "ADAPTER_REGISTERED_LATE",
     ]);
+  });
+
+  describe("the request's headers", () => {
+    afterEach(() => vi.unstubAllGlobals());
+    const unread = "headers that no setting reads: x-real-ip; a visitor can send such headers too";
+    const lastLine = (who: { explain(): string }) => who.explain().split("\n").at(-1);
+    const withRealIp = (): Context => {
+      const ctx = viaLoadBalancer();
+      return { ...ctx, headers: { ...ctx.headers, "x-real-ip": "192.0.2.1" } };
+    };
+
+    it("are there for explain() as long as the request is, also when it was captured late", async () => {
+      const adapter = createAdapter(chain(vi.fn()), { name: "custom", input });
+      const [captured, late] = [withRealIp(), withRealIp()];
+      adapter.capture(captured);
+      const results = [adapter.resolve(captured), adapter.resolve(late)];
+      await collectGarbage();
+      expect(results.map(lastLine)).toEqual([unread, unread]);
+      expect(results).toEqual([adapter.resolve(captured), adapter.resolve(late)]);
+    });
+
+    it("aren't kept in memory by a result that the app keeps", async () => {
+      const adapter = createAdapter(chain(), { name: "custom", input });
+      const kept = Array.from({ length: 20 }, () => {
+        const ctx = withRealIp();
+        adapter.capture(ctx);
+        return adapter.resolve(ctx);
+      });
+      expect(kept.map(lastLine)).toEqual(kept.map(() => unread));
+      await collectGarbage();
+      expect(kept.map(({ client }) => client?.ip)).toEqual(kept.map(() => "203.0.113.7"));
+      expect(kept.filter((who) => lastLine(who) === unread)).toEqual([]);
+    });
+
+    it("cost no address on a platform without WeakRef", () => {
+      vi.stubGlobal("WeakRef", undefined);
+      const adapter = createAdapter(chain(), { name: "custom", input });
+      const ctx = withRealIp();
+      adapter.capture(ctx);
+      expect(adapter.resolve(ctx).client?.ip).toBe("203.0.113.7");
+      expect(lastLine(adapter.resolve(ctx))).toBe(
+        "read x-forwarded-for: address, 11 characters, 203.0.113.7",
+      );
+    });
   });
 
   it("asks trustsEveryProxy on the first request only, and warns once with the adapter's name", () => {

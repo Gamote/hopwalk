@@ -125,6 +125,8 @@ Says how the request reached your app. Its `kind` is one of these, which `Connec
 
 Returns the result as plain values, ready for a logger. `JSON.stringify(result)` writes the same. [Use the address](../guides/use-the-address.md#log) shows the output.
 
+If you want to keep something after the request, keep these fields and not the result. A result from `hopwalk.resolve` holds all headers of its request in memory, cookies among them.
+
 ## `explain()`
 
 Returns text that follows the request from proxy to proxy. [Troubleshooting](../guides/troubleshooting.md) shows how to read it. It contains addresses, but never the text of a header. Call it while you handle the request, because it looks at the request's headers again.

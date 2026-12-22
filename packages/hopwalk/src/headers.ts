@@ -59,6 +59,16 @@ export class RequestHeaders {
     this.view = Object.freeze({ get: (name: string) => this.get(name) });
   }
 
+  /** Finds the app's headers again without keeping them in memory: undefined once nothing else holds them. */
+  weakly(): () => HeaderSource | undefined {
+    const { source } = this;
+    // Not every platform has WeakRef: Cloudflare Workers only from a certain compatibility date.
+    if (typeof WeakRef === "undefined" || typeof source !== "object" || source === null)
+      return () => undefined;
+    const held = new WeakRef(source as HeaderSource);
+    return () => held.deref();
+  }
+
   get(name: string): string | null {
     const key = String(name).toLowerCase();
     if (this.failure !== undefined) throw this.failure;
