@@ -8,8 +8,9 @@ import { WarningCode } from "./warnings.js";
  * What a framework adapter builds on: `capture(request)` when a request arrives, then
  * `resolve(request)`, the same as `Hopwalk.resolve` but given the framework's request: `input` turns
  * that request into the input, and the result is kept per request, never per socket. When the settings
- * declare a `requestType`, the request is also passed as `input.request`. `trustsEveryProxy`, when
- * given, is asked on the first request whether the framework trusts every proxy, and a yes warns once.
+ * declare a `requestType`, the request is also passed as `input.request`. `trustsEveryProxy` and
+ * `countsProxies`, when given, are asked on the first request how the framework trusts proxies, and a
+ * yes warns once.
  * Neither method throws: an `input` that throws gives the unreadable input, and a request `resolve`
  * sees before `capture` is captured late, with one warning.
  */
@@ -29,6 +30,8 @@ export function createAdapter<Proxies extends readonly AnyProxy[], Req, R extend
     readonly input: (request: R) => HopwalkInput;
     /** Whether the framework trusts every proxy, so that its own client address is whatever the client sends. */
     readonly trustsEveryProxy?: ((request: R) => boolean) | undefined;
+    /** Whether the framework trusts proxies by their number, without checking who connects. */
+    readonly countsProxies?: ((request: R) => boolean) | undefined;
   },
 ): {
   capture(request: R): void;
@@ -36,7 +39,9 @@ export function createAdapter<Proxies extends readonly AnyProxy[], Req, R extend
 } {
   const engine: Engine | undefined = findEngine(hopwalk);
   if (engine === undefined) throw new TypeError("hopwalk: createAdapter takes a Hopwalk instance");
-  const { name, input, trustsEveryProxy } = (options ?? {}) as Partial<typeof options>;
+  const { name, input, trustsEveryProxy, countsProxies } = (options ?? {}) as Partial<
+    typeof options
+  >;
   if (typeof name !== "string" || typeof input !== "function")
     throw new TypeError("hopwalk: createAdapter takes { name, input }, a string and a function");
   const resolveInput = (built: HopwalkInput) => engine.resolve(built) as ResultOfTypes<Proxies>;
@@ -53,19 +58,27 @@ export function createAdapter<Proxies extends readonly AnyProxy[], Req, R extend
       return unreadableInput();
     }
   };
+  const says = (question: ((request: R) => boolean) | undefined, request: R): boolean => {
+    try {
+      return question?.(request) === true;
+    } catch {
+      // A framework without the setting cannot be asked.
+      return false;
+    }
+  };
   const firstRequest = (request: R) => {
     if (seenRequest) return;
     seenRequest = true;
-    try {
-      if (trustsEveryProxy?.(request) === true) {
-        engine.warnings.warn(
-          WarningCode.FRAMEWORK_TRUSTS_EVERY_PROXY,
-          `hopwalk (${name} adapter): the framework trusts every proxy, or decides by a function the adapter cannot inspect, so its own client address may be whatever the client sends; never use it, use the adapter's resolve()`,
-        );
-      }
-    } catch {
-      // A framework without the setting cannot be asked.
-    }
+    if (says(trustsEveryProxy, request))
+      engine.warnings.warn(
+        WarningCode.FRAMEWORK_TRUSTS_EVERY_PROXY,
+        `hopwalk (${name} adapter): the framework trusts every proxy, or decides by a function the adapter cannot inspect, so its own client address may be whatever the client sends; never use it, use the adapter's resolve()`,
+      );
+    if (says(countsProxies, request))
+      engine.warnings.warn(
+        WarningCode.FRAMEWORK_COUNTS_PROXIES,
+        `hopwalk (${name} adapter): the framework trusts proxies by a number, and a number doesn't check who connects. Its own client address may be your proxy's, or one that the visitor chose. Never use it, use the adapter's resolve()`,
+      );
   };
 
   return Object.freeze({

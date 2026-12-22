@@ -192,6 +192,28 @@ describe("fastifyAdapter", () => {
     ]);
   });
 
+  it.each<[boolean | number | string, readonly string[]]>([
+    [1, ["FRAMEWORK_COUNTS_PROXIES"]],
+    [2, ["FRAMEWORK_COUNTS_PROXIES"]],
+    [0, []],
+    [false, []],
+    ["loopback", []],
+  ])(
+    "warns once when Fastify is given a number of proxies: trustProxy %j",
+    async (trustProxy, codes) => {
+      const onWarning = vi.fn();
+      // Fastify runs with a number, though its types leave it out.
+      const app = Fastify({ trustProxy: trustProxy as boolean });
+      const adapter = fastifyAdapter(chain(onWarning), { input: fromLoadBalancer });
+      await app.register(adapter);
+      app.get("/who", (request) => adapter.resolve(request).logFields());
+      await app.inject({ method: "GET", url: "/who", headers: viaCdn });
+      await app.inject({ method: "GET", url: "/who", headers: viaCdn });
+      await app.close();
+      expect(onWarning.mock.calls.map(([warning]) => warning.code)).toEqual(codes);
+    },
+  );
+
   it("passes Fastify's request as input.request with a declared requestType", async () => {
     const seen: unknown[] = [];
     const typed = proxy({

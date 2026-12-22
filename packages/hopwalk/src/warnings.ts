@@ -10,6 +10,12 @@ export const WarningCode = {
    * whatever the client sends. The adapter's `resolve` is not affected.
    */
   FRAMEWORK_TRUSTS_EVERY_PROXY: "FRAMEWORK_TRUSTS_EVERY_PROXY",
+  /**
+   * The framework trusts a number of proxies without checking who connects, so its own client address,
+   * such as Express's `req.ip`, may be a proxy's or one that the visitor chose. The adapter's `resolve`
+   * is not affected.
+   */
+  FRAMEWORK_COUNTS_PROXIES: "FRAMEWORK_COUNTS_PROXIES",
   /** The adapter is registered after the routes, or not at all. `resolve` still works, unless the client already left. */
   ADAPTER_REGISTERED_LATE: "ADAPTER_REGISTERED_LATE",
   /** `clientWith` asks for an assurance these settings or this connection cannot give, so it gives nothing. */

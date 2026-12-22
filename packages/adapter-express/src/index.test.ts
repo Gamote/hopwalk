@@ -176,17 +176,24 @@ describe("the adapter's warnings and options", () => {
     ]);
   });
 
-  it("does not warn when Express trusts a number of proxies", async () => {
+  it.each<[unknown, readonly string[]]>([
+    [1, ["FRAMEWORK_COUNTS_PROXIES"]],
+    [2, ["FRAMEWORK_COUNTS_PROXIES"]],
+    [0, []],
+    [false, []],
+    ["loopback", []],
+    [["10.10.0.0/16"], []],
+  ])("warns once when Express counts proxies: trust proxy %j", async (setting, codes) => {
     const onWarning = vi.fn();
     const app = express();
-    app.set("trust proxy", 1);
+    app.set("trust proxy", setting);
     const adapter = expressAdapter(chain(onWarning), { input: fromLoadBalancer });
     app.use(adapter);
     app.get("/who", (req, res) => res.json(adapter.resolve(req).logFields()));
     const server = await listen(app);
-    await rawRequests(server.port, [cdnLines]);
+    await rawRequests(server.port, [cdnLines, cdnLines]);
     await server.close();
-    expect(onWarning).not.toHaveBeenCalled();
+    expect(onWarning.mock.calls.map(([warning]) => warning.code)).toEqual(codes);
   });
 
   it("gives INTERNAL_ERROR, never a failed request, when the input option throws", async () => {

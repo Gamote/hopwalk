@@ -40,7 +40,7 @@ Registering and resolving are separate steps, because they happen at different m
 
 One registration covers the routes of every plugin.
 
-Don't use `request.ip`. Leave Fastify's own [`trustProxy`](https://fastify.dev/docs/latest/Reference/Server/#trustproxy) off as well, unless you need it for something else, such as `request.hostname`. If `trustProxy` trusts every proxy, `request.ip` is whatever the visitor writes, and hopwalk warns you about that.
+Don't use `request.ip`. Leave Fastify's own [`trustProxy`](https://fastify.dev/docs/latest/Reference/Server/#trustproxy) off as well, unless you need it for something else, such as `request.hostname`. If `trustProxy` trusts every proxy, `request.ip` is whatever the visitor writes. If it is a number, `request.ip` is your proxy's address, since Fastify [no longer counts proxies](https://github.com/advisories/GHSA-3m5p-2c4r-xxw2). hopwalk warns you about both.
 
 To write `request.visitor` in your routes instead, add your own property, which [Fastify calls a decorator](https://fastify.dev/docs/latest/Reference/Decorators/#getters-and-setters):
 
@@ -97,7 +97,7 @@ app.get("/", (req, res) => {
 app.listen(3000);
 ```
 
-Don't use `req.ip` here either. hopwalk warns you if `trust proxy` trusts every proxy.
+Don't use `req.ip` here either. hopwalk warns you if `trust proxy` trusts every proxy, or a number of them, because Express then never checks who connects.
 
 ## Node's own server
 
@@ -216,6 +216,8 @@ export async function hopwalkKoa(ctx: KoaContext, next: () => Promise<void>) {
   await next();
 }
 ```
+
+If your framework has a proxy setting of its own, let hopwalk warn people about it. Two more functions of `createAdapter` answer how it is set: `trustsEveryProxy` returns `true` when the framework believes everyone, and `countsProxies` when it trusts a number of proxies without checking who connects. Both get the first request.
 
 ### Pass on a PROXY protocol address
 

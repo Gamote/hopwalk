@@ -56,6 +56,30 @@ describe("createAdapter", () => {
     ]);
   });
 
+  it("asks countsProxies on the first request only, also when trustsEveryProxy throws", () => {
+    const onWarning = vi.fn();
+    const countsProxies = vi.fn(() => true);
+    const adapter = createAdapter(chain(onWarning), {
+      name: "custom",
+      input,
+      trustsEveryProxy: () => {
+        throw new Error("broken");
+      },
+      countsProxies,
+    });
+    for (let request = 0; request < 3; request++) adapter.capture(viaLoadBalancer());
+    expect(countsProxies).toHaveBeenCalledTimes(1);
+    expect(onWarning.mock.calls).toEqual([
+      [
+        {
+          code: "FRAMEWORK_COUNTS_PROXIES",
+          message:
+            "hopwalk (custom adapter): the framework trusts proxies by a number, and a number doesn't check who connects. Its own client address may be your proxy's, or one that the visitor chose. Never use it, use the adapter's resolve(). See https://github.com/Gamote/hopwalk/blob/main/docs/reference/codes.md#framework_counts_proxies",
+        },
+      ],
+    ]);
+  });
+
   it("gives INTERNAL_ERROR, never a throw, when input or trustsEveryProxy throws, and passes on what input threw", () => {
     const onWarning = vi.fn();
     const broken = new Error("broken");

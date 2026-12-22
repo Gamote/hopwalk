@@ -47,13 +47,28 @@ export interface FastifyAdapter<Proxies extends readonly AnyProxy[], Req> {
 // child scope of its own, so that the hook runs for every route, those of child scopes included.
 const SKIP_OVERRIDE = Symbol.for("skip-override");
 
+/** What the app set as Fastify's `trustProxy`. */
+function trustProxySetting(app: FastifyLike | undefined): unknown {
+  if (app === undefined) return undefined;
+  // Fastify leaves it out of its public `initialConfig`; its options sit under a symbol.
+  const optionsKey = Object.getOwnPropertySymbols(app).find(
+    (key) => key.description === "fastify.options",
+  );
+  if (optionsKey === undefined) return undefined;
+  const options = (app as unknown as Record<symbol, { trustProxy?: unknown } | undefined>)[
+    optionsKey
+  ];
+  return options?.trustProxy;
+}
+
 /**
  * The Fastify plugin: `const hopwalkFastify = fastifyAdapter(hopwalk)`, `await
  * fastify.register(hopwalkFastify)` before the routes, then `hopwalkFastify.resolve(request)` in a
  * route or a hook. It adds an `onRequest` hook to the instance that registers it, outside
  * encapsulation, so routes in child scopes are covered too; a request the hook did not see is built
  * late, with one warning. With a declared `requestType`, Fastify's request is passed as
- * `input.request`. On the first request it warns when Fastify trusts every proxy.
+ * `input.request`. On the first request it warns when Fastify trusts every proxy, or is given a number
+ * of them.
  */
 export function fastifyAdapter<Proxies extends readonly AnyProxy[], Req>(
   hopwalk: Hopwalk<Proxies, Req> & FastifyCompatible<Req>,
@@ -64,18 +79,13 @@ export function fastifyAdapter<Proxies extends readonly AnyProxy[], Req>(
   const adapter = createAdapter(hopwalk as Hopwalk<Proxies>, {
     name: "fastify",
     input: (request: FastifyRequestLike) => input(request.raw),
-    // Fastify leaves trustProxy out of its public `initialConfig`; its options sit under a symbol.
     trustsEveryProxy: () => {
-      const app = registeredOn;
-      if (app === undefined) return false;
-      const optionsKey = Object.getOwnPropertySymbols(app).find(
-        (key) => key.description === "fastify.options",
-      );
-      if (optionsKey === undefined) return false;
-      const setting = (app as unknown as Record<symbol, { trustProxy?: unknown } | undefined>)[
-        optionsKey
-      ]?.trustProxy;
+      const setting = trustProxySetting(registeredOn);
       return setting === true || typeof setting === "function";
+    },
+    countsProxies: () => {
+      const setting = trustProxySetting(registeredOn);
+      return typeof setting === "number" && setting > 0;
     },
   });
   const plugin = (instance: FastifyLike, _options: unknown, done: (error?: Error) => void) => {

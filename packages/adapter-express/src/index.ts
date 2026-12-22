@@ -32,13 +32,19 @@ export interface ExpressAdapter<Proxies extends readonly AnyProxy[], Req> {
   resolve(req: ExpressAdapterRequest<Req>): ResultOfTypes<Proxies>;
 }
 
+/** What the app set as Express's `trust proxy`. */
+function trustProxySetting(req: NodeRequestLike): unknown {
+  const app = (req as { app?: { get?: unknown } }).app;
+  return typeof app?.get === "function" ? app.get.call(app, "trust proxy") : undefined;
+}
+
 /**
  * The Express middleware: `const hopwalkExpress = expressAdapter(hopwalk)`, `app.use(hopwalkExpress)`
  * before the routes, then `hopwalkExpress.resolve(req)` in a route. It captures the input when each
  * request arrives, before the client can leave. `resolve(req)` builds the input late, and warns once,
  * for a request the middleware did not see. With a declared `requestType`, Express's request is
- * passed as `input.request`. On the first request it warns when Express trusts every proxy, since
- * `req.ip` is then whatever the client sends.
+ * passed as `input.request`. On the first request it warns when Express trusts every proxy, or a number
+ * of them, since the client can then choose what `req.ip` says.
  */
 export function expressAdapter<Proxies extends readonly AnyProxy[], Req>(
   hopwalk: Hopwalk<Proxies, Req> & ExpressCompatible<Req>,
@@ -48,10 +54,12 @@ export function expressAdapter<Proxies extends readonly AnyProxy[], Req>(
     name: "express",
     input: (options?.input ?? nodeInput) as (req: NodeRequestLike) => HopwalkInput,
     trustsEveryProxy: (req) => {
-      const app = (req as { app?: { get?: unknown } }).app;
-      if (typeof app?.get !== "function") return false;
-      const setting: unknown = app.get.call(app, "trust proxy");
+      const setting = trustProxySetting(req);
       return setting === true || typeof setting === "function";
+    },
+    countsProxies: (req) => {
+      const setting = trustProxySetting(req);
+      return typeof setting === "number" && setting > 0;
     },
   });
   const middleware = (req: NodeRequestLike, _res: unknown, next: (error?: unknown) => void) => {
