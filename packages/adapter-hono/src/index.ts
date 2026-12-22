@@ -113,6 +113,7 @@ export function honoAdapter<Proxies extends readonly AnyProxy[], Req>(
 }
 
 function honoInput(c: HonoContextLike): HopwalkInput {
+  if ((c as Partial<HonoContextLike>).req?.raw === undefined) return unreadableInput(); // not the context
   const server = serverUnderHono(c.env);
   if ("incoming" in server) return nodeInput(server.incoming as NodeRequestLike);
   if ("requestIP" in server) return bunInput(c.req.raw, server as BunServerLike);

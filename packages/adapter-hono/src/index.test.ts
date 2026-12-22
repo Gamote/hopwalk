@@ -116,6 +116,26 @@ describe("the connection on each runtime", () => {
   });
 });
 
+describe("given a part of Hono's context", () => {
+  it.each<[string, (c: Context) => unknown]>([
+    ["c.req", (c) => c.req],
+    ["c.req.raw", (c) => c.req.raw],
+    ["c.env", (c) => c.env],
+  ])(
+    "warns once that it isn't a request, and not that the adapter is late: %s",
+    async (_, part) => {
+      const onWarning = vi.fn();
+      const adapter = honoAdapter(new Hopwalk({ onWarning }));
+      const app = new Hono();
+      app.use(adapter);
+      app.get("/", (c) => c.text(adapter.resolve(part(c) as never).visitor?.ip ?? "nobody"));
+      const env = { remoteAddr: { transport: "tcp", hostname: "203.0.113.7" } };
+      for (const _ of [1, 2]) expect(await (await app.request("/", {}, env)).text()).toBe("nobody");
+      expect(onWarning.mock.calls.map(([warning]) => warning.code)).toEqual(["INPUT_UNREADABLE"]);
+    },
+  );
+});
+
 describe("the option input", () => {
   it("builds the input from Hono's context, on any platform", async () => {
     const adapter = honoAdapter(new Hopwalk(), {
