@@ -123,6 +123,48 @@ export function createApp(testAddress?: string) {
 
 Now `createApp("10.10.3.21")` plays the load balancer, and `createApp("198.51.100.4")` a visitor who goes around it.
 
+## With Hono
+
+`app.request` takes the connection as its third argument, in the form in which `@hono/node-server` passes it on:
+
+```ts
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { Hono } from "hono";
+import { Assurance, Hopwalk, proxy } from "hopwalk";
+import { honoAdapter } from "@hopwalk/adapter-hono";
+
+const hopwalk = new Hopwalk({
+  proxies: [proxy({ name: "load-balancer", trust: ["10.10.0.0/16"], reads: { forwardedFor: 1 } })],
+  minimumAssurance: Assurance.WEAK,
+});
+const hopwalkHono = honoAdapter(hopwalk);
+const app = new Hono();
+app.use(hopwalkHono);
+app.get("/", (c) => c.text(hopwalkHono.resolve(c).visitor?.ip ?? "unknown"));
+
+function ask(address: string) {
+  const rawHeaders = ["X-Forwarded-For", "192.0.2.1, 203.0.113.7"]; // made up, then real
+  return app.request("/", {}, { incoming: { socket: { remoteAddress: address }, rawHeaders } });
+}
+
+test("a visitor who comes through the load balancer", async () => {
+  const response = await ask("10.10.3.21");
+  assert.equal(await response.text(), "203.0.113.7");
+});
+
+test("a visitor who goes around it", async () => {
+  const response = await ask("198.51.100.4");
+  assert.equal(await response.text(), "unknown");
+});
+```
+
+hopwalk reads the headers from `rawHeaders`, so write them there and not in the second argument.
+
+## With Koa or NestJS
+
+The adapter for Koa takes the same option `input` as [the one for Express](#with-express), with `nodeInput(ctx.req)`. NestJS on Express works like Express, and on Fastify your app has [`inject`](#with-fastify) after `await app.init()`.
+
 ## With a secret
 
 If your settings check a secret, give the app a different one in the tests, such as `GATEWAY_SECRET=test`, and send it in the header. Test a wrong one too.
