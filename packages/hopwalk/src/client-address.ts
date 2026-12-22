@@ -7,7 +7,7 @@ import { formatAddress, type IpBytes } from "./ip-parse.js";
 import type { ReadLog } from "./request-state.js";
 import type { StopReason } from "./stop-reason.js";
 import { type ProxyRecordData, ProxyStatus } from "./walk.js";
-import { WarningCode } from "./warnings.js";
+import { WarningCode, type Warnings } from "./warnings.js";
 
 interface ResultExtra {
   readonly codes: object;
@@ -163,9 +163,11 @@ export interface ResultData {
 
 /** What a result needs from its instance: warnings, and what its settings can give. */
 export interface ResultHooks {
-  readonly warn: (code: WarningCode, message: string) => void;
+  readonly warnings: Warnings;
   /** Whether a fully trusted client can be `STRONG` with these settings. */
   readonly strongReachable: boolean;
+  /** The same for a client that comes via one proxy. */
+  readonly strongReachableVia: (via: string) => boolean;
   /** The address headers that no proxy of these settings reads. */
   readonly unreadHeaders: readonly string[];
 }
@@ -241,28 +243,40 @@ export function makeClientAddress(data: ResultData, hooks: ResultHooks): ClientA
         const minimumAssurance = accept?.minimumAssurance;
         const requireFullyTrusted = accept?.requireFullyTrusted !== false;
         if (minimumAssurance !== Assurance.STRONG && minimumAssurance !== Assurance.WEAK) {
-          hooks.warn(
+          hooks.warnings.warn(
             WarningCode.ASSURANCE_UNREACHABLE,
             "hopwalk: clientWith takes { minimumAssurance: Assurance.STRONG } or { minimumAssurance: Assurance.WEAK } and was given neither, so it returns nothing",
           );
           return undefined;
         }
         const { connection } = data;
+        const weakPlatform =
+          connection.kind === ConnectionKind.PLATFORM && data.treatAsStrong === undefined;
         if (minimumAssurance === Assurance.STRONG) {
           if (requireFullyTrusted && !hooks.strongReachable)
-            hooks.warn(
+            hooks.warnings.warn(
               WarningCode.ASSURANCE_UNREACHABLE,
               "hopwalk: no proxy of these settings can give a fully trusted client at STRONG, so clientWith returns nothing on every request; describeSettings() says what can",
             );
-          if (connection.kind === ConnectionKind.PLATFORM && data.treatAsStrong === undefined)
-            hooks.warn(
+          if (weakPlatform)
+            hooks.warnings.warn(
               WarningCode.ASSURANCE_UNREACHABLE,
               `hopwalk: every client on ${connection.name} is WEAK, so clientWith({ minimumAssurance: "STRONG" }) returns nothing there; ask for "WEAK", or, where the input is built, give treatAsStrong the reason nobody else can call the app's code`,
             );
         }
         if (client === undefined || client.infrastructure) return undefined;
         if (requireFullyTrusted && !data.fullyTrusted) return undefined;
-        return isAtLeast(client.assurance, minimumAssurance) ? client : undefined;
+        if (isAtLeast(client.assurance, minimumAssurance)) return client;
+        const { via } = client;
+        const othersCanBeStrong = hooks.strongReachable && !weakPlatform;
+        if (requireFullyTrusted && othersCanBeStrong && !hooks.strongReachableVia(via))
+          hooks.warnings.warnAt(
+            via,
+            WarningCode.ASSURANCE_UNREACHABLE,
+            () =>
+              `hopwalk: a visitor who comes through "${via}" never has a STRONG address with these settings, so clientWith({ minimumAssurance: "STRONG" }) returns nothing for them. describeSettings() shows which proxy makes it WEAK. If only visitors who come another way should pass, change nothing`,
+          );
+        return undefined;
       } catch {
         return undefined;
       }

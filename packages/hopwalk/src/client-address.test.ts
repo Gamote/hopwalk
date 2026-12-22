@@ -4,9 +4,11 @@ import { headersOf } from "../test/walk-helpers.js";
 import {
   type AnyProxy,
   Assurance,
+  type Connection,
   ConnectionKind,
   defineProxy,
   Hopwalk,
+  type HopwalkInput,
   type HopwalkWarning,
   ipRanges,
   oneOf,
@@ -545,7 +547,7 @@ describe("clientWith", () => {
     expect(onWarning).not.toHaveBeenCalled();
   });
 
-  it("counts a required function as possibly not required", () => {
+  it("counts a required function as possibly not required, so it names the proxy", () => {
     const onWarning = vi.fn();
     const hosts = new Hopwalk({
       proxies: [
@@ -558,7 +560,84 @@ describe("clientWith", () => {
       onWarning,
     });
     hosts.resolve(viaAcme()).clientWith({ minimumAssurance: Assurance.STRONG });
-    expect(onWarning).not.toHaveBeenCalled();
+    expect(onWarning.mock.calls.map(([warning]) => [warning.code, warning.message])).toEqual([
+      ["ASSURANCE_UNREACHABLE", expect.stringContaining('through "acme" never has a STRONG')],
+    ]);
+  });
+
+  describe("STRONG, when only some visitors can have it", () => {
+    const FROM_CDN = "172.68.4.9";
+    const cdn = (required: boolean) =>
+      proxy({
+        name: "cdn",
+        trust: ["172.64.0.0/13"],
+        reads: { header: "x-cdn-client" },
+        required,
+      });
+    const balancer = (exclusive: boolean) =>
+      proxy({
+        name: "balancer",
+        trust: exclusive
+          ? ipRanges(["10.10.0.0/16"], { exclusive: "only it connects" })
+          : ["10.10.0.0/16"],
+        reads: { forwardedFor: 1 },
+        required: exclusive,
+      });
+    const names = (name: string) =>
+      `hopwalk: a visitor who comes through "${name}" never has a STRONG address with these settings, so clientWith({ minimumAssurance: "STRONG" }) returns nothing for them. describeSettings() shows which proxy makes it WEAK. If only visitors who come another way should pass, change nothing. See https://github.com/Gamote/hopwalk/blob/main/docs/reference/codes.md#assurance_unreachable`;
+    const request = (connection: Connection, forwardedFor = "") => ({
+      connection,
+      headers: headersOf({ "x-cdn-client": "203.0.113.7", "x-forwarded-for": forwardedFor }),
+    });
+    const direct = request(tcp("198.51.100.4"));
+    const viaCdn = request(tcp(FROM_CDN));
+    const viaBalancer = request(tcp("10.10.3.21"), "203.0.113.7");
+    const viaBoth = request(tcp("10.10.3.21"), `203.0.113.7, ${FROM_CDN}`);
+    const lambda = request({
+      kind: ConnectionKind.PLATFORM,
+      name: "aws-lambda",
+      address: FROM_CDN,
+    });
+
+    it.each<[string, readonly AnyProxy[], readonly HopwalkInput[], readonly unknown[]]>([
+      ["through a CDN that isn't required", [cdn(false)], [viaCdn, viaCdn], [names("cdn")]],
+      ["directly", [cdn(false)], [direct], []],
+      ["behind a load balancer", [balancer(true), cdn(false)], [viaBoth], [names("cdn")]],
+      [
+        "through two of them, each named once",
+        [balancer(false), cdn(false)],
+        [viaBoth, viaBalancer, viaBoth, viaBalancer],
+        [names("cdn"), names("balancer")],
+      ],
+      [
+        "through a required CDN, where nobody can have it",
+        [cdn(true)],
+        [viaCdn],
+        [expect.stringContaining("returns nothing on every request")],
+      ],
+      [
+        "on a platform where nobody can have it",
+        [cdn(false)],
+        [lambda],
+        [expect.stringContaining("every client on aws-lambda is WEAK")],
+      ],
+    ])("names the proxy they came through: %s", (_, proxies, requests, messages) => {
+      const onWarning = vi.fn<(warning: HopwalkWarning) => void>();
+      const hopwalk = new Hopwalk({ proxies, onWarning });
+      for (const input of requests)
+        hopwalk.resolve(input).clientWith({ minimumAssurance: Assurance.STRONG });
+      expect(onWarning.mock.calls).toEqual(
+        messages.map((message) => [{ code: "ASSURANCE_UNREACHABLE", message }]),
+      );
+    });
+
+    it("stays silent where WEAK is asked for, or a result that isn't fully trusted is taken", () => {
+      const onWarning = vi.fn();
+      const who = new Hopwalk({ proxies: [cdn(false)], onWarning }).resolve(viaCdn);
+      expect(who.clientWith({ minimumAssurance: Assurance.WEAK })?.ip).toBe("203.0.113.7");
+      who.clientWith({ minimumAssurance: Assurance.STRONG, requireFullyTrusted: false });
+      expect(onWarning).not.toHaveBeenCalled();
+    });
   });
 
   it.each([

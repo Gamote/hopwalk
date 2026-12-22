@@ -21,6 +21,11 @@ export function strongIsReachable(reachability: Reachability): boolean {
   return [...reachability.values()].some((assurances) => assurances.has(Assurance.STRONG));
 }
 
+/** Whether a fully trusted client that comes via this proxy can be `STRONG`. */
+export function strongIsReachableVia(reachability: Reachability, via: string): boolean {
+  return reachability.get(via)?.has(Assurance.STRONG) === true;
+}
+
 /**
  * Which assurances a chain can reach, for `ASSURANCE_UNREACHABLE` and `describeSettings()`. An
  * over-approximation: a proxy whose check is a function may be trusted at either assurance, and a proxy

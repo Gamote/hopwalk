@@ -10,7 +10,12 @@ import { describeSettings } from "./describe-settings.js";
 import { ADDRESS_HEADERS, FORWARDED_FOR } from "./headers.js";
 import { CONNECTION, ConnectionKind, type StartConnection } from "./input.js";
 import { formatAddress, type IpBytes } from "./ip-parse.js";
-import { computeReachability, type Reachability, strongIsReachable } from "./reachability.js";
+import {
+  computeReachability,
+  type Reachability,
+  strongIsReachable,
+  strongIsReachableVia,
+} from "./reachability.js";
 import { RequestState } from "./request-state.js";
 import type { Settings } from "./settings.js";
 import { StopReason } from "./stop-reason.js";
@@ -69,8 +74,9 @@ export class Engine {
     this.warnings = warnings;
     this.reachability = computeReachability(settings.positions);
     this.hooks = {
-      warn: (code, message) => this.warnings.warn(code, message),
+      warnings: this.warnings,
       strongReachable: strongIsReachable(this.reachability),
+      strongReachableVia: (via) => strongIsReachableVia(this.reachability, via),
       unreadHeaders: unreadHeaders(settings.positions),
     };
   }

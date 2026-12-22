@@ -78,17 +78,19 @@ A stop reason says why hopwalk couldn't follow the request to its end. [Troubles
 
 ## Warnings
 
-A warning tells you about a mistake in your code or your settings. You get each one once (`UNEXPECTED_ERROR` once for each function, and the last two once for each place in your list), and [Troubleshooting](../guides/troubleshooting.md#i-see-a-warning) says how to fix it.
+A warning tells you about a mistake in your code or your settings. You get each one once, or once for each function or proxy that its message names, and [Troubleshooting](../guides/troubleshooting.md#i-see-a-warning) says how to fix it.
 
-| Code                                                                       | What it means                                                         |
-| -------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `ASSURANCE_UNREACHABLE` <a name="assurance_unreachable"></a>               | You ask for a `STRONG` address, but your settings can never give one. |
-| `ADAPTER_REGISTERED_LATE` <a name="adapter_registered_late"></a>           | A request came that the adapter didn't see arrive.                    |
-| `FRAMEWORK_TRUSTS_EVERY_PROXY` <a name="framework_trusts_every_proxy"></a> | Your framework's own `request.ip` is whatever the visitor writes.     |
-| `FRAMEWORK_COUNTS_PROXIES` <a name="framework_counts_proxies"></a>         | Your framework trusts a number of proxies, whoever connects.          |
-| `UNEXPECTED_ERROR` <a name="unexpected_error"></a>                         | A function you gave hopwalk failed, and the warning has its error.    |
-| `PROXY_NOT_IN_SETTINGS` <a name="proxy_not_in_settings"></a>               | A proxy seems to be missing from your settings.                       |
-| `FORWARDED_FOR_TOO_HIGH` <a name="forwarded_for_too_high"></a>             | A proxy adds fewer addresses than its `forwardedFor` says.            |
+| Code                                                                       | What it means                                                      |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `ASSURANCE_UNREACHABLE` <a name="assurance_unreachable"></a>               | You ask for a `STRONG` address where your settings can't give one. |
+| `ADAPTER_REGISTERED_LATE` <a name="adapter_registered_late"></a>           | A request came that the adapter didn't see arrive.                 |
+| `FRAMEWORK_TRUSTS_EVERY_PROXY` <a name="framework_trusts_every_proxy"></a> | Your framework's own `request.ip` is whatever the visitor writes.  |
+| `FRAMEWORK_COUNTS_PROXIES` <a name="framework_counts_proxies"></a>         | Your framework trusts a number of proxies, whoever connects.       |
+| `UNEXPECTED_ERROR` <a name="unexpected_error"></a>                         | A function you gave hopwalk failed, and the warning has its error. |
+| `PROXY_NOT_IN_SETTINGS` <a name="proxy_not_in_settings"></a>               | A proxy seems to be missing from your settings.                    |
+| `FORWARDED_FOR_TOO_HIGH` <a name="forwarded_for_too_high"></a>             | A proxy adds fewer addresses than its `forwardedFor` says.         |
+
+`ASSURANCE_UNREACHABLE` is about every visitor, or only about those who come through the proxy that the message names. If you want to refuse those, change nothing. Otherwise [the guide](../guides/choose-your-setup.md#make-cloudflares-address-strong) shows how a CDN's address becomes `STRONG`.
 
 `PROXY_NOT_IN_SETTINGS` also comes when a server of yours calls your API for a visitor. [A frontend server that calls your API](../guides/choose-your-setup.md#a-frontend-server-that-calls-your-api) shows the settings for it. In both cases the address is only `WEAK`.
 

@@ -18,7 +18,10 @@ export const WarningCode = {
   FRAMEWORK_COUNTS_PROXIES: "FRAMEWORK_COUNTS_PROXIES",
   /** The adapter is registered after the routes, or not at all. `resolve` still works, unless the client already left. */
   ADAPTER_REGISTERED_LATE: "ADAPTER_REGISTERED_LATE",
-  /** `clientWith` asks for an assurance these settings or this connection cannot give, so it gives nothing. */
+  /**
+   * `clientWith` asks for an assurance that these settings or this connection cannot give, or not to
+   * those who come through one proxy, so it gives nothing.
+   */
   ASSURANCE_UNREACHABLE: "ASSURANCE_UNREACHABLE",
   /**
    * A function of yours failed while a request was resolved: a proxy's `trust` or `read`, an adapter's
@@ -39,9 +42,8 @@ export const WarningCode = {
 export type WarningCode = (typeof WarningCode)[keyof typeof WarningCode];
 
 /**
- * A warning, through `onWarning`, or `console.warn` without it: once per code per instance,
- * `UNEXPECTED_ERROR` once for each function that failed, `PROXY_NOT_IN_SETTINGS` once for each place in
- * the list where a proxy is missing, and `FORWARDED_FOR_TOO_HIGH` once for each proxy.
+ * A warning, through `onWarning`, or `console.warn` without it: once per code per instance, or once for
+ * each function or proxy that the message names.
  */
 export interface HopwalkWarning {
   readonly code: WarningCode;

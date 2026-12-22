@@ -122,9 +122,9 @@ Either the proxy passes on what the visitor wrote, as nginx does until you set [
 
 ## I see a warning
 
-hopwalk logs each warning once. To handle them yourself, pass `onWarning` in the settings.
+hopwalk logs each warning once, or once for each proxy or function that it names. To handle them yourself, pass `onWarning` in the settings.
 
-- `ASSURANCE_UNREACHABLE` means that you ask for `STRONG`, but your settings can never give it. Ask for `WEAK`, or [make the address `STRONG`](../reference/settings.md#what-trust-takes).
+- `ASSURANCE_UNREACHABLE` means that you ask for `STRONG`, but your settings can't give it, or not to visitors who come through the proxy that the message names. [Make the address `STRONG`](../reference/settings.md#what-trust-takes), or ask for `WEAK` where [that is enough](../how-it-works.md#weak-and-strong). If you want to refuse those visitors, change nothing.
 - `ADAPTER_REGISTERED_LATE` goes away when you register the adapter before your routes, on the app that serves them.
 - `FRAMEWORK_TRUSTS_EVERY_PROXY` is about `trustProxy` in Fastify and `trust proxy` in Express. With this setting, visitors choose what `request.ip` and `req.ip` say, so turn it off or don't use them.
 - `FRAMEWORK_COUNTS_PROXIES` is about a number in the same two settings. Express then takes that many addresses on trust and never checks who connects, so a visitor who finds a shorter way to your app chooses what `req.ip` says. An older Fastify does the same. A newer one trusts nobody when it is given a number, and `request.ip` is your proxy's address. Turn the setting off or don't use them.
