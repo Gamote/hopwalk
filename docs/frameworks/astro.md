@@ -57,7 +57,7 @@ export const GET: APIRoute = ({ request }) => {
 };
 ```
 
-In a page it is `resolveRequest(Astro.request).visitor`, and in an action `resolveRequest(context.request).visitor`. Each needs `export const prerender = false`, or [`output: "server"`](https://docs.astro.build/en/reference/configuration-reference/#output) in your configuration. A page that Astro makes while building is the same for everyone, and can't know a visitor.
+In a page it is `resolveRequest(Astro.request).visitor`, and in an action `resolveRequest(context.request).visitor`. Each needs `export const prerender = false`, or [`output: "server"`](https://docs.astro.build/en/reference/configuration-reference/#output) in your configuration. A page that Astro makes while building is the same for everyone, and can't know a visitor. The same goes for one that Astro [stores](https://docs.astro.build/en/guides/caching/).
 
 `visitor` is `undefined` for everyone who comes around nginx, also on your own computer, so decide what your route does without an address. It is `undefined` for all requests when `NGINX_SECRET` is missing where the app runs.
 
@@ -92,8 +92,9 @@ Some things stay open:
 - Files outside that folder that answer under `/admin` as well, such as `src/pages/[...slug].astro` or `src/pages/[section]/things.astro`.
 - [Actions](https://docs.astro.build/en/guides/actions/) and [server islands](https://docs.astro.build/en/guides/server-islands/), also those of a page under `/admin`. Each has an address of its own, `/_actions/...` and `/_server-islands/...`. Ask for the visitor inside.
 - Pages that Astro makes while building, and the files in `public/`. Astro sends them without asking the middleware. To close them too, put the list into nginx.
+- Answers that Astro stores, with `routeRules` or `Astro.cache.set()`. It sends them without asking the middleware, so everyone gets what the first allowed visitor got. Don't store what a list protects.
 
-To close everything but the last point, leave `routePattern` out of the condition, so that the list covers the whole app.
+To close the first two, leave `routePattern` out of the condition, so that the list covers the whole app.
 
 ## Keep the secret in your app
 
