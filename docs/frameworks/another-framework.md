@@ -35,7 +35,7 @@ If your server has the certificate itself, add `protocol: "https"` beside `conne
 
 ## Write an adapter
 
-`createAdapter` does what the Fastify and Express adapters do: it reads each request when it arrives and keeps one result for it. This one is for Koa, and reads Node's request with another package:
+`createAdapter` does what the Fastify and Express adapters do: it reads each request when it arrives and keeps one result for it. This one is for a framework whose middlewares get a context, with Node's request as `ctx.req`, and `next`. Another package reads Node's request:
 
 ```sh
 pnpm add @hopwalk/adapter-node
@@ -45,18 +45,18 @@ pnpm add @hopwalk/adapter-node
 import { createAdapter, Hopwalk } from "hopwalk";
 import { type NodeRequestLike, nodeInput } from "@hopwalk/adapter-node";
 
-interface KoaContext {
+interface Context {
   readonly req: NodeRequestLike;
 }
 
 const hopwalk = new Hopwalk();
 const adapter = createAdapter(hopwalk, {
-  name: "koa",
-  input: (ctx: KoaContext) => nodeInput(ctx.req),
+  name: "my-framework",
+  input: (ctx: Context) => nodeInput(ctx.req),
 });
 
 // The first middleware of your app. Later, read adapter.resolve(ctx).visitor.
-export async function hopwalkKoa(ctx: KoaContext, next: () => Promise<void>) {
+export async function hopwalkMiddleware(ctx: Context, next: () => Promise<void>) {
   adapter.capture(ctx);
   await next();
 }
@@ -79,7 +79,9 @@ export function listed<Context>(refuse: Refuse<Context>) {
 }
 ```
 
-Koa answers such an error with its `status`, 403. If your framework doesn't do that, answer with the 403 yourself.
+Many frameworks answer such an error with its `status`, 403. If yours doesn't, answer with the 403 yourself.
+
+If your framework works out by itself whether the visitor used `http` or `https`, let it ask `adapter.resolve(ctx).protocol` first. Otherwise a secure cookie can fail [behind a proxy with the certificate](../guides/http-or-https.md).
 
 If your framework has a proxy setting of its own, let hopwalk warn people about it. Two more functions of `createAdapter` answer how it is set: `trustsEveryProxy` returns `true` when the framework believes everyone, and `countsProxies` when it trusts a number of proxies without checking who connects. Both get the first request.
 
