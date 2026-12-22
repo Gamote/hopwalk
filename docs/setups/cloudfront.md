@@ -57,7 +57,7 @@ const hopwalk = new Hopwalk({
 });
 ```
 
-Turn on `CloudFront-Forwarded-Proto` for this as well, or leave `protocol` out. The address is `WEAK` again. If your app runs on AWS, let its security group accept only [CloudFront's prefix list](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/LocationsOfEdgeServers.html#managed-prefix-list), which AWS keeps current.
+Turn on `CloudFront-Forwarded-Proto` for this as well, or leave `protocol` out. The address is `WEAK` again. If your app runs on AWS, let its security group accept only [CloudFront's prefix lists](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/LocationsOfEdgeServers.html#managed-prefix-list), one for IPv4 and one for IPv6, which AWS keeps current.
 
 For a `STRONG` address, let CloudFront send a secret in [a custom header](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/add-origin-custom-headers.html), and check it in your app:
 
@@ -91,4 +91,6 @@ const hopwalk = new Hopwalk({
 
 A visitor can't send the header themselves, because CloudFront overwrites it. `openssl rand -hex 32` makes such a secret, and your app gets it as an environment variable. [Check a secret](../guides/write-a-proxy.md#check-a-secret) explains the comparison.
 
-The secret alone is enough for `STRONG`. With the list as well, somebody who learns the secret still has to come through CloudFront, but hopwalk refuses requests from a range that your copy of the list doesn't have yet. If you don't want to keep the list up to date, leave `ipRanges(awsCloudfrontRanges)` out.
+The secret alone is enough for `STRONG`. With the list as well, hopwalk refuses requests from a range that your copy of the list doesn't have yet. If you don't want to keep the list up to date, leave `ipRanges(awsCloudfrontRanges)` out.
+
+Without the list, whoever learns the secret can make up any address. With it they have to come through CloudFront, but anybody can open a distribution there. So let CloudFront connect to your app [over `https`](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/restrict-access-to-load-balancer.html#restrict-alb-improve-security), and [keep the secret out of your log](nginx.md#send-a-secret).

@@ -32,7 +32,7 @@ export function resolveEvent(event: AwsLambdaEventLike) {
 }
 ```
 
-With [Cloudflare](cloudflare.md) or [CloudFront](cloudfront.md) in front, add it to `proxies` as its page shows. When Cloudflare stands in front of an edge-optimized REST API, you can see the anomaly `CLOUDFLARE_HEADERS_DISAGREE` although the address is right.
+With [Cloudflare](cloudflare.md) or [CloudFront](cloudfront.md) in front, add it to `proxies` as its page shows. Where that page says `STRONG`, give `awsLambdaInput` a `treatAsStrong` as well, or the address stays `WEAK`. When Cloudflare stands in front of an edge-optimized REST API, you can see the anomaly `CLOUDFLARE_HEADERS_DISAGREE` although the address is right.
 
 ## A load balancer that calls your function
 

@@ -481,7 +481,11 @@ describe("every way visitors arrive", () => {
     [
       "CloudFront straight to the server",
       cloudFrontStraightWithSecret.resolve(
-        server(CLOUDFRONT, { ...viaCloudFront, "x-origin-secret": "guessed" }),
+        server(CLOUDFRONT, {
+          ...viaCloudFront,
+          "x-forwarded-for": FAKED,
+          "x-origin-secret": "guessed",
+        }),
       ),
       "cloudfront",
     ],
