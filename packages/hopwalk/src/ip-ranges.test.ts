@@ -85,6 +85,17 @@ describe("ipRanges", () => {
     expect(configErrorCode(() => ipRanges([text]))).toBe(ConfigErrorCode.INVALID_RANGE);
   });
 
+  it.each([
+    ["loopback", "write specialRanges.loopback "],
+    ["linklocal", "write specialRanges.linkLocal "],
+    ["uniquelocal", "write ipRanges([specialRanges.privateIpv4, specialRanges.uniqueLocal]) "],
+    ["10.0.0.0/8,172.16.0.0/12", 'text.split(",")'],
+    ["10.0.0.0/8, loopback", 'text.split(",")'],
+  ])("says what to write instead of %s", (text, hint) => {
+    expect(configErrorCode(() => ipRanges([text]))).toBe(ConfigErrorCode.INVALID_RANGE);
+    expect(() => ipRanges([text])).toThrow(hint);
+  });
+
   it("refuses an item that is neither a range nor a set", () => {
     expect(configErrorCode(() => ipRanges([42 as unknown as string]))).toBe(
       ConfigErrorCode.INVALID_RANGE,

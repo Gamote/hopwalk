@@ -145,6 +145,12 @@ describe("the trust grammar", () => {
     expect(configErrorCode(() => planTrust(specialRanges.sixToFour, "h"))).toBeUndefined();
   });
 
+  it("says to write a list when the ranges are one text", () => {
+    const oneText = () => planTrust("10.0.0.0/8,172.16.0.0/12", "nginx");
+    expect(configErrorCode(oneText)).toBe(ConfigErrorCode.INVALID_TRUST);
+    expect(oneText).toThrow('the trust of nginx is one text; write a list, as in ["10.10.0.0/16"]');
+  });
+
   it("checks the ranges of a string list", () => {
     expect(configErrorCode(() => planTrust(["0.0.0.0/0"], "h"))).toBe(
       ConfigErrorCode.RANGE_TOO_WIDE,

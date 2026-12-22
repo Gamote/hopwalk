@@ -199,6 +199,12 @@ export function planTrust(value: unknown, proxy: string): TrustPlan {
     return { kind: "ranges", ranges: value };
   }
   if (isCredential(value)) return { kind: "parts", ranges: undefined, credentials: [value] };
+  if (typeof value === "string") {
+    throw new HopwalkConfigError(
+      ConfigErrorCode.INVALID_TRUST,
+      `${where} is one text; write a list, as in ["10.10.0.0/16"], with a text for each range`,
+    );
+  }
   if (!Array.isArray(value)) {
     throw new HopwalkConfigError(
       ConfigErrorCode.INVALID_TRUST,

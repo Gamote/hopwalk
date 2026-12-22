@@ -228,11 +228,24 @@ function makeRanges(data: RangesData): IpRanges {
   return Object.freeze(rangesObject(data)) as unknown as IpRanges;
 }
 
+/** What to write here for the names that `trust proxy` and `trustProxy` have for ranges. */
+const NAMED_ELSEWHERE: ReadonlyMap<string, string> = new Map([
+  ["loopback", "specialRanges.loopback"],
+  ["linklocal", "specialRanges.linkLocal"],
+  ["uniquelocal", "ipRanges([specialRanges.privateIpv4, specialRanges.uniqueLocal])"],
+]);
+
 function rangeOrThrow(text: string): Cidr {
   const parsed = parseRange(text);
-  if (typeof parsed === "string")
-    throw new HopwalkConfigError(ConfigErrorCode.INVALID_RANGE, parsed);
-  return parsed;
+  if (typeof parsed !== "string") return parsed;
+  const quoted = JSON.stringify(text);
+  const named = NAMED_ELSEWHERE.get(text);
+  let message = parsed;
+  if (named !== undefined)
+    message = `${quoted} is not a range; write ${named} instead, inside ipRanges([...]) if the list holds more`;
+  else if (text.includes(","))
+    message = `${quoted} holds more than one range; write a text for each, as text.split(",") does`;
+  throw new HopwalkConfigError(ConfigErrorCode.INVALID_RANGE, message);
 }
 
 /** Parses one of the library's own ranges. */
