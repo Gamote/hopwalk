@@ -58,7 +58,7 @@ A visitor at 203.0.113.7 gets `203.0.113.7` back, even when they send a made-up 
 - [Choose your setup](https://github.com/Gamote/hopwalk/blob/main/docs/setups/README.md) has the settings for your own proxies, from nginx to Cloudflare
 - [All documentation](https://github.com/Gamote/hopwalk/blob/main/docs/README.md) lists the guides, the API reference and every package
 
-Every app needs `hopwalk`, and most need the adapter for their framework. Cloudflare and a few others have extra packages, which the guides name where you need them. All packages run on Node 22.13 or later, and none of them depends on a package from outside this project.
+Every app needs `hopwalk`, and most need the adapter for their framework. Cloudflare and a few others have extra packages, which the guides name where you need them. All packages run on Node 22.13 or later. None of them depends on a package from outside this project, except that the adapter for Hono needs Hono.
 
 ## Contributing
 

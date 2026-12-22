@@ -8,7 +8,11 @@ If you are new to hopwalk, read these three in order:
 
 ## Frameworks
 
-Connect hopwalk to [Fastify](frameworks/fastify.md), [Express](frameworks/express.md), [Hono](frameworks/hono.md), [Node's own server](frameworks/node.md) or [anything else](frameworks/another-framework.md).
+Connect hopwalk to what your app is built with:
+
+- A framework: [Fastify](frameworks/fastify.md), [Express](frameworks/express.md), [Hono](frameworks/hono.md), [Next.js](frameworks/nextjs.md), [NestJS](frameworks/nestjs.md)
+- A server without a framework: [Node](frameworks/node.md), [Bun](frameworks/bun.md), [Deno](frameworks/deno.md)
+- [Another framework](frameworks/another-framework.md)
 
 ## Setups
 
