@@ -93,6 +93,7 @@ export type FullResult = ResultOf<typeof full>;
 export const resolveFn = full.resolve;
 export const clientWithFn = result.clientWith.bind(result);
 export const atFn = result.at.bind(result);
+export const { rateLimitKey } = result;
 export const makeCloudflare = cloudflare;
 export const makeAlb = awsAlb;
 export function resolveAgain(input: Parameters<typeof hopwalk.resolve>[0]) {

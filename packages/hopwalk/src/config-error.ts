@@ -32,7 +32,7 @@ export type ConfigErrorCode = (typeof ConfigErrorCode)[keyof typeof ConfigErrorC
 /**
  * Thrown when settings, a proxy or a range set are wrong in meaning. The message starts
  * with `hopwalk:` and ends with a link to its code; `code` says which rule was broken.
- * Thrown at start, never while resolving.
+ * Thrown at start, or by a function that gets a value it can never use; never because of a request.
  */
 export class HopwalkConfigError extends Error {
   readonly code: ConfigErrorCode;

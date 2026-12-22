@@ -83,6 +83,8 @@ export interface WalkSummary {
    * called `notFullyTrusted`.
    */
   readonly fullyTrusted: boolean;
+  /** Whether a read called `notFullyTrusted`, so that a stranger may have chosen the caller's address. */
+  readonly objected: boolean;
 }
 
 function readsProxyProtocol(position: Position): boolean {
@@ -121,13 +123,14 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
   const used: ProxyDef[] = [];
   const views = new Map<string, unknown>();
   let notFullyTrusted = false;
+  let objected = false;
   const result = (
     caller: CallerData | undefined,
     stoppedAt: WalkSummary["stoppedAt"],
     isComplete = false,
   ): WalkSummary => {
     const fullyTrusted = caller !== undefined && !caller.infrastructure && !notFullyTrusted;
-    return { caller, stoppedAt, isComplete, records, used, listed, views, fullyTrusted };
+    return { caller, stoppedAt, isComplete, records, used, listed, views, fullyTrusted, objected };
   };
   const internalError = (proxy: string): WalkSummary => {
     state.raise(AnomalyCode.INTERNAL_ERROR, { proxy });
@@ -326,7 +329,10 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
         for (const anomaly of next.pending)
           state.raiseWith(anomaly.code, anomaly.class, { proxy: proxy.name });
         if (next.kind !== "report") return next;
-        if (next.notFullyTrusted) notFullyTrusted = true;
+        if (next.notFullyTrusted) {
+          notFullyTrusted = true;
+          objected = true;
+        }
         state.cursor += proxy.reads.forwardedFor;
         known.push(next.ip);
         used.push(proxy);

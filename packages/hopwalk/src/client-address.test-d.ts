@@ -9,6 +9,7 @@ import {
   type ClientAddress,
   Hopwalk,
   ipRanges,
+  type NetworkSizes,
   oneOf,
   proxy,
   type StopReason,
@@ -221,6 +222,38 @@ test("a name, a code or a field the settings do not have does not compile", () =
   who0.anomalies.some((a) => a.code === "FOREIGN_SCRIPT");
   // @ts-expect-error FOREIGN_SCRIPT is integrity
   who.anomalies.some((a) => a.code === "FOREIGN_SCRIPT" && a.class === "SUSPICIOUS");
+});
+
+test("a size for the key of a rate limit is one that a network has", () => {
+  const known: { ipv4: number; ipv6: number } = { ipv4: 24, ipv6: 56 };
+  const some: Partial<NetworkSizes> = known;
+  expectTypeOf(who.rateLimitKey()).toEqualTypeOf<string>();
+  who.rateLimitKey({});
+  who.rateLimitKey({ ipv4: 1, ipv6: 1 });
+  who.rateLimitKey({ ipv4: 32, ipv6: 128 });
+  who.rateLimitKey({ ipv6: 56 });
+  who.rateLimitKey({ ipv6: known.ipv4 > 24 ? 48 : 56 });
+  who.rateLimitKey({ ipv4: 24, ipv6: known.ipv6 });
+  who.rateLimitKey(known);
+  who.rateLimitKey(some);
+  (maybe: number | undefined) => who.rateLimitKey({ ipv4: maybe, ipv6: maybe });
+  (none: undefined) => who.rateLimitKey({ ipv4: none, ipv6: 56 });
+  // @ts-expect-error nothing
+  who.rateLimitKey({ ipv4: 0 });
+  // @ts-expect-error more than IPv4 has
+  who.rateLimitKey({ ipv4: 33, ipv6: 56 });
+  // @ts-expect-error more than IPv6 has
+  who.rateLimitKey({ ipv4: 24, ipv6: 129 });
+  // @ts-expect-error less than nothing
+  who.rateLimitKey({ ipv6: -56 });
+  // @ts-expect-error half a bit
+  who.rateLimitKey({ ipv6: 56.5 });
+  // @ts-expect-error one of the two is wrong
+  who.rateLimitKey({ ipv6: known.ipv4 > 24 ? 200 : 56 });
+  // @ts-expect-error a text
+  who.rateLimitKey({ ipv6: "56" });
+  // @ts-expect-error a misspelt name
+  who.rateLimitKey({ ipV6: 56 });
 });
 
 test("expectTypeOf catches a wrong expectation", () => {

@@ -13,6 +13,7 @@ import {
   type HopwalkInput,
   type HopwalkWarning,
   ipRanges,
+  type NetworkSizes,
   oneOf,
   proxy,
   unreadableInput,
@@ -962,5 +963,206 @@ describe("clientWith", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     process.off("unhandledRejection", unhandled);
     expect(unhandled).not.toHaveBeenCalled();
+  });
+});
+
+describe("rateLimitKey", () => {
+  const FROM_LB = "10.10.3.21";
+  const CHOSEN = "192.0.2.1";
+  /** Objects when the header names a stranger, as a CDN's preset does for somebody else's script. */
+  const objecting = (
+    options: { readonly name?: string; readonly trust?: string; readonly repeats?: boolean } = {},
+  ) =>
+    defineProxy({
+      name: options.name ?? "cdn",
+      trust: [options.trust ?? "172.64.0.0/13"],
+      reads: { forwardedFor: 1, values: ["x-stranger"] },
+      ...(options.repeats ? { repeats: true } : {}),
+      anomalies: { STRANGER: AnomalyClass.INTEGRITY },
+      read: (at) => {
+        const report = at.forwardedFor(1);
+        if (report.address !== undefined && report.address === at.value("x-stranger"))
+          at.notFullyTrusted("STRANGER");
+        return report;
+      },
+    });
+  const optional = proxy({
+    name: "optional",
+    trust: ["10.30.0.0/16"],
+    reads: { forwardedFor: 1 },
+    required: false,
+  });
+  const keyFor = (
+    proxies: readonly AnyProxy[],
+    connection: Connection,
+    headers: Record<string, string> = {},
+    sizes?: { readonly ipv4?: number; readonly ipv6?: number },
+  ) =>
+    new Hopwalk({ proxies, onWarning: () => {} })
+      .resolve({ connection, headers: headersOf(headers) })
+      .rateLimitKey(sizes);
+
+  it.each<[string, Parameters<typeof keyFor>, string]>([
+    ["a visitor", [[alb()], tcp(FROM_LB), { "x-forwarded-for": "203.0.113.7" }], "203.0.113.7"],
+    [
+      "a visitor whose address is only WEAK",
+      [[objecting()], tcp("172.68.4.9"), { "x-forwarded-for": "203.0.113.7" }],
+      "203.0.113.7",
+    ],
+    [
+      "a visitor over IPv6, whose network it is",
+      [[alb()], tcp(FROM_LB), { "x-forwarded-for": "2001:db8:1:2:3:4:5:6" }],
+      "2001:db8:1:2::/64",
+    ],
+    [
+      "sizes of your own",
+      [[alb()], tcp(FROM_LB), { "x-forwarded-for": "2001:db8:1:2:3:4:5:6" }, { ipv6: 56 }],
+      "2001:db8:1::/56",
+    ],
+    [
+      "one size of your own, which leaves the other",
+      [[alb()], tcp(FROM_LB), { "x-forwarded-for": "2001:db8:1:2:3:4:5:6" }, { ipv4: 24 }],
+      "2001:db8:1:2::/64",
+    ],
+    [
+      "somebody who went around the outer proxy, by the address that the inner one saw",
+      [[alb(), objecting()], tcp(FROM_LB), { "x-forwarded-for": `${CHOSEN}, 198.51.100.4` }],
+      "198.51.100.4",
+    ],
+    [
+      "somebody who went around every proxy",
+      [[alb()], tcp("198.51.100.4"), { "x-forwarded-for": CHOSEN }],
+      "198.51.100.4",
+    ],
+    ["a proxy without its header", [[alb()], tcp(FROM_LB)], FROM_LB],
+    [
+      "an address that a proxy objected to, which a stranger chose",
+      [
+        [alb(), objecting()],
+        tcp(FROM_LB),
+        { "x-forwarded-for": `${CHOSEN}, 172.68.4.9`, "x-stranger": CHOSEN },
+      ],
+      FROM_LB,
+    ],
+    [
+      "the same with an optional proxy further out that wasn't used",
+      [
+        [objecting({ trust: "10.10.0.0/16" }), optional],
+        tcp(FROM_LB),
+        { "x-forwarded-for": CHOSEN, "x-stranger": CHOSEN },
+      ],
+      FROM_LB,
+    ],
+    [
+      "the same with a required one further out that wasn't used",
+      [
+        [objecting({ trust: "10.10.0.0/16" }), alb()],
+        tcp(FROM_LB),
+        { "x-forwarded-for": CHOSEN, "x-stranger": CHOSEN },
+      ],
+      FROM_LB,
+    ],
+    [
+      "an objection to a proxy's address, and one more proxy that reports the last address",
+      [
+        [objecting({ trust: "10.10.0.0/16" }), optional],
+        tcp(FROM_LB),
+        { "x-forwarded-for": `${CHOSEN}, 10.30.0.9`, "x-stranger": "10.30.0.9" },
+      ],
+      FROM_LB,
+    ],
+    [
+      "an objection in an earlier round of a proxy that repeats",
+      [
+        [objecting({ name: "nodes", trust: "10.10.0.0/16", repeats: true })],
+        tcp(FROM_LB),
+        { "x-forwarded-for": `${CHOSEN}, 10.10.0.9`, "x-stranger": "10.10.0.9" },
+      ],
+      FROM_LB,
+    ],
+    [
+      "an IPv4 visitor of an IPv6 server behind NAT64",
+      [[], tcp("64:ff9b::cb00:7107")],
+      "203.0.113.7",
+    ],
+    ["a Unix socket without a visitor", [[], { kind: ConnectionKind.UNIX_SOCKET }], "unknown"],
+    [
+      "a platform that gave the address",
+      [[], { kind: ConnectionKind.PLATFORM, name: "lambda", address: "203.0.113.7" }],
+      "203.0.113.7",
+    ],
+  ])("counts %s", (_, sent, key) => {
+    expect(keyFor(...sent)).toBe(key);
+  });
+
+  it("counts a request that hopwalk couldn't read as unknown", () => {
+    const who = new Hopwalk({ onWarning: () => {} }).resolve(unreadableInput());
+    expect(who.rateLimitKey()).toBe("unknown");
+  });
+
+  describe("with a size that no network has", () => {
+    const [IPV4, IPV6] = ["203.0.113.7", "2001:db8:1:2:3:4:5:6"];
+    const [WHOLE, NETWORK] = [IPV4, "2001:db8:1:2::/64"];
+    const uses32 = (problem: string) =>
+      `RATE_LIMIT_SIZE_INVALID: rateLimitKey ${problem}. A size is a whole number from 1 to 32, so it uses 32 instead`;
+    const uses64 = (problem: string) =>
+      `RATE_LIMIT_SIZE_INVALID: rateLimitKey ${problem}. A size is a whole number from 1 to 128, so it uses 64 instead`;
+    const unreadable = {
+      ipv4: 24,
+      get ipv6(): number {
+        throw new Error("no configuration");
+      },
+    };
+
+    it.each<[string, unknown, readonly [string, string], readonly string[]]>([
+      ["nothing", { ipv4: 0 }, [WHOLE, NETWORK], [uses32("got 0 for ipv4")]],
+      ["less than nothing", { ipv6: -56 }, [WHOLE, NETWORK], [uses64("got -56 for ipv6")]],
+      ["more than IPv4 has", { ipv4: 33 }, [WHOLE, NETWORK], [uses32("got 33 for ipv4")]],
+      ["more than IPv6 has", { ipv6: 200 }, [WHOLE, NETWORK], [uses64("got 200 for ipv6")]],
+      ["half a bit", { ipv6: 56.5 }, [WHOLE, NETWORK], [uses64("got 56.5 for ipv6")]],
+      ["no number", { ipv6: Number.NaN }, [WHOLE, NETWORK], [uses64("got NaN for ipv6")]],
+      [
+        "a text, which the message doesn't show",
+        { ipv6: "56" },
+        [WHOLE, NETWORK],
+        [uses64("got a value of type string for ipv6")],
+      ],
+      ["null", { ipv4: null }, [WHOLE, NETWORK], [uses32("got null for ipv4")]],
+      ["undefined, as if left out", { ipv4: undefined, ipv6: undefined }, [WHOLE, NETWORK], []],
+      ["null in place of the sizes, as if left out", null, [WHOLE, NETWORK], []],
+      [
+        "one that can't be read, beside a right one",
+        unreadable,
+        ["203.0.113.0/24", NETWORK],
+        [uses64("couldn't read ipv6")],
+      ],
+      [
+        "a wrong one beside a right one",
+        { ipv4: 33, ipv6: 56 },
+        [WHOLE, "2001:db8:1::/56"],
+        [uses32("got 33 for ipv4")],
+      ],
+      [
+        "two wrong ones",
+        { ipv4: 64, ipv6: 0 },
+        [WHOLE, NETWORK],
+        [uses32("got 64 for ipv4"), uses64("got 0 for ipv6")],
+      ],
+    ])("counts by the usual one, and warns once: %s", (_, sizes, keys, expected) => {
+      const warnings: string[] = [];
+      const hopwalk = new Hopwalk({
+        onWarning: ({ code, message }) =>
+          void warnings.push(
+            `${code}: ${message.slice("hopwalk: ".length, message.indexOf(". See "))}`,
+          ),
+      });
+      const key = (ip: string) =>
+        hopwalk
+          .resolve({ connection: tcp(ip), headers: headersOf() })
+          .rateLimitKey(sizes as Partial<NetworkSizes>);
+      expect([key(IPV4), key(IPV6)]).toEqual(keys);
+      expect([key(IPV4), key(IPV6)]).toEqual(keys);
+      expect(warnings).toEqual(expected);
+    });
   });
 });

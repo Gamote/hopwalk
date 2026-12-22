@@ -44,6 +44,8 @@ const SENTENCES = [
   "hopwalk: a trust list needs something in it",
   "hopwalk: token is declared twice",
   "hopwalk: give a reason, not an empty text",
+  "hopwalk: a size is a whole number from 1 to 32",
+  "hopwalk: a size is a whole number from 1 to 128",
   // The option that is misspelt, not the name beside it.
   "'trusts' does not exist in type",
   "'trustt' does not exist in type",

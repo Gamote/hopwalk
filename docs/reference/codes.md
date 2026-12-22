@@ -78,7 +78,7 @@ A stop reason says why hopwalk couldn't follow the request to its end. [Troubles
 
 ## Warnings
 
-A warning tells you about a mistake in your code or your settings. You get each one once, or once for each function or proxy that its message names. Only `MOST_REQUESTS_WITHOUT_ADDRESS` comes again for as long as it is true, and [Troubleshooting](../guides/troubleshooting.md#i-see-a-warning) says how to fix it.
+A warning tells you about a mistake in your code or your settings. You get each one once, or once for each function, proxy or size that its message names. Only `MOST_REQUESTS_WITHOUT_ADDRESS` comes again for as long as it is true, and [Troubleshooting](../guides/troubleshooting.md#i-see-a-warning) says how to fix it.
 
 | Code                                                                         | What it means                                                      |
 | ---------------------------------------------------------------------------- | ------------------------------------------------------------------ |
@@ -89,6 +89,7 @@ A warning tells you about a mistake in your code or your settings. You get each 
 | `UNEXPECTED_ERROR` <a name="unexpected_error"></a>                           | A function you gave hopwalk failed, and the warning has its error. |
 | `PROXY_NOT_IN_SETTINGS` <a name="proxy_not_in_settings"></a>                 | A proxy seems to be missing from your settings.                    |
 | `PROTOCOL_MISSING` <a name="protocol_missing"></a>                           | A proxy doesn't say whether a visitor used `http` or `https`.      |
+| `RATE_LIMIT_SIZE_INVALID` <a name="rate_limit_size_invalid"></a>             | You gave `rateLimitKey` a size that no network has.                |
 | `FORWARDED_FOR_TOO_HIGH` <a name="forwarded_for_too_high"></a>               | A proxy adds fewer addresses than its `forwardedFor` says.         |
 | `MOST_REQUESTS_WITHOUT_ADDRESS` <a name="most_requests_without_address"></a> | More than half of the requests end without an address.             |
 

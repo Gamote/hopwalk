@@ -1,14 +1,14 @@
 # Use the address
 
-This page shows how to limit, let in, block and log visitors by their address. Whenever your app decides something by the address, take it from `visitor` or `clientWith`, and choose what happens when there is none:
+This page shows how to limit, let in, block and log visitors by their address. Whenever your app decides something by the address, choose how strong it has to be and what happens when there is none:
 
-| For           | Strength | When there is no address          |
-| ------------- | -------- | --------------------------------- |
-| a rate limit  | `WEAK`   | count by the connection's address |
-| an allow-list | `STRONG` | refuse                            |
-| a block list  | `WEAK`   | refuse                            |
+| For           | Strength | When there is no visitor                   |
+| ------------- | -------- | ------------------------------------------ |
+| a rate limit  | `WEAK`   | count by the last address that is believed |
+| an allow-list | `STRONG` | refuse                                     |
+| a block list  | `WEAK`   | refuse                                     |
 
-Falling back to `request.ip` would skip every check that hopwalk made, so don't do that. The rate limit below uses the connection's address only as a key of its own, and never as the visitor.
+Never fall back to `request.ip`, because that skips every check that hopwalk made.
 
 ## Limit requests
 
@@ -16,10 +16,10 @@ Falling back to `request.ip` would skip every check that hopwalk made, so don't 
 pnpm add @fastify/rate-limit
 ```
 
-[`@fastify/rate-limit`](https://github.com/fastify/fastify-rate-limit) counts requests by a key, and here hopwalk chooses it:
+[`@fastify/rate-limit`](https://github.com/fastify/fastify-rate-limit) counts requests by a key, and `rateLimitKey()` gives it the right one:
 
 ```ts
-import rateLimit, { normalizeIP } from "@fastify/rate-limit";
+import rateLimit from "@fastify/rate-limit";
 import Fastify from "fastify";
 import { Assurance, Hopwalk, proxy } from "hopwalk";
 import { fastifyAdapter } from "@hopwalk/adapter-fastify";
@@ -35,22 +35,31 @@ await app.register(hopwalkFastify);
 await app.register(rateLimit, {
   max: 100,
   timeWindow: "1 minute",
-  keyGenerator: (request) => {
-    const { visitor, connection } = hopwalkFastify.resolve(request);
-    if (visitor !== undefined) return normalizeIP(visitor.ip, 64);
-    return `direct:${normalizeIP(connection.ip ?? "unknown", 64)}`;
-  },
+  keyGenerator: (request) => hopwalkFastify.resolve(request).rateLimitKey(),
 });
 
-app.get("/", () => "hello");
+app.get("/", (request) => {
+  const { visitor } = hopwalkFastify.resolve(request);
+  return `hello ${visitor?.ip ?? "stranger"}`;
+});
 app.get("/health", { config: { rateLimit: false } }, () => "ok");
 ```
 
-A home usually gets a whole `/64` network of IPv6 addresses, so one visitor can use a new address for every request. `normalizeIP(ip, 64)` gives all of them the same key, and leaves IPv4 addresses as they are.
+[`express-rate-limit`](https://github.com/express-rate-limit/express-rate-limit) takes the same line, `keyGenerator: (req) => hopwalkExpress.resolve(req).rateLimitKey()`.
 
-A request without a visitor is counted by the address that it connected from. Someone who goes around your proxy then uses up only their own limit. With one key for all of these requests, they could use up everybody's, and with no limit at all, going around the proxy would be a way out of it. The `direct:` in front keeps these keys apart from those of real visitors.
+A request always gets a key, also when it has no visitor:
 
-With two proxies, someone who goes around only the outer one still connects through the inner one. They share a limit with every other request that has no visitor and comes from there. The same happens to the visitors of a proxy whose address isn't in `trust` yet, until you add it. The health route has no limit at all, because [health checks](frameworks.md#health-checks) have no visitor and would use up the limit that those requests share.
+| Who sends the request                       | The key                                |
+| ------------------------------------------- | -------------------------------------- |
+| a visitor                                   | their address                          |
+| someone who went around one of your proxies | the address that they really came from |
+| someone whose address hopwalk can't tell    | the address that connected to your app |
+
+So whoever goes around a proxy uses up only their own limit. In the last row nobody can choose their key either, but they all share one. Health checks belong there too, which is why the health route has no limit. The same happens to every visitor of a proxy whose address isn't in `trust` yet, until you add it.
+
+A home has at least a whole `/64` network of IPv6 addresses, so one visitor could use a new address for every request. That is why the key of an IPv6 address is its network, such as `2001:db8:1:2::/64`. Many homes [have a `/56`](https://www.ripe.net/publications/docs/ripe-690/), which is 256 of these networks. If someone uses that against you, write `rateLimitKey({ ipv6: 56 })`. Phones often have a single `/64` each, so up to 256 of them would then share a limit. A [wrong size](../reference/result.md#ratelimitkey) never stops a request.
+
+Your limiter may have a list of its own for addresses without a limit, such as `allowList` in `@fastify/rate-limit`. It compares them with the key, so write an IPv6 network there in the form above.
 
 Behind a CDN, someone with an account there may get around a limit on a `WEAK` address. If that matters to you, [make the address `STRONG`](choose-your-setup.md#make-cloudflares-address-strong) first.
 
@@ -128,8 +137,21 @@ console.log(JSON.stringify(result.logFields()));
 }
 ```
 
-If you pick only some of these fields, keep `fullyTrusted`. After a failed check `clientIp` can be the address of a proxy, and this field is how you tell.
+If you pick only some of these fields, keep `fullyTrusted`. After a failed check `clientIp` can be the address of a proxy, or one that a stranger made up, and this field is how you tell. So never block an address only because `clientIp` in your log says so. Whoever wrote it there could make you block somebody else.
 
 The `anomalies` are worth an alert. Their [codes](../reference/codes.md#anomalies) tell you when requests go around a proxy, or when a proxy changed. Scanners always cause a few, so watch for a sudden rise rather than for single ones. When `HEADER_WITHOUT_ITS_PROXY` rises, [check the address](troubleshooting.md#header_without_its_proxy) before you change a setting.
 
-Remember that an IP address can be [personal data](https://commission.europa.eu/law/law-topic/data-protection/data-protection-explained_en), and keep it only as long as you need it.
+Remember that an IP address can be [personal data](https://commission.europa.eu/law/law-topic/data-protection/data-protection-explained_en), and keep it only as long as you need it. Often its network is enough for a log, and `ipNetwork` gives you that:
+
+```ts
+import { type ClientAddress, ipNetwork } from "hopwalk";
+
+export function shortLogFields(result: ClientAddress) {
+  const fields = result.logFields();
+  return { ...fields, clientIp: ipNetwork(fields.clientIp, { ipv4: 24, ipv6: 48 }) };
+}
+```
+
+`203.0.113.7` becomes `203.0.113.0/24`, and `2001:db8:1:2::7` becomes `2001:db8:1::/48`. If a size comes from outside your code, such as an environment variable, call `ipNetwork` with it once when your app starts, so that a mistake stops the app there and no visitor sees an error.
+
+Look at what else your app logs then. Fastify's own line for each request has the whole address of the connection as `remoteAddress`, and its [`logController`](https://fastify.dev/docs/latest/Reference/Server/#logcontroller) turns that line off. [`explain()`](../reference/result.md#explain) has whole addresses too, so use it to find a mistake and not for every request.

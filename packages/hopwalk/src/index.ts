@@ -42,12 +42,13 @@ export type {
   UnreadableConnection,
 } from "./input.js";
 export { ConnectionKind, unreadableInput } from "./input.js";
+export { ipNetwork, type NetworkSizes } from "./ip-network.js";
 export { parseIp } from "./ip-parse.js";
 export type { IpRanges } from "./ip-ranges.js";
 export { ipRanges } from "./ip-ranges.js";
 export type { SpecialRanges } from "./ip-special.js";
 export { specialRanges } from "./ip-special.js";
-export type { NonEmptyReason, UnionToIntersection } from "./literal-checks.js";
+export type { NetworkSize, NonEmptyReason, UnionToIntersection } from "./literal-checks.js";
 export type { HeadersLike } from "./next-headers.js";
 export {
   type MergeExtra,

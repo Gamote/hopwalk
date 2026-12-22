@@ -2,9 +2,12 @@ import type { Anomaly, AnomalyClass, AnomalyData } from "./anomalies.js";
 import { Assurance, isAtLeast } from "./assurance.js";
 import { stopReasonLink } from "./docs-links.js";
 import { ConnectionKind, type HeaderSource } from "./input.js";
+import { ipNetwork, type NetworkSizes } from "./ip-network.js";
 import { formatAddress, type IpBytes } from "./ip-parse.js";
+import type { NetworkSize } from "./literal-checks.js";
 import { type HeadersLike, nextHeaders } from "./next-headers.js";
 import type { ProtocolReading } from "./protocol.js";
+import { rateLimitSizes } from "./rate-limit-sizes.js";
 import type { ReadLog } from "./request-state.js";
 import type { StopReason } from "./stop-reason.js";
 import { type ProxyRecordData, ProxyStatus } from "./walk.js";
@@ -147,6 +150,16 @@ export type ClientAddress<
    * secret out yourself. Never for another company's service, which would learn your visitor's address.
    */
   headersForNextService(headers?: HeadersLike): Record<string, string>;
+  /**
+   * The key to count this request by in a rate limit, always a text. It is the visitor's address, or the
+   * last one that hopwalk could believe, so never show it as the visitor. An IPv4 address stays whole, and
+   * IPv6 addresses count by their `/64`, unless `ipv6` gives another size. Never throws: a size that no
+   * network has counts as if it were left out, with the warning `RATE_LIMIT_SIZE_INVALID`.
+   */
+  rateLimitKey<V4 extends number, V6 extends number>(sizes?: {
+    readonly ipv4?: (V4 & NetworkSize<V4, 32>) | undefined;
+    readonly ipv6?: (V6 & NetworkSize<V6, 128>) | undefined;
+  }): string;
   logFields(): LogFields<H, keyof X["codes"] & string, StopReason | X["reasons"]>;
   /** The same as `logFields()`, so that `JSON.stringify` and loggers that serialise objects write the same fields. */
   toJSON(): LogFields<H, keyof X["codes"] & string, StopReason | X["reasons"]>;
@@ -169,6 +182,8 @@ export interface ResultData {
   /** The app's reason a platform's connection is `STRONG`. */
   readonly treatAsStrong: string | undefined;
   readonly fullyTrusted: boolean;
+  /** Whether a proxy objected to an address on the way, so that a stranger may have chosen `client`. */
+  readonly objected: boolean;
   readonly stoppedAt: { readonly proxy: string; readonly reason: string } | undefined;
   /** Whether the walk got past every proxy, so that `stoppedAt` is no reason for anything. */
   readonly isComplete: boolean;
@@ -240,7 +255,7 @@ const VISITOR: Wording = {
   settle: "write minimumAssurance: Assurance.WEAK in the settings",
 };
 
-/** Builds the result object `resolve` returns. Its methods never throw. */
+/** Builds the result object `resolve` returns. Nothing in a request makes one of its methods throw. */
 export function makeClientAddress(data: ResultData, hooks: ResultHooks): ClientAddress {
   const client = located(data.client);
   const proxies = Object.freeze(
@@ -354,6 +369,10 @@ export function makeClientAddress(data: ResultData, hooks: ResultHooks): ClientA
       } catch {
         return nextHeaders(undefined, hooks.readHeaders, found);
       }
+    },
+    rateLimitKey(sizes?: Partial<NetworkSizes>) {
+      const ip = (data.objected ? undefined : client?.ip) ?? data.connection.ip;
+      return ipNetwork(ip, rateLimitSizes(sizes, hooks.warnings)) ?? "unknown";
     },
     logFields,
     toJSON: logFields,

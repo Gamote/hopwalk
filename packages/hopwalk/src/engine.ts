@@ -38,6 +38,7 @@ function internalErrorClientAddress(hooks: ResultHooks): ClientAddress {
       connection: { kind: ConnectionKind.UNREADABLE, ip: undefined },
       treatAsStrong: undefined,
       fullyTrusted: false,
+      objected: false,
       stoppedAt: { proxy: CONNECTION, reason: StopReason.INTERNAL_ERROR },
       isComplete: false,
       listed: [],
@@ -126,6 +127,7 @@ export class Engine {
         treatAsStrong:
           state.start.kind === ConnectionKind.PLATFORM ? state.start.treatAsStrong : undefined,
         fullyTrusted: walked.fullyTrusted,
+        objected: walked.objected,
         stoppedAt,
         isComplete,
         listed: walked.listed,

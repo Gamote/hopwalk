@@ -1,9 +1,13 @@
+import { awsAlb } from "@hopwalk/proxy-aws-alb";
+import { cloudflare } from "@hopwalk/proxy-cloudflare";
+import { cloudflareRanges } from "@hopwalk/ranges-cloudflare";
 import { type AnyProxy, Assurance, ConnectionKind, Hopwalk, ipRanges, oneOf, proxy } from "hopwalk";
 import { describe, expect, it, vi } from "vitest";
 
 // Random settings, and random routes through them. Each request is written by the proxies on its route,
 // so the test knows who the visitor is and which proxies were used, and needs no second walk.
 
+const tcp = (address: string) => ({ kind: ConnectionKind.TCP, address }) as const;
 const VISITOR = "203.0.113.7";
 const FAKED = "192.0.2.1";
 
@@ -188,5 +192,70 @@ describe("random routes through random settings", () => {
       expect(seen(who), JSON.stringify([who.proxies, sent])).toEqual(seen(without));
     }
     expect(compared).toBeGreaterThan(1000);
+  });
+});
+
+describe("the key of a rate limit, on random ways in", () => {
+  it("is the visitor's network, or that of an address nobody can choose, also through a stranger's Worker", () => {
+    const random = numbers(42);
+    const people = ["203.0.113.7", "198.51.100.4", "2001:db8:1:2::7", "2001:db8:1:3::7"];
+    const networks = ["203.0.113.7", "198.51.100.4", "2001:db8:1:2::/64", "2001:db8:1:3::/64"];
+    const madeUp = [FAKED, "192.0.2.99", "2001:db8:bad::1", "10.10.0.7", "172.68.4.9", "unknown"];
+    const seen = { visitor: 0, connection: 0 };
+    for (let round = 0; round < 6000; round++) {
+      const person = random.below(people.length);
+      const pick = () => madeUp[random.below(madeUp.length)] as string;
+      const repeats = random.chance(0.3);
+      const hasBalancer = random.chance(0.8);
+      const optional = random.chance(0.3);
+      const hopwalk = new Hopwalk({
+        proxies: [
+          ...(hasBalancer ? [awsAlb({ trust: ["10.10.0.0/16"], repeats })] : []),
+          cloudflare({
+            trust: cloudflareRanges,
+            workerZones: ["own.example"],
+            required: !optional,
+          }),
+        ],
+        minimumAssurance: Assurance.WEAK,
+        onWarning: () => {},
+      });
+
+      // What the sender writes, before any proxy does.
+      const headers = new Headers();
+      const names = ["x-forwarded-for", "cf-connecting-ip", "true-client-ip", "x-real-ip"];
+      for (const name of names) if (random.chance(0.5)) headers.set(name, pick());
+      let address = people[person] as string;
+      const viaCloudflare = random.chance(0.7);
+      const viaBalancer = hasBalancer && random.chance(0.85);
+      const worker = viaCloudflare && random.chance(0.6) ? random.below(3) : undefined;
+      const isStranger = worker === 0 || worker === 1;
+      if (viaCloudflare) {
+        if (isStranger) {
+          // It writes each header but its own name, and leaves some out.
+          headers.set("cf-worker", worker === 0 ? "stranger.example" : "own.example.evil.example");
+          if (random.chance(0.8)) headers.set("cf-connecting-ip", pick());
+        } else {
+          headers.append("x-forwarded-for", address);
+          headers.set("cf-connecting-ip", address);
+          if (worker === 2) headers.set("cf-worker", "own.example");
+        }
+        address = "172.68.4.9";
+      }
+      if (viaBalancer) {
+        for (let time = repeats ? 1 + random.below(3) : 1; time > 0; time--) {
+          headers.append("x-forwarded-for", address);
+          address = `10.10.3.${time}`;
+        }
+      }
+
+      const key = hopwalk.resolve({ connection: tcp(address), headers }).rateLimitKey();
+      const route = JSON.stringify([[...headers], { address, hasBalancer, optional, repeats }]);
+      // Cloudflare connects for everyone, and what a stranger's Worker writes is worth nothing.
+      const isAnyone = viaCloudflare && (isStranger || (hasBalancer && !viaBalancer));
+      expect(key, route).toBe(isAnyone ? address : networks[person]);
+      seen[isAnyone ? "connection" : "visitor"] += 1;
+    }
+    expect(Math.min(...Object.values(seen))).toBeGreaterThan(1000);
   });
 });

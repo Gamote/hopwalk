@@ -26,6 +26,7 @@ Most apps need only `visitor`. The rest helps you to log a request, or to find o
 | [`clientWith(options)`](#clientwith)                | The same, for a strength that you choose on the spot            |
 | [`protocol`](#protocol)                             | Whether they used `http` or `https`                             |
 | [`headersForNextService()`](#headersfornextservice) | The visitor's address and protocol for another service of yours |
+| [`rateLimitKey()`](#ratelimitkey)                   | The key to count this request by in a rate limit                |
 | [`client`](#client)                                 | The last address hopwalk reached, even after a failed check     |
 | [`fullyTrusted`](#fullytrusted)                     | Whether every check passed                                      |
 | [`stoppedAt`](#stoppedat)                           | Where and why hopwalk stopped early                             |
@@ -78,6 +79,14 @@ To pass a whole request on, call it with the headers of that request, as an obje
 They go even when your own proxy wrote them, because the two headers above take their place. `Connection` goes as well, because a proxy on the way drops every header that it names, and a visitor could name these two. All others stay, and two of them may be ones that you don't want to pass on. One is a secret which a [`credential`](settings.md#credential) checks, since hopwalk doesn't see which header your check reads. The other is a header with a name of your own, such as `X-Visitor-Ip`, unless your settings read it. Remove them yourself if the other service shouldn't get them.
 
 [A frontend server that calls your API](../guides/choose-your-setup.md#a-frontend-server-that-calls-your-api) has examples for both.
+
+## `rateLimitKey`
+
+Returns the text by which a [rate limit](../guides/use-the-address.md#limit-requests) counts this request. That is the address in [`client`](#client), also after a failed check, because a proxy you trust saw it. When there is no `client`, or a proxy [objected](../guides/write-a-proxy.md#read-the-address-with-your-own-code) to its address, it is the address of the [`connection`](#connection), and `unknown` when that has none, as on a Unix socket. So the key isn't always a visitor, and you shouldn't show it as one.
+
+IPv6 addresses count by their network of 64 bits. An IPv4 address counts alone, also one that arrives inside an IPv6 address, as in `64:ff9b::203.0.113.7`. Other sizes go in as `rateLimitKey({ ipv4: 24, ipv6: 56 })`, or only one of them.
+
+A size is a whole number, from 1 to 32 for `ipv4` and from 1 to 128 for `ipv6`. TypeScript refuses any other number that you write in your code. When a wrong one comes from somewhere else, such as an environment variable, the request still gets its key. hopwalk then counts as if you had left this size out, and warns with [`RATE_LIMIT_SIZE_INVALID`](codes.md#warnings).
 
 ## `client`
 

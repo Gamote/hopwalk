@@ -45,12 +45,14 @@ export const WarningCode = {
    * header.
    */
   PROTOCOL_MISSING: "PROTOCOL_MISSING",
+  /** `rateLimitKey` was given a size that no network has, and counts as if it had been left out. */
+  RATE_LIMIT_SIZE_INVALID: "RATE_LIMIT_SIZE_INVALID",
 } as const;
 export type WarningCode = (typeof WarningCode)[keyof typeof WarningCode];
 
 /**
  * A warning, through `onWarning`, or `console.warn` without it: once per code per instance, or once for
- * each function or proxy that the message names. `MOST_REQUESTS_WITHOUT_ADDRESS` comes again, at most every
+ * each function, proxy or size that the message names. `MOST_REQUESTS_WITHOUT_ADDRESS` comes again, at most every
  * ten minutes, for as long as it is true.
  */
 export interface HopwalkWarning {

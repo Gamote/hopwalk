@@ -4,10 +4,11 @@ import { awsLambdaInput } from "@hopwalk/adapter-aws-lambda";
 import { fastifyAdapter } from "@hopwalk/adapter-fastify";
 import { nodeInput } from "@hopwalk/adapter-node";
 import { awsAlb } from "@hopwalk/proxy-aws-alb";
-import { cloudflare } from "@hopwalk/proxy-cloudflare";
+import { CloudflareAnomalyCode, cloudflare } from "@hopwalk/proxy-cloudflare";
 import { cloudflareRanges } from "@hopwalk/ranges-cloudflare";
 import Fastify from "fastify";
 import {
+  AnomalyCode,
   type AnyProxy,
   Assurance,
   type ClientAddress,
@@ -688,6 +689,159 @@ describe("the protocol, and the headers for the next service", () => {
       undefined,
       ["accept"],
     ]);
+  });
+});
+
+describe("the key of a rate limit, for every anomaly that a proxy can raise", () => {
+  const VISITOR = "203.0.113.7";
+  const AROUND = "198.51.100.4";
+  const CHOSEN = "192.0.2.1";
+  const EDGE = "172.68.4.9";
+  const FROM_LB = "10.10.3.21";
+  const balancer = awsAlb({ trust: ["10.10.0.0/16"] });
+  const cdn = cloudflare({ trust: cloudflareRanges });
+  const both = [balancer, cdn];
+  const sent = (from: string, headers: Record<string, string>): HopwalkInput => ({
+    connection: tcp(from),
+    headers: new Headers(headers),
+  });
+  const viaBoth = (headers: Record<string, string> = {}) =>
+    sent(FROM_LB, {
+      "x-forwarded-for": `${CHOSEN}, ${VISITOR}, ${EDGE}`,
+      "cf-connecting-ip": VISITOR,
+      ...headers,
+    });
+  const failing = proxy({
+    name: "failing",
+    trust: credential("secret", () => {
+      throw new Error("broken");
+    }),
+    reads: { header: "x-visitor" },
+  });
+
+  const cases: [string[], string, readonly AnyProxy[], HopwalkInput, string][] = [
+    [[], "a visitor", both, viaBoth(), VISITOR],
+    [
+      ["REQUIRED_PROXY_NOT_TRUSTED"],
+      "somebody around Cloudflare",
+      both,
+      sent(FROM_LB, { "x-forwarded-for": `${CHOSEN}, ${AROUND}`, "cf-connecting-ip": CHOSEN }),
+      AROUND,
+    ],
+    [
+      ["REQUIRED_PROXY_NOT_TRUSTED"],
+      "somebody around everything",
+      both,
+      sent(AROUND, { "x-forwarded-for": `${CHOSEN}, ${EDGE}`, "cf-connecting-ip": CHOSEN }),
+      AROUND,
+    ],
+    [
+      ["REPORT_MISSING"],
+      "Cloudflare without an address",
+      both,
+      sent(FROM_LB, { "x-forwarded-for": `${CHOSEN}, ${EDGE}` }),
+      FROM_LB,
+    ],
+    [
+      ["REPORT_INVALID"],
+      "a load balancer that writes no address",
+      both,
+      sent(FROM_LB, { "x-forwarded-for": `${CHOSEN}, unknown` }),
+      FROM_LB,
+    ],
+    [
+      ["AMBIGUOUS_PROXY"],
+      "two CDNs that both could be it",
+      [
+        oneOf({
+          name: "cdn",
+          members: [
+            proxy({ name: "a", trust: ["10.10.0.0/16"], reads: { forwardedFor: 1 } }),
+            proxy({ name: "b", trust: ["10.10.3.0/24", "10.20.0.0/16"], reads: { header: "x-b" } }),
+          ],
+        }),
+      ],
+      sent(FROM_LB, { "x-forwarded-for": VISITOR, "x-b": CHOSEN }),
+      FROM_LB,
+    ],
+    [
+      ["TRUST_CHECK_ERROR", "REQUIRED_PROXY_NOT_TRUSTED"],
+      "a check that fails with an error",
+      [balancer, failing],
+      sent(FROM_LB, { "x-forwarded-for": AROUND, "x-visitor": CHOSEN }),
+      AROUND,
+    ],
+    [
+      ["PROXY_HEADER_UNREAD"],
+      "a PROXY header that no setting reads",
+      both,
+      {
+        connection: { kind: ConnectionKind.PROXY_PROTOCOL, address: FROM_LB, source: CHOSEN },
+        headers: new Headers(),
+      },
+      FROM_LB,
+    ],
+    [
+      ["HEADER_WITHOUT_ITS_PROXY"],
+      "a made-up header of an optional Cloudflare",
+      [cloudflare({ trust: cloudflareRanges, required: false })],
+      sent(AROUND, { "cf-connecting-ip": CHOSEN }),
+      AROUND,
+    ],
+    [["INTERNAL_ERROR"], "a request that can't be read", both, unreadableInput(), "unknown"],
+    [
+      ["DUPLICATE_HEADER", "CLOUDFLARE_HEADERS_DISAGREE"],
+      "two addresses in a header that is only compared",
+      [balancer, cloudflare({ trust: cloudflareRanges, zone: { trueClientIp: true } })],
+      viaBoth({ "true-client-ip": `${CHOSEN}, ${VISITOR}` }),
+      VISITOR,
+    ],
+    [
+      ["DUPLICATE_HEADER", "REPORT_INVALID"],
+      "two addresses in the header that is read",
+      both,
+      viaBoth({ "cf-connecting-ip": `${VISITOR}, ${CHOSEN}` }),
+      FROM_LB,
+    ],
+    [
+      ["STARTED_AT_PROXY"],
+      "a health check",
+      both,
+      sent(FROM_LB, { "user-agent": "ELB-HealthChecker/2.0" }),
+      FROM_LB,
+    ],
+    [
+      ["FOREIGN_WORKER", "CLOUDFLARE_HEADERS_DISAGREE"],
+      "somebody else's Worker that makes up an address",
+      both,
+      viaBoth({ "cf-worker": "stranger.example", "cf-connecting-ip": CHOSEN }),
+      FROM_LB,
+    ],
+    [
+      ["CLOUDFLARE_WORKER"],
+      "a Worker's own address, which every Worker shares",
+      both,
+      viaBoth({ "cf-connecting-ip": "2a06:98c0:3600::103" }),
+      "2a06:98c0:3600::/64",
+    ],
+    [
+      ["UNEXPECTED_CLOUDFLARE_HEADER"],
+      "a header that the zone doesn't send",
+      both,
+      viaBoth({ "true-client-ip": CHOSEN }),
+      VISITOR,
+    ],
+  ];
+
+  it.each(cases)("%j, %s", (expected, _, proxies, input, key) => {
+    const result = new Hopwalk({ proxies, onWarning: () => {} }).resolve(input);
+    expect(codes(result)).toEqual(expected);
+    expect(result.rateLimitKey()).toBe(key);
+  });
+
+  it("leaves no code out", () => {
+    const all = Object.values({ ...AnomalyCode, ...CloudflareAnomalyCode });
+    expect(new Set(cases.flatMap(([raised]) => raised))).toEqual(new Set(all));
   });
 });
 
