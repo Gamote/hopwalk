@@ -22,4 +22,4 @@ createServer((req, res) => {
 }).listen(3000);
 ```
 
-The same works in a framework that hands you Node's request, with `nodeInput(ctx.req)` in [Koa](https://github.com/koajs/koa/blob/master/docs/api/context.md#ctxreq) and `nodeInput(c.env.incoming)` in [Hono on Node](https://hono.dev/docs/getting-started/nodejs#access-the-raw-node-js-apis).
+The same works in a framework that hands you Node's request, such as [Koa](https://github.com/koajs/koa/blob/master/docs/api/context.md#ctxreq) with `nodeInput(ctx.req)`.

@@ -3,10 +3,12 @@ packages:
 
 # The versions of what more than one package uses, referenced from them as "catalog:".
 catalog:
+  "@hono/node-server": ^2.1.13
   "@types/express": ^5.0.6
   "@types/node": ^26.6.12
   express: ^5.3.0
   fastify: ^5.12.10
+  hono: ^5.0.4
   typescript: ^7.0.2
   vitest: ^5.1.2
 

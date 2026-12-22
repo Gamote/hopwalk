@@ -8,7 +8,7 @@ If you are new to hopwalk, read these three in order:
 
 ## Frameworks
 
-Connect hopwalk to [Fastify](frameworks/fastify.md), [Express](frameworks/express.md), [Node's own server](frameworks/node.md) or [anything else](frameworks/another-framework.md).
+Connect hopwalk to [Fastify](frameworks/fastify.md), [Express](frameworks/express.md), [Hono](frameworks/hono.md), [Node's own server](frameworks/node.md) or [anything else](frameworks/another-framework.md).
 
 ## Setups
 
@@ -50,6 +50,7 @@ Install `hopwalk` in every app, and add the packages that your setup needs. The 
 | [`hopwalk`](../packages/hopwalk)                                      | The core                                                     |
 | [`@hopwalk/adapter-fastify`](../packages/adapter-fastify)             | Fastify                                                      |
 | [`@hopwalk/adapter-express`](../packages/adapter-express)             | Express                                                      |
+| [`@hopwalk/adapter-hono`](../packages/adapter-hono)                   | Hono, on Node, Bun and Deno                                  |
 | [`@hopwalk/adapter-node`](../packages/adapter-node)                   | Node's own server, and other frameworks on Node, such as Koa |
 | [`@hopwalk/adapter-aws-lambda`](../packages/adapter-aws-lambda)       | AWS Lambda                                                   |
 | [`@hopwalk/proxy-aws-alb`](../packages/proxy-aws-alb)                 | AWS's Application Load Balancer                              |

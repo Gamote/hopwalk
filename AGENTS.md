@@ -18,6 +18,7 @@ Before you finish
 Tests
   pnpm test *                  every test
   pnpm test:changed            only the tests your change affects
+  pnpm test:runtimes           the Hono adapter on Bun and Deno, which both have to be installed
   pnpm test:coverage [since]   the lines no test runs, in the files changed since a commit or branch
   pnpm test:mutation <file>    the small mistakes in a file that no test notices
 

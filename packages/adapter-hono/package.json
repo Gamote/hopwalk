@@ -1,0 +1,72 @@
+{
+  "name": "@hopwalk/adapter-hono",
+  "version": "0.1.0",
+  "description": "Use hopwalk in Hono, on Node, Bun and Deno, to find the real IP address of a visitor.",
+  "keywords": [
+    "hopwalk",
+    "hono",
+    "hono-middleware",
+    "client-ip",
+    "real-ip",
+    "x-forwarded-for",
+    "bun",
+    "deno"
+  ],
+  "homepage": "https://github.com/Gamote/hopwalk/tree/main/packages/adapter-hono#readme",
+  "bugs": {
+    "url": "https://github.com/Gamote/hopwalk/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Gamote/hopwalk.git",
+    "directory": "packages/adapter-hono"
+  },
+  "license": "MIT",
+  "author": "David Gamote",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.13"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./package.json": "./package.json"
+    }
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc",
+    "prepack": "pnpm build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hopwalk/adapter-node": "workspace:^"
+  },
+  "peerDependencies": {
+    "hono": ">=4",
+    "hopwalk": "workspace:^"
+  },
+  "devDependencies": {
+    "@hono/node-server": "catalog:",
+    "hono": "catalog:",
+    "hono-4": "npm:hono@^4.13.27",
+    "hopwalk": "workspace:*",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

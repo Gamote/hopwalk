@@ -36,7 +36,7 @@ app.get("/admin", { onRequest: officeOnly }, () => "only for the office");
 
 Everybody else gets the status 403 and the word "Forbidden". Your log gets an `AccessRefusedError` with [the reason](../reference/codes.md#refused-requests) and the address, so you can tell a stranger from a mistake in your settings. To protect the whole app, write `app.addHook("onRequest", officeOnly)` instead.
 
-In Express, `allowOnly` gives you a middleware. Put it before the routes that it protects, as in `app.use("/admin", hopwalkExpress.allowOnly(["198.51.100.0/24"]))`, because Express goes through them in order. Outside production, Express also shows the reason to the visitor.
+In Express, `allowOnly` gives you a middleware. Put it before the routes that it protects, as in `app.use("/admin", hopwalkExpress.allowOnly(["198.51.100.0/24"]))`, because Express goes through them in order. Outside production, Express also shows the reason to the visitor. In Hono it is a middleware as well, and [the page for Hono](../frameworks/hono.md#let-only-some-addresses-in) shows how to log the reason.
 
 `allowOnly` lets in only a `STRONG` address, whatever `minimumAssurance` in your settings says, because somebody may have made up a `WEAK` one. If your settings can't give a `STRONG` address, your app doesn't start, and the error names the proxies that are the cause. You can then [make their addresses `STRONG`](../reference/settings.md#what-trust-takes). If the list protects nothing important, you can also accept the risk and write `allowOnly(list, { minimumAssurance: Assurance.WEAK })`.
 

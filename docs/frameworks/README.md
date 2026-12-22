@@ -4,6 +4,7 @@ These pages show how to get the visitor's address in your framework. The example
 
 - [Fastify](fastify.md)
 - [Express](express.md)
+- [Hono](hono.md)
 - [Node's own server](node.md)
 - [Another framework](another-framework.md)
 

@@ -183,6 +183,9 @@ settings:
 
 catalogs:
   default:
+    '@hono/node-server':
+      specifier: ^2.1.13
+      version: 2.1.13
     '@types/express':
       specifier: ^5.0.6
       version: 5.0.6
@@ -195,6 +198,9 @@ catalogs:
     fastify:
       specifier: ^5.12.10
       version: 5.12.10
+    hono:
+      specifier: ^5.0.4
+      version: 5.0.4
     typescript:
       specifier: ^7.0.2
       version: 7.0.2
@@ -277,6 +283,31 @@ importers:
       fastify-next:
         specifier: npm:fastify@6.0.0-alpha.7
         version: fastify@6.0.0-alpha.7
+      hopwalk:
+        specifier: workspace:*
+        version: link:../hopwalk
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@26.6.12))
+
+  packages/adapter-hono:
+    dependencies:
+      '@hopwalk/adapter-node':
+        specifier: workspace:^
+        version: link:../adapter-node
+    devDependencies:
+      '@hono/node-server':
+        specifier: 'catalog:'
+        version: 2.1.13(hono@5.0.4)
+      hono:
+        specifier: 'catalog:'
+        version: 5.0.4
+      hono-4:
+        specifier: npm:hono@^4.13.27
+        version: hono@4.13.27
       hopwalk:
         specifier: workspace:*
         version: link:../hopwalk
@@ -385,6 +416,12 @@ importers:
       '@fastify/rate-limit':
         specifier: ^11.3.0
         version: 11.3.0
+      '@hono/aws-lambda':
+        specifier: ^1.0.3
+        version: 1.0.3(hono@5.0.4)
+      '@hono/node-server':
+        specifier: 'catalog:'
+        version: 2.1.13(hono@5.0.4)
       '@hopwalk/adapter-aws-lambda':
         specifier: workspace:*
         version: link:../adapter-aws-lambda
@@ -394,6 +431,9 @@ importers:
       '@hopwalk/adapter-fastify':
         specifier: workspace:*
         version: link:../adapter-fastify
+      '@hopwalk/adapter-hono':
+        specifier: workspace:*
+        version: link:../adapter-hono
       '@hopwalk/adapter-node':
         specifier: workspace:*
         version: link:../adapter-node
@@ -427,6 +467,9 @@ importers:
       fastify:
         specifier: 'catalog:'
         version: 5.12.10
+      hono:
+        specifier: 'catalog:'
+        version: 5.0.4
       hopwalk:
         specifier: workspace:*
         version: link:../hopwalk
@@ -576,6 +619,18 @@ packages:
 
   '@fastify/reply-from@12.9.2':
     resolution: {integrity: sha512-RlfpVfsjvCbOc2kKPgxflLYKl5SYeiKIoM8n936ufTW3dnQkCXBAF9nhQ98/PR8COmD8psmxEucv54EA6YYaGA==}
+
+  '@hono/aws-lambda@1.0.3':
+    resolution: {integrity: sha512-EIj0KgAhUXtd2tIIWDyql9nEwFer+DzliaSW9lKA+zlkKnxR6NmzgGZgbctiDhH5yrzEWRBayFu7beR6BYM35A==}
+    engines: {node: '>=16.9.0'}
+    peerDependencies:
+      hono: '>=4.13.9 || ^5.0.0-0'
+
+  '@hono/node-server@2.1.13':
+    resolution: {integrity: sha512-/GunSCimhJKMmv3jREzs5qk1DlWxjETtyxlqsQBSEsG7LUUeVpD2VEwrDsCqU4jdedRodnhJpOHW/64iugnQiw==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      hono: ^4 || ^5.0.0-0
 
   '@jridgewell/resolve-uri@3.1.3':
     resolution: {integrity: sha512-lhTtjtoEArWBjismtfS761S9Hlyn+nIZqOZVYoZ1Xn82PMNMVnk+jj/NhC4fAXGTs7ydONcJiR5vyQBTMDu27g==}
@@ -1130,6 +1185,14 @@ packages:
   hasown@2.0.4:
     resolution: {integrity: sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A==}
     engines: {node: '>= 0.4'}
+
+  hono@4.13.27:
+    resolution: {integrity: sha512-5C6wX4P3eIpQpE7bLNu5ED904q9OrKPP4DkXBlu/PAW20332ttTi/bbZF9j5PC60g7jkSxe6BOzkB6XLciq2mQ==}
+    engines: {node: '>=16.9.0'}
+
+  hono@5.0.4:
+    resolution: {integrity: sha512-W/f29eDpgufXaNC7fciTRv5kWzK8clsJ5a6iK2qqqFA/z+t+Px7XkzV57TTwwOPLZEi2eCzYBEePyJ/vHQQ4nQ==}
+    engines: {node: '>=22.12.0'}
 
   http-errors@2.0.1:
     resolution: {integrity: sha512-4FbRdAX+bSdmo4AUFuS0WNiPz8NgFt+r8ThgNWmlrjQjt1Q7ZR9+zTlce2859x4KSXrwIsaeTqDoKQmtP8pLmQ==}
@@ -1835,6 +1898,14 @@ snapshots:
       toad-cache: 3.7.4
       undici: 7.30.5
 
+  '@hono/aws-lambda@1.0.3(hono@5.0.4)':
+    dependencies:
+      hono: 5.0.4
+
+  '@hono/node-server@2.1.13(hono@5.0.4)':
+    dependencies:
+      hono: 5.0.4
+
   '@jridgewell/resolve-uri@3.1.3': {}
 
   '@jridgewell/sourcemap-codec@1.6.0': {}
@@ -2326,6 +2397,10 @@ snapshots:
   hasown@2.0.4:
     dependencies:
       function-bind: 1.1.2
+
+  hono@4.13.27: {}
+
+  hono@5.0.4: {}
 
   http-errors@2.0.1:
     dependencies:

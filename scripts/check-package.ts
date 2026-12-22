@@ -126,7 +126,8 @@ function link(target: string, modules: string, name: string): void {
 
 /**
  * Packs the published packages and installs them for the app, each in a `node_modules` folder of its
- * own that holds, beside it, the packages it declares and no other. Returns their names.
+ * own that holds, beside it, the packages it declares and no other. A framework that an adapter declares
+ * as a peer is the app's own. Returns their names.
  */
 function install(work: string, app: string): string[] {
   const installed = new Map<string, string>();
@@ -144,9 +145,14 @@ function install(work: string, app: string): string[] {
   for (const [name, target] of installed) {
     const { dependencies, peerDependencies } = manifestOf(target);
     for (const needed of Object.keys({ ...dependencies, ...peerDependencies })) {
-      const found = installed.get(needed);
+      const framework = path.join(tests, "node_modules", needed);
+      const found =
+        installed.get(needed) ??
+        (dependencies?.[needed] === undefined && existsSync(framework) ? framework : undefined);
       if (found === undefined)
-        throw new PackageCheckError(`${name} needs ${needed}, which is not a package of ours`);
+        throw new PackageCheckError(
+          `${name} needs ${needed}, which is neither a package of ours nor a peer that packages/tests declares`,
+        );
       link(found, target.slice(0, -name.length), needed);
     }
   }

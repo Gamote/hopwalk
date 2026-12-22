@@ -15,7 +15,7 @@ pnpm check
 
 `pnpm check` runs everything: types, format, tests, the examples in the documentation, and the built packages. A change is ready when it passes.
 
-While you work, `pnpm test` runs the tests and `pnpm format` fixes the format. [AGENTS.md](AGENTS.md) lists the other commands.
+While you work, `pnpm test` runs the tests and `pnpm format` fixes the format. [AGENTS.md](AGENTS.md) lists the other commands. If you change the Hono adapter, also run `pnpm test:runtimes`. It needs [Bun](https://bun.com) and [Deno](https://deno.com), so `pnpm check` leaves it out, and GitHub runs it for every pull request.
 
 ## Find your way
 
@@ -40,7 +40,7 @@ If your change affects a published package, run `pnpm change` and commit the fil
 
 When you change something that people see, change its page in `docs/` too, and link to the vendor's own page for anything you say about a vendor. `pnpm check` compiles every `ts` example, and fails when a code is missing from [Codes](docs/reference/codes.md).
 
-The packages depend on nothing but each other, and we would like to keep it that way.
+The packages depend on nothing but each other, and we would like to keep it that way. An adapter may ask for the framework that it is made for, as a peer dependency, when it can't work without it.
 
 ## Update an address list
 

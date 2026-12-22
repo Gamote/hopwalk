@@ -5,12 +5,14 @@
 import { awsLambdaInput } from "@hopwalk/adapter-aws-lambda";
 import { expressAdapter } from "@hopwalk/adapter-express";
 import { fastifyAdapter } from "@hopwalk/adapter-fastify";
+import { honoAdapter } from "@hopwalk/adapter-hono";
 import { nodeInput } from "@hopwalk/adapter-node";
 import { awsAlb } from "@hopwalk/proxy-aws-alb";
 import { cloudflare } from "@hopwalk/proxy-cloudflare";
 import { cloudflareRanges } from "@hopwalk/ranges-cloudflare";
 import express from "express";
 import Fastify from "fastify";
+import { Hono } from "hono";
 import {
   AnomalyCode,
   type AnyProxy,
@@ -138,6 +140,9 @@ export const makeLambdaInput = awsLambdaInput;
 
 export const hopwalkExpress = expressAdapter(hopwalk);
 export const hopwalkExpressWithInput = expressAdapter(full, { input: nodeInput });
+export const hopwalkHono = honoAdapter(hopwalk);
+export const officeOnHono = hopwalkHono.allowAllExcept(["203.0.113.0/24"]);
+export const hono = new Hono().use(hopwalkHono).get("/", officeOnHono, (c) => c.text("hello"));
 const app = express();
 app.use(hopwalkExpress);
 export const plugin = fastifyAdapter(hopwalk);

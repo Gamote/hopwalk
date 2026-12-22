@@ -18,6 +18,7 @@
     "format:check": "biome check --error-on-warnings .",
     "test": "vitest run",
     "test:changed": "vitest run --since-last-run",
+    "test:runtimes": "pnpm build && node packages/adapter-hono/test/runtimes.ts",
     "test:coverage": "vitest run --coverage --changed",
     "test:mutation": "pnpm --package=@stryker-mutator/core@10.2.0 --package=@stryker-mutator/vitest-runner@10.2.0 dlx stryker run --testRunner vitest --plugins @stryker-mutator/vitest-runner --reporters clear-text --mutate",
     "check": "pnpm typecheck && pnpm format:check && pnpm lint:docs && node scripts/no-unrun-test-files.ts && pnpm test && node scripts/check-package.ts",

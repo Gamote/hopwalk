@@ -10,15 +10,15 @@ Below is everything by name, each with a link to the place that explains it. For
 
 ## What most apps need
 
-| Function                                                                                         | What it's for                                                   |
-| ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
-| [`new Hopwalk()`](settings.md#new-hopwalksettings)                                               | Takes your settings, and works out the address for each request |
-| [`proxy()`](settings.md#proxy)                                                                   | Describes any proxy, such as nginx                              |
-| [`fastifyAdapter()`](../frameworks/fastify.md) or [`expressAdapter()`](../frameworks/express.md) | Connects hopwalk to your framework                              |
-| [`visitor`](result.md#visitor)                                                                   | Is the visitor, if every check passed                           |
-| [`Assurance`](settings.md#minimumassurance)                                                      | Holds the two strengths that you can ask for                    |
-| [`resolve()`](settings.md#resolveinput)                                                          | Returns everything about a request                              |
-| [`clientWith()`](result.md#clientwith)                                                           | Returns the visitor for a strength that you choose on the spot  |
+| Function                                                                                                                                   | What it's for                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| [`new Hopwalk()`](settings.md#new-hopwalksettings)                                                                                         | Takes your settings, and works out the address for each request |
+| [`proxy()`](settings.md#proxy)                                                                                                             | Describes any proxy, such as nginx                              |
+| [`fastifyAdapter()`](../frameworks/fastify.md), [`expressAdapter()`](../frameworks/express.md) or [`honoAdapter()`](../frameworks/hono.md) | Connects hopwalk to your framework                              |
+| [`visitor`](result.md#visitor)                                                                                                             | Is the visitor, if every check passed                           |
+| [`Assurance`](settings.md#minimumassurance)                                                                                                | Holds the two strengths that you can ask for                    |
+| [`resolve()`](settings.md#resolveinput)                                                                                                    | Returns everything about a request                              |
+| [`clientWith()`](result.md#clientwith)                                                                                                     | Returns the visitor for a strength that you choose on the spot  |
 
 ## What some setups need
 
