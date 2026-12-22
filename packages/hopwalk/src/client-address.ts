@@ -316,15 +316,17 @@ export function makeClientAddress(data: ResultData, hooks: ResultHooks): ClientA
     if (client === undefined || client.infrastructure) return undefined;
     if (requireFullyTrusted && !data.fullyTrusted) return undefined;
     if (isAtLeast(client.assurance, minimum)) return client;
-    const othersCanBeStrong = hooks.strongReachable && !weakPlatform;
-    const weak = proxies.findLast(
-      ({ name, status }) => status === ProxyStatus.TRUSTED && hooks.weakProxies.has(name),
+    if (!requireFullyTrusted || !hooks.strongReachable || weakPlatform) return undefined;
+    const weak = proxies.filter(
+      ({ status, assurance }) => status === ProxyStatus.TRUSTED && assurance === Assurance.WEAK,
     );
-    if (requireFullyTrusted && othersCanBeStrong && weak !== undefined)
-      warn(
-        weak.name,
-        () =>
-          `hopwalk: a visitor who comes through "${weak.name}" never has a STRONG address with these settings, so ${wording.without} for them. describeSettings() shows which proxy makes it WEAK. If only visitors who come another way should pass, change nothing. Otherwise ${wording.settle}`,
+    // A proxy that can never give a STRONG address comes first, since repairing another one wouldn't help.
+    const named = weak.findLast(({ name }) => hooks.weakProxies.has(name)) ?? weak.at(-1);
+    if (named !== undefined)
+      warn(named.name, () =>
+        hooks.weakProxies.has(named.name)
+          ? `hopwalk: a visitor who comes through "${named.name}" never has a STRONG address with these settings, so ${wording.without} for them. describeSettings() shows which proxy makes it WEAK. If only visitors who come another way should pass, change nothing. Otherwise ${wording.settle}`
+          : `hopwalk: a visitor came through "${named.name}", whose trust function made the address WEAK, so ${wording.without} for them. If only visitors with a STRONG address should pass, change nothing. Otherwise ${wording.settle}, or give the function a check that makes it STRONG, such as at.credential`,
       );
     return undefined;
   };

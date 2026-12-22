@@ -94,7 +94,7 @@ A warning tells you about a mistake in your code or your settings. You get each 
 | `FORWARDED_FOR_TOO_HIGH` <a name="forwarded_for_too_high"></a>               | A proxy adds fewer addresses than its `forwardedFor` says.         |
 | `MOST_REQUESTS_WITHOUT_ADDRESS` <a name="most_requests_without_address"></a> | More than half of the requests end without an address.             |
 
-`ASSURANCE_UNREACHABLE` is about every visitor, or only about those who come through the proxy that the message names. If you want to refuse those, change nothing. Otherwise [the page on Cloudflare](../setups/cloudflare.md#make-cloudflares-address-strong) shows how a CDN's address becomes `STRONG`. For `visitor` you ask for `STRONG` until you write [`minimumAssurance: Assurance.WEAK`](settings.md#minimumassurance) in the settings.
+`ASSURANCE_UNREACHABLE` is about every visitor, or only about those who come through the proxy that the message names. If the `trust` of that proxy is [a function of yours](../guides/write-a-proxy.md#decide-who-to-trust-with-your-own-code), it is only about those whose address your function made `WEAK`. If you want to refuse them, change nothing. Otherwise [the page on Cloudflare](../setups/cloudflare.md#make-cloudflares-address-strong) shows how a CDN's address becomes `STRONG`. For `visitor` you ask for `STRONG` until you write [`minimumAssurance: Assurance.WEAK`](settings.md#minimumassurance) in the settings.
 
 `PROXY_NOT_IN_SETTINGS` also comes when a server of yours calls your API for a visitor. [A frontend server that calls your API](../guides/call-another-service.md#a-frontend-server-that-calls-your-api) shows the settings for it. In both cases the address is only `WEAK`.
 

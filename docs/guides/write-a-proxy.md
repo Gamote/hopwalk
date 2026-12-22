@@ -124,8 +124,8 @@ const hopwalk = new Hopwalk({ proxies: [gateway] });
 
 Return one of these checks, or `undefined` to refuse:
 
-- `at.inRanges(set)` passes when the address is in an `ipRanges` set
-- `at.credential(name, check)` passes when `check` returns `true`
+- `at.inRanges(set)` passes when the address is in an `ipRanges` set, and is `STRONG` only for a set with `exclusive`
+- `at.credential(name, check)` passes when `check` returns `true`, and is `STRONG`
 - `at.exclusiveConnection()` passes on a Unix socket or a platform, and works only while `at.isFirst` is `true`
 - `at.all(a, b)` passes when all of them pass
 - `at.treatAsStrong(reason, a)` makes a passed check `STRONG`

@@ -908,6 +908,99 @@ describe("clientWith", () => {
       },
     );
 
+    describe("through a proxy whose trust is a function", () => {
+      const LAN = ipRanges(["10.30.0.0/16"]);
+      const gateway = () =>
+        defineProxy({
+          name: "gateway",
+          credentials: ["proof"],
+          trust: (at) =>
+            at.credential("proof", ({ headers }) => headers.get("x-gateway-proof") === "yes") ??
+            at.inRanges(LAN),
+          reads: { headers: ["x-gateway-client"] },
+          read: (at) => at.header("x-gateway-client"),
+        });
+      const viaGateway = (proof?: "yes", forwardedFor?: string) => ({
+        connection: tcp("10.30.0.4"),
+        headers: headersOf({
+          "x-gateway-client": "203.0.113.7",
+          ...(proof === undefined ? {} : { "x-gateway-proof": proof }),
+          ...(forwardedFor === undefined ? {} : { "x-forwarded-for": forwardedFor }),
+        }),
+      });
+      const warned = (
+        proxies: readonly AnyProxy[],
+        requests: readonly HopwalkInput[],
+        ask: (who: ClientAddress) => unknown = (who) => who.visitor,
+        minimumAssurance?: Assurance,
+      ) => {
+        const onWarning = vi.fn<(warning: HopwalkWarning) => void>();
+        const hopwalk = new Hopwalk({ proxies, onWarning, minimumAssurance });
+        const answers = requests.map((input) => ask(hopwalk.resolve(input)) !== undefined);
+        return { answers, warnings: onWarning.mock.calls.map(([warning]) => warning) };
+      };
+
+      it("names the proxy once, and only when the function gave no proof", () => {
+        const strong = warned([gateway()], [viaGateway("yes")]);
+        expect(strong).toEqual({ answers: [true], warnings: [] });
+        const both = warned([gateway()], [viaGateway("yes"), viaGateway(), viaGateway()]);
+        expect(both).toEqual({
+          answers: [true, false, false],
+          warnings: [
+            {
+              code: "ASSURANCE_UNREACHABLE",
+              message:
+                'hopwalk: a visitor came through "gateway", whose trust function made the address WEAK, so visitor is undefined for them. If only visitors with a STRONG address should pass, change nothing. Otherwise write minimumAssurance: Assurance.WEAK in the settings, or give the function a check that makes it STRONG, such as at.credential. See https://github.com/Gamote/hopwalk/blob/main/docs/reference/codes.md#assurance_unreachable',
+            },
+          ],
+        });
+      });
+
+      it("names it for clientWith as well, and not where WEAK is enough", () => {
+        const asks = (minimumAssurance: Assurance) => (who: ClientAddress) =>
+          who.clientWith({ minimumAssurance });
+        expect(warned([gateway()], [viaGateway()], asks(Assurance.STRONG)).warnings).toEqual([
+          {
+            code: "ASSURANCE_UNREACHABLE",
+            message: expect.stringContaining('Otherwise ask for "WEAK", or give the function'),
+          },
+        ]);
+        for (const quiet of [
+          warned([gateway()], [viaGateway()], asks(Assurance.WEAK)),
+          warned([gateway()], [viaGateway()], undefined, Assurance.WEAK),
+        ])
+          expect(quiet).toEqual({ answers: [true], warnings: [] });
+      });
+
+      it("names the member of a oneOf, and first the proxy that can never give it", () => {
+        const member = oneOf({ name: "front", members: [lan(), gateway()] });
+        expect(warned([member], [viaGateway()]).warnings).toEqual([
+          expect.objectContaining({ message: expect.stringContaining('through "gateway", whose') }),
+        ]);
+        const behindLan = {
+          connection: tcp("10.20.0.9"),
+          headers: headersOf({ "x-forwarded-for": "10.30.0.4", "x-gateway-client": "203.0.113.7" }),
+        };
+        expect(warned([lan(false), gateway()], [behindLan]).warnings).toEqual([
+          expect.objectContaining({ message: expect.stringContaining('through "lan" never has') }),
+        ]);
+      });
+
+      it("leaves the reason to PROXY_NOT_IN_SETTINGS when the function gave its proof", () => {
+        const input = {
+          connection: tcp("10.30.0.4"),
+          headers: headersOf({
+            "x-gateway-client": "10.99.0.1",
+            "x-gateway-proof": "yes",
+            "x-forwarded-for": "203.0.113.7, 10.99.0.1",
+          }),
+        };
+        const { answers, warnings } = warned([gateway()], [input]);
+        expect(answers).toEqual([false]);
+        expect(warnings.map(({ code }) => code)).toEqual(["PROXY_NOT_IN_SETTINGS"]);
+      });
+    });
+
     it("stays silent where WEAK is asked for, or a result that isn't fully trusted is taken", () => {
       const onWarning = vi.fn();
       const who = new Hopwalk({ proxies: [cdn(false)], onWarning }).resolve(viaCdn);

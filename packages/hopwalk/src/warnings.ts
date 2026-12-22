@@ -20,7 +20,8 @@ export const WarningCode = {
   ADAPTER_REGISTERED_LATE: "ADAPTER_REGISTERED_LATE",
   /**
    * `visitor` or `clientWith` asks for an assurance that these settings or this connection cannot give,
-   * or not to those who come through one proxy, so it gives nothing.
+   * or not to those who come through one proxy, or that a proxy's `trust` function did not give, so it
+   * gives nothing.
    */
   ASSURANCE_UNREACHABLE: "ASSURANCE_UNREACHABLE",
   /**
