@@ -113,12 +113,16 @@ Make sure that nobody can go around the proxy: let the app listen on `127.0.0.1`
 
 The proxy also has to add the visitor's address to `X-Forwarded-For`, because otherwise hopwalk reads what the visitor wrote:
 
-| Proxy                                                                                            | What to set                                                    |
-| ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- |
-| [nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#var_proxy_add_x_forwarded_for) | `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` |
-| [HAProxy](https://docs.haproxy.org/3.2/configuration.html#4-option%20forwardfor)                 | `option forwardfor`                                            |
-| [Caddy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#defaults)                | nothing                                                        |
-| [Traefik](https://doc.traefik.io/traefik/reference/install-configuration/entrypoints/)           | nothing                                                        |
+| Proxy                                                                                            | What to set                                                    | Behind another proxy, also set                                                                               |
+| ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| [nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#var_proxy_add_x_forwarded_for) | `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` | nothing                                                                                                      |
+| [HAProxy](https://docs.haproxy.org/3.2/configuration.html#4-option%20forwardfor)                 | `option forwardfor`                                            | nothing                                                                                                      |
+| [Caddy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#defaults)                | nothing                                                        | [`trusted_proxies`](https://caddyserver.com/docs/caddyfile/options#trusted-proxies)                          |
+| [Traefik](https://doc.traefik.io/traefik/reference/install-configuration/entrypoints/)           | nothing                                                        | [`forwardedHeaders.trustedIPs`](https://doc.traefik.io/traefik/reference/install-configuration/entrypoints/) |
+
+In HAProxy, write that line without `if-none` and `except`. With `if-none`, HAProxy [adds nothing when the header is already there](https://docs.haproxy.org/3.2/configuration.html#4-option%20forwardfor), and with `except` it adds nothing for the networks you name. Either way, hopwalk would read what the visitor wrote.
+
+Caddy and Traefik drop the `X-Forwarded-For` that they receive, unless it comes from an address you told them to trust. That is right while visitors connect to them directly. When a CDN or another proxy stands in front, its entry is dropped too. hopwalk then finds no address for it, or reports [`CLOUDFLARE_HEADERS_DISAGREE`](../reference/codes.md#anomalies) if it is Cloudflare. So give them the addresses of that proxy, and add it as the second one in `proxies`.
 
 ## Kubernetes
 
@@ -236,10 +240,12 @@ The PROXY protocol sends the visitor's address ahead of the request, outside the
 
 ```nginx
 listen 80 proxy_protocol;
-proxy_set_header X-Forwarded-For $proxy_protocol_addr;
+proxy_set_header X-Forwarded-For "$http_x_forwarded_for, $proxy_protocol_addr";
 ```
 
-Let only the load balancer reach that port, since anyone else could send any address they like. Then use the settings for [nginx](#nginx-caddy-traefik-or-haproxy).
+The second line keeps the header that arrived and adds the address from the PROXY protocol at its end. Let only the load balancer reach that port, since anyone else could send any address they like.
+
+Then use the settings for [nginx](#nginx-caddy-traefik-or-haproxy). The load balancer itself doesn't go in the list, because nginx has already read what it sent. A CDN in front of the load balancer does, as the second one after nginx.
 
 If your own code reads the PROXY protocol, declare the load balancer like this and [pass the address on](frameworks.md#pass-on-a-proxy-protocol-address):
 
