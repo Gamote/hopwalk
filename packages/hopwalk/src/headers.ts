@@ -3,6 +3,23 @@ import { type IpBytes, parseAddress } from "./ip-parse.js";
 
 export const FORWARDED_FOR = "x-forwarded-for";
 
+/** The headers in which proxies, CDNs and hosts send the visitor's address, and that `reads` can take. */
+export const ADDRESS_HEADERS: readonly string[] = [
+  FORWARDED_FOR,
+  "x-real-ip",
+  "x-client-ip",
+  "true-client-ip",
+  "cf-connecting-ip",
+  "fastly-client-ip",
+  "cloudfront-viewer-address",
+  "x-azure-socketip",
+  "client-ip",
+  "do-connecting-ip",
+  "fly-client-ip",
+  "x-vercel-forwarded-for",
+  "x-envoy-external-address",
+];
+
 const TOKEN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 
 /** An ASCII HTTP token: the form every configured name takes. */

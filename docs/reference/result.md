@@ -127,7 +127,7 @@ Returns the result as plain values, ready for a logger. `JSON.stringify(result)`
 
 ## `explain()`
 
-Returns text that follows the request from proxy to proxy. [Troubleshooting](../guides/troubleshooting.md) shows how to read it. It contains addresses, but never the text of a header.
+Returns text that follows the request from proxy to proxy. [Troubleshooting](../guides/troubleshooting.md) shows how to read it. It contains addresses, but never the text of a header. Call it while you handle the request, because it looks at the request's headers again.
 
 ## The type of a result
 

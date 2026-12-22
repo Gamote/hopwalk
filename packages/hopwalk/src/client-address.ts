@@ -1,7 +1,7 @@
 import type { Anomaly, AnomalyClass, AnomalyData } from "./anomalies.js";
 import { Assurance, isAtLeast } from "./assurance.js";
 import { stopReasonLink } from "./docs-links.js";
-import type { SingleRead } from "./headers.js";
+import type { RequestHeaders, SingleRead } from "./headers.js";
 import { ConnectionKind } from "./input.js";
 import { formatAddress, type IpBytes } from "./ip-parse.js";
 import type { ReadLog } from "./request-state.js";
@@ -157,6 +157,8 @@ export interface ResultData {
   readonly anomalies: readonly AnomalyData[];
   readonly anomaliesDropped: number;
   readonly reads: readonly ReadLog[];
+  /** The request's headers, for `explain()`; undefined when the request could not be read. */
+  readonly headers: RequestHeaders | undefined;
 }
 
 /** What a result needs from its instance: warnings, and what its settings can give. */
@@ -164,6 +166,8 @@ export interface ResultHooks {
   readonly warn: (code: WarningCode, message: string) => void;
   /** Whether a fully trusted client can be `STRONG` with these settings. */
   readonly strongReachable: boolean;
+  /** The address headers that no proxy of these settings reads. */
+  readonly unreadHeaders: readonly string[];
 }
 
 function located(data: LocatedData | undefined) {
@@ -267,7 +271,7 @@ export function makeClientAddress(data: ResultData, hooks: ResultHooks): ClientA
     toJSON: logFields,
     explain(): string {
       try {
-        return explain(data, client, proxies);
+        return explain(data, client, proxies, hooks.unreadHeaders);
       } catch {
         return "hopwalk: the result could not be explained";
       }
@@ -285,6 +289,7 @@ function explain(
   data: ResultData,
   client: ReturnType<typeof located>,
   proxies: readonly ProxyRecord<string, string>[],
+  unreadHeaders: readonly string[],
 ): string {
   const lines: string[] = [];
   const connection = data.connection;
@@ -314,7 +319,22 @@ function explain(
   }
   if (data.anomaliesDropped > 0) lines.push(`anomalies dropped: ${data.anomaliesDropped}`);
   const reads = data.reads.map(({ header, read }) => `read ${header}: ${describeRead(read)}`);
-  return [...lines, ...new Set(reads)].join("\n");
+  lines.push(...new Set(reads));
+  const unread = present(unreadHeaders, data.headers);
+  if (unread.length > 0)
+    lines.push(
+      `headers that no setting reads: ${unread.join(", ")}; a visitor can send such headers too`,
+    );
+  return lines.join("\n");
+}
+
+/** Those of the names that the request has; none when its headers can no longer be read. */
+function present(names: readonly string[], headers: RequestHeaders | undefined): readonly string[] {
+  try {
+    return names.filter((name) => headers !== undefined && headers.get(name) !== null);
+  } catch {
+    return [];
+  }
 }
 
 function describeRead(read: SingleRead): string {

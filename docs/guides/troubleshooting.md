@@ -42,6 +42,14 @@ anomaly: REQUIRED_PROXY_NOT_TRUSTED, INTEGRITY (proxy load-balancer)
 
 The `client` line names the last address that hopwalk reached, even when that isn't the visitor. Only `clientWith` gives you a checked address.
 
+When an address header arrived that your settings don't read, one more line at the end names it:
+
+```text
+headers that no setting reads: x-real-ip; a visitor can send such headers too
+```
+
+If you get the right address, ignore this line, because many proxies send more than one such header. If you don't, this may be the header that your proxy uses. Before you add it to [`reads`](../reference/settings.md#reads), make sure that the proxy overwrites what a visitor writes there.
+
 The output never contains the text of a header, so it is safe to log. It does contain addresses.
 
 ## I get no address
@@ -66,7 +74,7 @@ It can also be a [health check](frameworks.md#health-checks) of your platform, s
 
 The request came from the proxy, but the address in `reads` wasn't there. The `read` lines at the end of `explain()` tell you why:
 
-- `missing` means that the proxy didn't send the header, and [Choose your setup](choose-your-setup.md) shows how to make it
+- `missing` means that the proxy didn't send the header, and [Choose your setup](choose-your-setup.md) shows how to make it (if it sends another one instead, the last line may name it)
 - `1 of 2 addresses` means that `X-Forwarded-For` is shorter than your settings say, as when you wrote `forwardedFor: 2` and the proxy adds only one (correct this soon, because [a visitor can fill the gap](../reference/settings.md#reads))
 
 ### `REPORT_INVALID`

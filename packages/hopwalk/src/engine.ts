@@ -5,7 +5,9 @@ import {
   type ResultConnection,
   type ResultHooks,
 } from "./client-address.js";
+import type { Position } from "./define-proxy.js";
 import { describeSettings } from "./describe-settings.js";
+import { ADDRESS_HEADERS, FORWARDED_FOR } from "./headers.js";
 import { CONNECTION, ConnectionKind, type StartConnection } from "./input.js";
 import { formatAddress, type IpBytes } from "./ip-parse.js";
 import { computeReachability, type Reachability, strongIsReachable } from "./reachability.js";
@@ -39,6 +41,7 @@ function internalErrorClientAddress(hooks: ResultHooks): ClientAddress {
       ],
       anomaliesDropped: 0,
       reads: [],
+      headers: undefined,
     },
     hooks,
   );
@@ -68,6 +71,7 @@ export class Engine {
     this.hooks = {
       warn: (code, message) => this.warnings.warn(code, message),
       strongReachable: strongIsReachable(this.reachability),
+      unreadHeaders: unreadHeaders(settings.positions),
     };
   }
 
@@ -99,6 +103,7 @@ export class Engine {
         anomalies,
         anomaliesDropped: dropped,
         reads: state.reads,
+        headers: state.headers,
       },
       this.hooks,
     );
@@ -107,6 +112,18 @@ export class Engine {
   describe(): string {
     return describeSettings(this.settings, this.reachability);
   }
+}
+
+/** The address headers that no proxy of the settings declares. */
+function unreadHeaders(positions: readonly Position[]): readonly string[] {
+  const read = new Set<string>();
+  for (const position of positions) {
+    for (const { reads } of position.kind === "proxy" ? [position] : position.members) {
+      if (reads.forwardedFor > 0) read.add(FORWARDED_FOR);
+      for (const header of [...reads.headers, ...reads.values]) read.add(header);
+    }
+  }
+  return ADDRESS_HEADERS.filter((header) => !read.has(header));
 }
 
 function resultConnection(start: StartConnection): ResultConnection {

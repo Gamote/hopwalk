@@ -2,12 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 import { acme, acmeRanges, loadBalancer } from "../test/example-proxies.js";
 import { headersOf } from "../test/walk-helpers.js";
 import {
+  type AnyProxy,
   Assurance,
   ConnectionKind,
   defineProxy,
   Hopwalk,
   type HopwalkWarning,
   ipRanges,
+  oneOf,
   proxy,
 } from "./index.js";
 
@@ -350,6 +352,72 @@ describe("explain()", () => {
     });
     expect(who.explain()).toContain("read x-forwarded-for: address, 11 characters, 172.68.4.9");
     expect(who.explain()).toContain("read x-forwarded-for: address, 10 characters, 172.68.4.9");
+  });
+
+  const anywhere = { trust: LB, required: false } as const;
+  it.each<[string, readonly AnyProxy[], string]>([
+    ["no proxies", [], "x-forwarded-for, x-real-ip, cf-connecting-ip"],
+    [
+      "a proxy that reads another header",
+      [proxy({ name: "nginx", ...anywhere, reads: { forwardedFor: 1 } })],
+      "x-real-ip, cf-connecting-ip",
+    ],
+    [
+      "a proxy that reads one as text",
+      [
+        defineProxy({
+          name: "gateway",
+          ...anywhere,
+          reads: { headers: ["X-Real-IP"], values: ["CF-Connecting-IP"] },
+          read: (at) => at.header("X-Real-IP"),
+        }),
+      ],
+      "x-forwarded-for",
+    ],
+    [
+      "a oneOf whose members read them",
+      [
+        oneOf({
+          name: "front",
+          required: false,
+          members: [
+            proxy({ name: "nginx", trust: ["10.1.0.0/16"], reads: { header: "x-real-ip" } }),
+            proxy({ name: "cdn", trust: ["10.2.0.0/16"], reads: { header: "cf-connecting-ip" } }),
+          ],
+        }),
+      ],
+      "x-forwarded-for",
+    ],
+  ])("names the address headers that no setting reads: %s", (_, proxies, names) => {
+    const who = new Hopwalk({ proxies }).resolve({
+      connection: tcp("198.51.100.4"),
+      headers: headersOf({
+        "cf-connecting-ip": "192.0.2.1",
+        "x-real-ip": "secret-looking-value",
+        "x-forwarded-for": "192.0.2.1",
+        "x-other": "192.0.2.1",
+      }),
+    });
+    const text = who.explain();
+    expect(text.split("\n").at(-1)).toBe(
+      `headers that no setting reads: ${names}; a visitor can send such headers too`,
+    );
+    expect(text).not.toContain("secret-looking-value");
+  });
+
+  it("looks for the headers that no setting reads only when it is called, and does without them once the request is gone", () => {
+    const get = vi.fn((_: string): string | null => null);
+    const who = new Hopwalk().resolve({ connection: tcp("198.51.100.4"), headers: { get } });
+    expect(get).not.toHaveBeenCalled();
+    get.mockImplementation(() => {
+      throw new Error("the request is gone");
+    });
+    expect(who.explain().split("\n")).toEqual([
+      "connection: TCP 198.51.100.4",
+      "client: 198.51.100.4 via connection, STRONG",
+      "fully trusted: yes",
+    ]);
+    expect(get).toHaveBeenCalled();
   });
 });
 
