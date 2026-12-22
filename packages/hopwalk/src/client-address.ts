@@ -167,8 +167,8 @@ export interface ResultHooks {
   readonly warnings: Warnings;
   /** Whether a fully trusted client can be `STRONG` with these settings. */
   readonly strongReachable: boolean;
-  /** The same for a client that comes via one proxy. */
-  readonly strongReachableVia: (via: string) => boolean;
+  /** The proxies that make every client `WEAK` whose request came through them. */
+  readonly weakProxies: ReadonlySet<string>;
   /** The address headers that no proxy of these settings reads. */
   readonly unreadHeaders: readonly string[];
 }
@@ -268,14 +268,16 @@ export function makeClientAddress(data: ResultData, hooks: ResultHooks): ClientA
         if (client === undefined || client.infrastructure) return undefined;
         if (requireFullyTrusted && !data.fullyTrusted) return undefined;
         if (isAtLeast(client.assurance, minimumAssurance)) return client;
-        const { via } = client;
         const othersCanBeStrong = hooks.strongReachable && !weakPlatform;
-        if (requireFullyTrusted && othersCanBeStrong && !hooks.strongReachableVia(via))
+        const weak = proxies.findLast(
+          ({ name, status }) => status === ProxyStatus.TRUSTED && hooks.weakProxies.has(name),
+        );
+        if (requireFullyTrusted && othersCanBeStrong && weak !== undefined)
           hooks.warnings.warnAt(
-            via,
+            weak.name,
             WarningCode.ASSURANCE_UNREACHABLE,
             () =>
-              `hopwalk: a visitor who comes through "${via}" never has a STRONG address with these settings, so clientWith({ minimumAssurance: "STRONG" }) returns nothing for them. describeSettings() shows which proxy makes it WEAK. If only visitors who come another way should pass, change nothing`,
+              `hopwalk: a visitor who comes through "${weak.name}" never has a STRONG address with these settings, so clientWith({ minimumAssurance: "STRONG" }) returns nothing for them. describeSettings() shows which proxy makes it WEAK. If only visitors who come another way should pass, change nothing`,
           );
         return undefined;
       } catch {

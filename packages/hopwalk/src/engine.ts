@@ -15,7 +15,7 @@ import {
   computeReachability,
   type Reachability,
   strongIsReachable,
-  strongIsReachableVia,
+  weakProxies,
 } from "./reachability.js";
 import { RequestState } from "./request-state.js";
 import type { Settings } from "./settings.js";
@@ -80,7 +80,7 @@ export class Engine {
     this.hooks = {
       warnings: this.warnings,
       strongReachable: strongIsReachable(this.reachability),
-      strongReachableVia: (via) => strongIsReachableVia(this.reachability, via),
+      weakProxies: weakProxies(settings.positions),
       unreadHeaders: unreadHeaders(settings.positions),
     };
   }

@@ -627,14 +627,19 @@ describe("clientWith", () => {
         reads: { header: "x-cdn-client" },
         required,
       });
-    const balancer = (exclusive: boolean) =>
+    const lan = (required?: boolean) =>
+      proxy({ name: "lan", trust: ["10.20.0.0/16"], reads: { forwardedFor: 1 }, required });
+    const balancer = (
+      exclusive: boolean,
+      options: { required?: boolean } = { required: exclusive },
+    ) =>
       proxy({
         name: "balancer",
         trust: exclusive
           ? ipRanges(["10.10.0.0/16"], { exclusive: "only it connects" })
           : ["10.10.0.0/16"],
         reads: { forwardedFor: 1 },
-        required: exclusive,
+        ...options,
       });
     const names = (name: string) =>
       `hopwalk: a visitor who comes through "${name}" never has a STRONG address with these settings, so clientWith({ minimumAssurance: "STRONG" }) returns nothing for them. describeSettings() shows which proxy makes it WEAK. If only visitors who come another way should pass, change nothing. See https://github.com/Gamote/hopwalk/blob/main/docs/reference/codes.md#assurance_unreachable`;
@@ -661,6 +666,18 @@ describe("clientWith", () => {
         [balancer(false), cdn(false)],
         [viaBoth, viaBalancer, viaBoth, viaBalancer],
         [names("cdn"), names("balancer")],
+      ],
+      [
+        "through one that isn't required, before another that can give it",
+        [lan(false), balancer(true)],
+        [request(tcp("10.20.0.9"), "203.0.113.7, 10.10.3.21"), viaBalancer],
+        [names("lan")],
+      ],
+      [
+        "through a member of a oneOf, the other of which can give it",
+        [oneOf({ name: "front", members: [lan(), balancer(true, {})] })],
+        [request(tcp("10.20.0.9"), "203.0.113.7"), viaBalancer],
+        [names("lan")],
       ],
       [
         "through a required CDN, where nobody can have it",

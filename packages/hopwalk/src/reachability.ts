@@ -21,9 +21,12 @@ export function strongIsReachable(reachability: Reachability): boolean {
   return [...reachability.values()].some((assurances) => assurances.has(Assurance.STRONG));
 }
 
-/** Whether a fully trusted client that comes via this proxy can be `STRONG`. */
-export function strongIsReachableVia(reachability: Reachability, via: string): boolean {
-  return reachability.get(via)?.has(Assurance.STRONG) === true;
+/** The proxies that make every client `WEAK` whose request came through them. */
+export function weakProxies(positions: readonly Position[]): ReadonlySet<string> {
+  const weak = proxyDefs(positions).filter(
+    (proxy) => !possibleAssurances(proxy).includes(Assurance.STRONG),
+  );
+  return new Set(weak.map(({ name }) => name));
 }
 
 /**
