@@ -102,7 +102,8 @@ export function oneOf<
       ConfigErrorCode.ONE_OF_TOO_SMALL,
       `${name} holds fewer than two members${Array.isArray(members[0]) ? "; a list is one member, with its proxies one behind the other" : ""}`,
     );
-  const defs = members.map((member: unknown) => memberDef(member, name));
+  // Array.from also visits a gap between two commas, which map leaves out.
+  const defs = Array.from(members, (member: unknown) => memberDef(member, name));
   uniqueNames([name, ...defs.flatMap(allNames)], "name", name);
   refuseUnreachable(defs, name);
   const def: OneOfDef = Object.freeze({
@@ -116,7 +117,7 @@ export function oneOf<
 
 function memberDef(member: unknown, name: string): OneOfMemberDef {
   const list: readonly unknown[] = Array.isArray(member) ? member : [member];
-  const [first, ...further] = list.map((item) => {
+  const [first, ...further] = Array.from(list, (item) => {
     const position = findPosition(item);
     if (position !== undefined) return position;
     throw new HopwalkConfigError(

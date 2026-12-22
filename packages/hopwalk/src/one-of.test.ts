@@ -34,6 +34,13 @@ describe("oneOf checks its members", () => {
     );
   });
 
+  it("refuses a gap between two members, which no request could get past", () => {
+    const members = Object.assign([a], { 2: b });
+    expect(configErrorCode(() => oneOf({ name: "cdn", members: members as never }))).toBe(
+      ConfigErrorCode.INVALID_OPTION,
+    );
+  });
+
   it("refuses a member with its own required", () => {
     const own = proxy({
       name: "c",
@@ -78,6 +85,11 @@ describe("oneOf checks its members", () => {
     ["an empty list", [], "a member of outer is an empty list"],
     ["something else", {}, "a member of outer is neither a proxy nor a list of proxies"],
     ["a list in a list", [[a]], "a member of outer is neither a proxy nor a list of proxies"],
+    [
+      "a gap in a list",
+      Object.assign([a], { 2: b }),
+      "a member of outer is neither a proxy nor a list of proxies",
+    ],
   ])("refuses a member that is %s", (_, member, message) => {
     const make = () => oneOf({ name: "outer", members: [member, c] as never });
     expect(make).toThrow(
