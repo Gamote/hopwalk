@@ -13,6 +13,7 @@ import { fastlyRanges } from "@hopwalk/ranges-fastly";
 import Fastify from "fastify";
 import {
   AnomalyCode,
+  type AnyCredential,
   type AnyProxy,
   Assurance,
   type ClientAddress,
@@ -21,9 +22,11 @@ import {
   createAdapter,
   credential,
   defineProxy,
+  type Edge,
   exclusiveConnection,
   Hopwalk,
   type HopwalkInput,
+  type IpRanges,
   ipRanges,
   oneOf,
   proxy,
@@ -57,6 +60,9 @@ describe("every way visitors arrive", () => {
   const EDGE = "172.68.4.9";
   const CLOUDFRONT = "130.176.4.9";
   const FRONT_DOOR = "147.243.0.9";
+  const VISITOR_OVER_IPV6 = "2001:db8:85a3::8a2e:370:7334";
+  /** The public address of Google's load balancer, which it adds after the visitor's. */
+  const GOOGLE_RULE = "198.51.100.5";
 
   const straight = new Hopwalk();
   const balancer = new Hopwalk({ proxies: [awsAlb({ trust: LB })] });
@@ -104,6 +110,28 @@ describe("every way visitors arrive", () => {
   const frontDoorAndGateway = new Hopwalk({
     proxies: [proxy({ name: "gateway", trust: LB, reads: { forwardedFor: 1 } }), frontDoor],
   });
+  /** Google's load balancer with the settings of our page, for each `trust` that the page has. */
+  const google = (trust: string[] | IpRanges | AnyCredential, edge: Edge = true) =>
+    proxy({
+      name: "google-cloud",
+      trust,
+      reads: { forwardedFor: 2, protocol: "x-forwarded-proto" },
+      edge,
+    });
+  const proxyOnlySubnet = ipRanges(["10.129.0.0/23"], {
+    exclusive: "Google keeps the proxy-only subnet for its load balancers",
+  });
+  const googleGlobal = new Hopwalk({
+    proxies: [google(["35.191.0.0/16", "130.211.0.0/22", "2600:2d00:1:1::/64"])],
+  });
+  const googleRegional = new Hopwalk({ proxies: [google(proxyOnlySubnet)] });
+  const googleWithSecret = new Hopwalk({
+    proxies: [
+      google(
+        credential("google-secret", (input) => input.headers.get("x-origin-secret") === "secret"),
+      ),
+    ],
+  });
   const vercel = new Hopwalk({
     proxies: [
       proxy({
@@ -141,6 +169,11 @@ describe("every way visitors arrive", () => {
     "x-real-ip": FAKED,
     "cf-connecting-ip": FAKED,
     "fastly-client-ip": FAKED,
+  };
+  const viaGoogle = {
+    ...allFaked,
+    "x-forwarded-for": `${FAKED},${VISITOR},${GOOGLE_RULE}`,
+    "x-forwarded-proto": "https",
   };
   const viaFrontDoor = {
     ...allFaked,
@@ -277,6 +310,32 @@ describe("every way visitors arrive", () => {
       Assurance.WEAK,
     ],
     [
+      "through Google's global load balancer",
+      googleGlobal.resolve(server("35.191.0.20", viaGoogle)),
+      "google-cloud",
+      Assurance.WEAK,
+    ],
+    [
+      "through Google's global load balancer, which reaches the server over IPv6",
+      googleGlobal.resolve(server("2600:2d00:1:1::20", viaGoogle)),
+      "google-cloud",
+      Assurance.WEAK,
+    ],
+    [
+      "through Google's regional load balancer",
+      googleRegional.resolve(server("10.129.0.9", viaGoogle)),
+      "google-cloud",
+      Assurance.STRONG,
+    ],
+    [
+      "through Google's load balancer, which sends the secret, to a server elsewhere",
+      googleWithSecret.resolve(
+        server("34.127.193.4", { ...viaGoogle, "x-origin-secret": "secret" }),
+      ),
+      "google-cloud",
+      Assurance.STRONG,
+    ],
+    [
       "to Vercel, which overwrites X-Forwarded-For",
       vercel.resolve(platform("vercel", { ...allFaked, "x-forwarded-for": VISITOR })),
       "vercel",
@@ -324,6 +383,18 @@ describe("every way visitors arrive", () => {
         }),
       ),
     ],
+    [
+      "the server behind Google's global load balancer",
+      googleGlobal.resolve(server(VISITOR, { ...viaGoogle, "x-forwarded-for": `${FAKED},::1` })),
+    ],
+    [
+      "the server behind Google's regional load balancer",
+      googleRegional.resolve(server(VISITOR, { ...viaGoogle, "x-forwarded-for": `${FAKED},::1` })),
+    ],
+    [
+      "the server elsewhere behind Google's load balancer, with a wrong secret",
+      googleWithSecret.resolve(server(VISITOR, { ...viaGoogle, "x-origin-secret": "guessed" })),
+    ],
     ["a server given the settings for Vercel", vercel.resolve(server(VISITOR, allFaked))],
     ["a server given the settings for a Worker", worker.resolve(server(VISITOR, allFaked))],
   ])(
@@ -335,15 +406,80 @@ describe("every way visitors arrive", () => {
     },
   );
 
-  it("another CloudFront customer, who does not know the secret: not accepted", () => {
-    const who = cloudFrontWithSecret.resolve(
-      server("10.10.3.21", {
-        "x-forwarded-for": `${FAKED}, ${CLOUDFRONT}`,
-        "x-origin-secret": "guessed",
-      }),
-    );
+  it.each([
+    [
+      "CloudFront",
+      cloudFrontWithSecret.resolve(
+        server("10.10.3.21", {
+          "x-forwarded-for": `${FAKED}, ${CLOUDFRONT}`,
+          "x-origin-secret": "guessed",
+        }),
+      ),
+      "cloudfront",
+    ],
+    [
+      "Google Cloud",
+      googleWithSecret.resolve(
+        server("34.127.193.4", { ...viaGoogle, "x-origin-secret": "guessed" }),
+      ),
+      "google-cloud",
+    ],
+  ])("another %s customer, who does not know the secret: not accepted", (_, who, name) => {
     expect(who.clientWith({ minimumAssurance: Assurance.WEAK })).toBeUndefined();
-    expect(who.stoppedAt).toEqual({ proxy: "cloudfront", reason: "NOT_TRUSTED" });
+    expect(who.stoppedAt).toEqual({ proxy: name, reason: "NOT_TRUSTED" });
+  });
+
+  it.each<[string, (headers: Record<string, string>) => ClientAddress]>([
+    ["Google's global load balancer", (sent) => googleGlobal.resolve(server("35.191.0.20", sent))],
+    [
+      "Google's regional load balancer",
+      (sent) => googleRegional.resolve(server("10.129.0.9", sent)),
+    ],
+    [
+      "Google's load balancer with a secret",
+      (sent) =>
+        googleWithSecret.resolve(server("34.127.193.4", { ...sent, "x-origin-secret": "secret" })),
+    ],
+  ])("%s: a visitor over IPv6, and nobody when X-Forwarded-For is missing", (_, through) => {
+    const { "x-forwarded-for": _missing, ...others } = viaGoogle;
+    const visitor = through({
+      ...others,
+      "x-forwarded-for": `${VISITOR_OVER_IPV6},${GOOGLE_RULE}`,
+    });
+    expect(visitor.client?.ip).toBe(VISITOR_OVER_IPV6);
+    const missing = through(others);
+    expect(missing.stoppedAt?.reason).toBe("REPORT_MISSING");
+    expect(missing.client).toBeUndefined();
+  });
+
+  it("Google's internal load balancer: a colleague's private address, and behind a gateway of ours the header that the gateway writes", () => {
+    const balancerAddress = "10.1.2.99";
+    const internal = [google(proxyOnlySubnet, { allowPrivate: true })];
+    const from = (proxies: readonly AnyProxy[], forwardedFor: string, own = {}) =>
+      new Hopwalk({ proxies, onWarning: () => {} }).resolve(
+        server("10.129.0.9", {
+          ...viaGoogle,
+          ...own,
+          "x-forwarded-for": `${forwardedFor},${balancerAddress}`,
+        }),
+      );
+    expect(from(internal, "10.20.0.7").visitor?.ip).toBe("10.20.0.7");
+    expect(from(internal, `${FAKED},10.20.0.7`).client?.ip).toBe("10.20.0.7");
+    expect(from([google(proxyOnlySubnet)], "10.20.0.7").visitor).toBeUndefined();
+
+    const gateway = proxy({
+      name: "gateway",
+      trust: ipRanges(["10.30.0.0/24"], { exclusive: "only the gateway is in this subnet" }),
+      reads: { header: "x-original-client-ip" },
+      edge: true,
+    });
+    const both = [
+      proxy({ name: "google-cloud", trust: proxyOnlySubnet, reads: { forwardedFor: 2 } }),
+      gateway,
+    ];
+    const written = (address: string) => ({ "x-original-client-ip": address });
+    expect(from(both, "10.30.0.5", written(VISITOR)).visitor?.ip).toBe(VISITOR);
+    expect(from(both, "10.20.0.7", written(FAKED)).visitor).toBeUndefined();
   });
 
   it("a load balancer that calls Lambda, with the settings of one in front of a server: no client, since the event has no address to check", () => {
@@ -1333,19 +1469,6 @@ describe("deployments", () => {
     });
     expect(probe.stoppedAt).toEqual({ proxy: "ingress-nginx", reason: "NOT_TRUSTED" });
     expect(probe.fullyTrusted).toBe(false);
-  });
-
-  it("Google's load balancer, two entries: the second from the right, weak", () => {
-    const google = proxy({
-      name: "google-lb",
-      trust: ["35.191.0.0/16", "130.211.0.0/22"],
-      reads: { forwardedFor: 2 },
-    });
-    const who = new Hopwalk({ proxies: [google] }).resolve({
-      connection: tcp("35.191.4.4"),
-      headers: new Headers({ "x-forwarded-for": "203.0.113.7, 34.120.0.1" }),
-    });
-    expect(who.client).toMatchObject({ ip: "203.0.113.7", via: "google-lb", assurance: "WEAK" });
   });
 
   it("an NLB with the PROXY protocol: the source, checked against the peer; with no such proxy, PROXY_HEADER_UNREAD", () => {
