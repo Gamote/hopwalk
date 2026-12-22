@@ -3,10 +3,12 @@ import { acme, acmeRanges, loadBalancer } from "../test/example-proxies.js";
 import { tcp, walkThrough } from "../test/walk-helpers.js";
 import {
   AnomalyClass,
+  Assurance,
   ConnectionKind,
   credential,
   defineProxy,
   exclusiveConnection,
+  Hopwalk,
   ipRanges,
   oneOf,
   proxy,
@@ -1035,16 +1037,16 @@ describe("a header of an optional proxy that the request didn't come through", (
       "not for a visitor who came through it",
       { proxies: [cdn()], from: "172.68.4.9", headers: written, names: [], client: VISITOR },
     ],
-    [
-      "not for a header that several products write",
+    ...["x-real-ip", "x-client-ip", "true-client-ip"].map((header): [string, Case] => [
+      `not for a header that several products write, ${header}`,
       {
-        proxies: [cdn({ reads: { header: "x-real-ip" } })],
+        proxies: [cdn({ reads: { header } })],
         from: STRANGER,
-        headers: { "x-real-ip": VISITOR },
+        headers: { [header]: VISITOR },
         names: [],
         client: STRANGER,
       },
-    ],
+    ]),
     [
       "not for X-Forwarded-For",
       {
@@ -1066,6 +1068,18 @@ describe("a header of an optional proxy that the request didn't come through", (
     );
     expect(result.caller?.ip).toBe(client);
     expect(result.fullyTrusted).toBe(true);
+  });
+
+  it("costs nobody their address when the headers can't be read", () => {
+    const get = () => {
+      throw new Error("broken");
+    };
+    const who = new Hopwalk({ proxies: [cdn()], onWarning: () => undefined }).resolve({
+      connection: tcp(STRANGER),
+      headers: { get },
+    });
+    expect(who.clientWith({ minimumAssurance: Assurance.STRONG })?.ip).toBe(STRANGER);
+    expect(who.anomalies).toEqual([]);
   });
 
   it("isn't reported beside a reason that says more", () => {

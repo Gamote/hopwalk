@@ -59,6 +59,15 @@ export class RequestHeaders {
     this.view = Object.freeze({ get: (name: string) => this.get(name) });
   }
 
+  /** Whether one of these came; false when the headers can't be read. For a hint, never for an address. */
+  anyCame(names: readonly string[]): boolean {
+    try {
+      return names.some((name) => this.get(name) !== null);
+    } catch {
+      return false;
+    }
+  }
+
   /** Finds the app's headers again without keeping them in memory: undefined once nothing else holds them. */
   weakly(): () => HeaderSource | undefined {
     const { source } = this;

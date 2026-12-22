@@ -76,19 +76,11 @@ export class MostRequests {
       this.period = new Period(now);
     }
     // A health check has no such header, and it often doesn't come through the proxies.
-    if (!this.namesVisitor(state)) return;
+    if (!state.headers.anyCame(this.addressHeaders)) return;
     this.period.total += 1;
     if (!endedWithoutVisitor(walked)) return;
     this.period.failed += 1;
     this.remember(this.period, state, walked);
-  }
-
-  private namesVisitor(state: RequestState): boolean {
-    try {
-      return this.addressHeaders.some((header) => state.headers.get(header) !== null);
-    } catch {
-      return false;
-    }
   }
 
   private remember({ stops }: Period, state: RequestState, walked: WalkSummary): void {

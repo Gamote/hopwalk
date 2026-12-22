@@ -95,12 +95,12 @@ function forwardsNothing(proxy: ProxyDef, state: RequestState): boolean {
 
 /** Whether an address header came that this proxy reads, and that neither the others nor many products write. */
 function ownHeaderCame(proxy: ProxyDef, others: readonly ProxyDef[], state: RequestState): boolean {
-  return proxy.reads.headers.some(
+  const own = proxy.reads.headers.filter(
     (header) =>
       !SHARED_ADDRESS_HEADERS.includes(header) &&
-      !others.some(({ reads }) => reads.headers.includes(header)) &&
-      state.headers.get(header) !== null,
+      !others.some(({ reads }) => reads.headers.includes(header)),
   );
+  return state.headers.anyCame(own);
 }
 
 /**
