@@ -65,7 +65,7 @@ describe("the connection on each runtime", () => {
   const deno = (transport: string, hostname?: string) => ({ remoteAddr: { transport, hostname } });
   const tcp = { kind: "TCP", ip: "192.0.2.1" };
 
-  it.each<[string, object, object]>([
+  it.each<[string, object, object, string[]?]>([
     ["Bun", bun("192.0.2.1"), { connection: tcp, protocol: "http" }],
     ["Bun with https", bun("192.0.2.1", "https:"), { connection: tcp, protocol: "https" }],
     ["Bun for a visitor who left", bun(undefined), { connection: { kind: "TCP" } }],
@@ -73,8 +73,13 @@ describe("the connection on each runtime", () => {
     ["Bun as { server }", { server: bun("192.0.2.1") }, { connection: tcp }],
     ["Deno", deno("tcp", "192.0.2.1"), { connection: tcp, protocol: undefined }],
     ["Deno on a Unix socket", deno("unix"), { connection: { kind: "UNIX_SOCKET" } }],
-    ["Deno on another transport", deno("vsock"), { connection: { kind: "UNREADABLE" } }],
-  ])("is read on %s", async (_, env, expected) => {
+    [
+      "Deno on another transport",
+      deno("vsock"),
+      { connection: { kind: "UNREADABLE" } },
+      ["INPUT_UNREADABLE"],
+    ],
+  ])("is read on %s", async (_, env, expected, warnings = []) => {
     const onWarning = vi.fn();
     const adapter = honoAdapter(new Hopwalk({ onWarning }));
     const app = new Hono();
@@ -87,7 +92,7 @@ describe("the connection on each runtime", () => {
     });
     await app.fetch(new Request("https://app.test/", { headers }), env);
     expect(seen).toMatchObject(expected);
-    expect(onWarning).not.toHaveBeenCalled();
+    expect(onWarning.mock.calls.map(([warning]) => warning.code)).toEqual(warnings);
   });
 
   it.each([

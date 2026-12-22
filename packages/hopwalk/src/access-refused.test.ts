@@ -127,7 +127,9 @@ describe("allowOnly and allowAllExcept with the same list", () => {
     const { adapter, ask, onWarning } = adapterFor([balancer, cdn]);
     expect(ask(adapter.allowOnly(LIST), input)).toEqual(only);
     expect(ask(adapter.allowAllExcept(LIST), input)).toEqual(except);
-    expect(onWarning).not.toHaveBeenCalled();
+    expect(onWarning.mock.calls.map(([warning]) => warning.code)).toEqual(
+      input.connection.kind === ConnectionKind.UNREADABLE ? ["INPUT_UNREADABLE"] : [],
+    );
   });
 
   it.each<[string, string, readonly string[], Verdict, Verdict]>([

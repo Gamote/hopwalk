@@ -8,7 +8,7 @@ import type { ClientAddress } from "./client-address.js";
 import type { AnyProxy } from "./define-proxy.js";
 import { type Engine, findEngine } from "./engine.js";
 import type { Hopwalk, ResultOfTypes } from "./hopwalk.js";
-import { type HopwalkInput, unreadableInput } from "./input.js";
+import { ConnectionKind, type HopwalkInput, unreadableInput } from "./input.js";
 import type { IpRanges } from "./ip-ranges.js";
 import { WarningCode } from "./warnings.js";
 
@@ -23,7 +23,8 @@ import { WarningCode } from "./warnings.js";
  * refused request ends with, or undefined for one that may go on. They check the list right away, and a
  * mistake in it throws `HopwalkConfigError`.
  * `capture` and `resolve` never throw: an `input` that throws gives the unreadable input, and a request `resolve`
- * sees before `capture` is captured late, with one warning.
+ * sees before `capture` is captured late, with one warning. Something that isn't a request, or that `input` answers
+ * with the unreadable input, gives a result without a visitor, with one warning of its own.
  */
 export function createAdapter<Proxies extends readonly AnyProxy[], Req, R extends object>(
   hopwalk: Hopwalk<Proxies, Req> &
@@ -71,11 +72,24 @@ export function createAdapter<Proxies extends readonly AnyProxy[], Req, R extend
   const results = new WeakMap<R, ResultOfTypes<Proxies>>();
   let seenRequest = false;
 
-  const build = (request: R): HopwalkInput => {
+  const warnUnreadable = () =>
+    engine.warnings.warn(
+      WarningCode.INPUT_UNREADABLE,
+      `hopwalk (${name} adapter): got something that isn't a request, or one that can't be read, so there is no visitor. Give resolve() the object that the framework passes to your routes, its request or its context, and not a part of it. If you do that already, the adapter needs an input function that can read this request`,
+    );
+  const warnLate = () =>
+    engine.warnings.warn(
+      WarningCode.ADAPTER_REGISTERED_LATE,
+      `hopwalk (${name} adapter): a request reached resolve() before the adapter captured it; register the adapter before the routes, on the app that serves them`,
+    );
+  const build = (request: R, isLate: boolean): HopwalkInput => {
     try {
       const built = input(request);
+      if (built.connection.kind === ConnectionKind.UNREADABLE) warnUnreadable();
+      else if (isLate) warnLate();
       return engine.settings.passesRequest ? ({ ...built, request } as HopwalkInput) : built;
     } catch (error) {
+      if (isLate) warnLate();
       engine.warnings.failed(`the input function of the ${name} adapter`, error);
       return unreadableInput();
     }
@@ -107,23 +121,22 @@ export function createAdapter<Proxies extends readonly AnyProxy[], Req, R extend
     capture(request: R): void {
       try {
         firstRequest(request);
-        if (!inputs.has(request)) inputs.set(request, build(request));
+        if (!inputs.has(request)) inputs.set(request, build(request, false));
       } catch {
         // The adapter must never fail a request; resolve() builds the input late if this did not.
       }
     },
     resolve(request: R) {
-      if (typeof request !== "object" || request === null) return resolveInput(unreadableInput());
+      if (typeof request !== "object" || request === null) {
+        warnUnreadable();
+        return resolveInput(unreadableInput());
+      }
       const known = results.get(request);
       if (known !== undefined) return known;
       let built = inputs.get(request);
       if (built === undefined) {
         firstRequest(request);
-        engine.warnings.warn(
-          WarningCode.ADAPTER_REGISTERED_LATE,
-          `hopwalk (${name} adapter): a request reached resolve() before the adapter captured it; register the adapter before the routes, on the app that serves them`,
-        );
-        built = build(request);
+        built = build(request, true);
         inputs.set(request, built);
       }
       const result = resolveInput(built);

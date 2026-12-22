@@ -1,7 +1,16 @@
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ConnectionKind, createAdapter, Hopwalk, ipRanges, proxy } from "./index.js";
+import {
+  ConnectionKind,
+  createAdapter,
+  Hopwalk,
+  type HopwalkInput,
+  type HopwalkWarning,
+  ipRanges,
+  proxy,
+  unreadableInput,
+} from "./index.js";
 
 /** A framework's request as an adapter author sees it: the peer and the headers, read by `input`. */
 interface Context {
@@ -10,7 +19,7 @@ interface Context {
   readonly trustsEveryProxy?: boolean;
 }
 
-const chain = (onWarning?: (warning: { code: string }) => void) =>
+const chain = (onWarning?: (warning: HopwalkWarning) => void) =>
   new Hopwalk({
     proxies: [proxy({ name: "lb", trust: ipRanges(["10.10.0.0/16"]), reads: { forwardedFor: 1 } })],
     onWarning,
@@ -166,6 +175,94 @@ describe("createAdapter", () => {
         },
       ],
     ]);
+  });
+
+  describe("given something that isn't a request", () => {
+    const secret = "203.0.113.99";
+    const read = (ctx: Context): HopwalkInput =>
+      ctx.peer === undefined ? unreadableInput() : input(ctx);
+    const adapterWith = (
+      onWarning: (warning: HopwalkWarning) => void,
+      readInput: (ctx: Context) => HopwalkInput,
+    ) => createAdapter(chain(onWarning), { name: "custom", input: readInput });
+    const warned = (use: (adapter: ReturnType<typeof adapterWith>) => void, readInput = read) => {
+      const onWarning = vi.fn<(warning: HopwalkWarning) => void>();
+      use(adapterWith(onWarning, readInput));
+      return onWarning.mock.calls.map(([warning]) => warning);
+    };
+    const UNREADABLE = {
+      code: "INPUT_UNREADABLE",
+      message:
+        "hopwalk (custom adapter): got something that isn't a request, or one that can't be read, so there is no visitor. Give resolve() the object that the framework passes to your routes, its request or its context, and not a part of it. If you do that already, the adapter needs an input function that can read this request. See https://github.com/Gamote/hopwalk/blob/main/docs/reference/codes.md#input_unreadable",
+    };
+
+    it.each<[string, unknown]>([
+      ["nothing", undefined],
+      ["null", null],
+      ["a text", secret],
+      ["a function", () => secret],
+      ["another framework's request, or a part of its own", { raw: secret }],
+    ])("says so once, and not that the adapter is late: %s", (_, given) => {
+      expect(
+        warned((adapter) => {
+          for (let time = 0; time < 2; time++) {
+            const who = adapter.resolve(given as never);
+            expect(who.client).toBeUndefined();
+            expect(who.stoppedAt?.reason).toBe("INTERNAL_ERROR");
+          }
+        }),
+      ).toEqual([UNREADABLE]);
+    });
+
+    it("says so for a list of addresses too", () => {
+      const warnings = warned((adapter) => {
+        expect(adapter.allowAllExcept(["198.51.100.0/24"])(undefined as never)?.reason).toBe(
+          "NO_VISITOR",
+        );
+      });
+      expect(warnings).toEqual([UNREADABLE]);
+    });
+
+    it("says so for a captured request that the input function can't read", () => {
+      const ctx = { raw: secret } as never;
+      const warnings = warned((adapter) => {
+        adapter.capture(ctx);
+        adapter.resolve(ctx);
+      });
+      expect(warnings).toEqual([UNREADABLE]);
+    });
+
+    it("names the input function when it returns nothing", () => {
+      const ctx = viaLoadBalancer();
+      const nothing = () => undefined as unknown as HopwalkInput;
+      const warnings = warned((adapter) => {
+        adapter.capture(ctx);
+        expect(adapter.resolve(ctx).stoppedAt?.reason).toBe("INTERNAL_ERROR");
+      }, nothing);
+      expect(warnings).toEqual([
+        {
+          code: "UNEXPECTED_ERROR",
+          message: expect.stringContaining("the input function of the custom adapter failed"),
+          error: expect.any(TypeError),
+        },
+      ]);
+    });
+
+    it("still says that the adapter is late for a visitor who left, and for an input that throws", () => {
+      const left = { ...viaLoadBalancer(), peer: undefined } as never;
+      const gone = () => ({ connection: { kind: ConnectionKind.TCP }, headers: new Headers() });
+      const codes = (warnings: readonly HopwalkWarning[]) => warnings.map(({ code }) => code);
+      expect(codes(warned((adapter) => void adapter.resolve(left), gone))).toEqual([
+        "ADAPTER_REGISTERED_LATE",
+      ]);
+      const broken = (): never => {
+        throw new Error("broken");
+      };
+      expect(codes(warned((adapter) => void adapter.resolve(left), broken))).toEqual([
+        "ADAPTER_REGISTERED_LATE",
+        "UNEXPECTED_ERROR",
+      ]);
+    });
   });
 
   it("takes only a Hopwalk, a name and an input function", () => {
