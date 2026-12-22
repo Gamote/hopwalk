@@ -43,15 +43,15 @@ await startStandaloneServer(server, {
 
 Inside Express or Fastify, register [the adapter](README.md) before your GraphQL server, and ask it in the function for the context:
 
-| Server                                                                                       | The function for the context                                             |
-| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Apollo Server on Express                                                                     | `async ({ req }) => ({ result: hopwalkExpress.resolve(req) })`           |
-| Apollo Server on Fastify                                                                     | `async (request) => ({ result: hopwalkFastify.resolve(request) })`       |
-| [Mercurius](https://mercurius.dev/)                                                          | `(request) => ({ result: hopwalkFastify.resolve(request) })`             |
-| [GraphQL Yoga](https://the-guild.dev/graphql/yoga-server/docs/features/context) on Node      | `({ req }) => ({ result: hopwalk.resolve(nodeInput(req)) })`             |
-| [`graphql-ws`](https://the-guild.dev/graphql/ws/guides/recipes) for queries over a WebSocket | `({ extra }) => ({ result: hopwalk.resolve(nodeInput(extra.request)) })` |
+| Server                                                                                                         | The function for the context                                             |
+| -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Apollo Server on Express                                                                                       | `async ({ req }) => ({ result: hopwalkExpress.resolve(req) })`           |
+| Apollo Server on Fastify                                                                                       | `async (request) => ({ result: hopwalkFastify.resolve(request) })`       |
+| [Mercurius](https://mercurius.dev/)                                                                            | `(request) => ({ result: hopwalkFastify.resolve(request) })`             |
+| [GraphQL Yoga](https://the-guild.dev/graphql/yoga-server/docs/features/context) on Node                        | `({ req }) => ({ result: hopwalk.resolve(nodeInput(req)) })`             |
+| [`graphql-ws`](https://the-guild.dev/graphql/ws/guides/recipes) on [`ws`](ws.md), for queries over a WebSocket | `({ extra }) => ({ result: hopwalk.resolve(nodeInput(extra.request)) })` |
 
-For queries over a WebSocket, Mercurius asks [a second function](https://github.com/mercurius-js/mercurius/blob/master/docs/api/options.md#plugin-options), `subscription.context`. It gets the request as its second argument: `(_socket, request) => ({ result: hopwalkFastify.resolve(request) })`.
+In Fastify, `graphql-ws` has the request of Fastify, so there it is `hopwalkFastify.resolve(extra.request)`. For queries over a WebSocket, Mercurius asks [a second function](https://github.com/mercurius-js/mercurius/blob/master/docs/api/options.md#plugin-options), `subscription.context`. It gets the request as its second argument: `(_socket, request) => ({ result: hopwalkFastify.resolve(request) })`.
 
 ## Limit requests
 
@@ -84,11 +84,11 @@ export const resolvers = {
 };
 ```
 
-If you take another limiter, try it with one request that holds the field ten times. One that reads its counter, waits and only then writes it lets all ten through.
+If you take another limiter, try it with ten requests at the same time. One that reads its counter, waits and only then writes it lets all ten through.
 
 ## Let only some addresses in
 
-For all of GraphQL, put [a list](../guides/allow-or-block-addresses.md) in front of the server, as in `app.use("/graphql", hopwalkExpress.allowOnly([...]), expressMiddleware(server))`. Queries over a WebSocket don't pass it in Express, so ask [where the connection opens](../guides/allow-or-block-addresses.md#what-a-list-covers) as well.
+For all of GraphQL, put [a list](../guides/allow-or-block-addresses.md) in front of the server, as in `app.use("/graphql", hopwalkExpress.allowOnly([...]), express.json(), expressMiddleware(server, { context }))`. Queries over a WebSocket don't pass it in Express, so ask [where the connection opens](../guides/allow-or-block-addresses.md#what-a-list-covers) as well.
 
 For a single field, ask in its resolver:
 
@@ -112,6 +112,8 @@ export const resolvers = {
 
 The list needs a `STRONG` address, so your settings have to say [why nobody else reaches the app](../reference/settings.md#what-trust-takes). Until then it refuses everybody.
 
+If your server stores answers, as with [Apollo's cache](https://www.apollographql.com/docs/apollo-server/performance/caching), leave such a field out of it. Otherwise everyone gets [the stored answer](../guides/allow-or-block-addresses.md#what-a-list-covers).
+
 ## In NestJS
 
 The decorator from [the page on NestJS](nestjs.md) finds no request in a resolver. Export `hopwalk` from `hopwalk.ts` as well, and write one that knows [where GraphQL keeps it](https://docs.nestjs.com/graphql/other-features):
@@ -126,13 +128,17 @@ import { hopwalk, hopwalkFastify } from "./hopwalk.js";
 /** Gives a resolver the visitor, as in `ip(@GraphqlVisitor() visitor: ClientAddress["visitor"])`. */
 export const GraphqlVisitor = createParamDecorator((_data: unknown, context: ExecutionContext) => {
   const { req } = GqlExecutionContext.create(context).getContext();
-  // A query over a WebSocket has Node's own request, in `extra`.
+  // Over a WebSocket, Apollo has Node's own request, in `extra`.
   const result = req.extra
     ? hopwalk.resolve(nodeInput(req.extra.request))
     : hopwalkFastify.resolve(req);
   return result.visitor;
 });
 ```
+
+With Mercurius, subscriptions and everything else over a WebSocket have a context of their own, without a request. Give it one in the settings of the driver, with `subscription: { context: (_socket, request) => ({ req: request }) }`.
+
+The guard from the page on NestJS finds no request in a resolver either, and refuses everybody. Ask the list in the resolver itself, [as above](#let-only-some-addresses-in).
 
 ## Where to go next
 
