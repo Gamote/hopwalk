@@ -897,7 +897,7 @@ describe("deployments", () => {
     expect(at("192.0.2.1").stoppedAt).toEqual({ proxy: "cdn", reason: "NOT_TRUSTED" });
     const overlapping = proxy({
       name: "fastly",
-      trust: ["172.68.0.0/16"],
+      trust: ["172.68.0.0/16", "151.101.0.0/16"],
       reads: { header: "fastly-client-ip" },
     });
     const both = new Hopwalk({

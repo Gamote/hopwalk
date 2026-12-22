@@ -14,6 +14,7 @@ import {
   type ViewsOf,
 } from "./define-proxy.js";
 import type { NeedsRequest } from "./input.js";
+import { isWithin } from "./ip-ranges.js";
 import type { Simplify, UnionToIntersection } from "./literal-checks.js";
 import { checkName, checkRequired, type RequiredOption, uniqueNames } from "./proxy-spec.js";
 import { allNames } from "./settings.js";
@@ -103,6 +104,7 @@ export function oneOf<
     );
   const defs = members.map((member: unknown) => memberDef(member, name));
   uniqueNames([name, ...defs.flatMap(allNames)], "name", name);
+  refuseUnreachable(defs, name);
   const def: OneOfDef = Object.freeze({
     kind: "one-of",
     name,
@@ -138,4 +140,23 @@ function memberDef(member: unknown, name: string): OneOfMemberDef {
       `${first.name} in ${name} has its own required; give it to the oneOf`,
     );
   return [first, ...further];
+}
+
+/**
+ * Refuses a member that can never be chosen, because another one is trusted at each of its addresses.
+ * Only between proxies that are trusted by ranges alone: a credential can tell two with the same ranges
+ * apart, and nobody knows beforehand what a function will say.
+ */
+function refuseUnreachable(members: readonly OneOfMemberDef[], name: string): void {
+  const known = members.flatMap(([{ name: member, trust }]) =>
+    trust?.kind === "ranges" ? [{ member, ranges: trust.ranges }] : [],
+  );
+  for (const { member, ranges } of known) {
+    const other = known.find((one) => one.member !== member && isWithin(ranges, one.ranges));
+    if (other !== undefined)
+      throw new HopwalkConfigError(
+        ConfigErrorCode.ONE_OF_MEMBER_UNREACHABLE,
+        `${member} in ${name} can never be chosen, because every address in its trust is also in the trust of ${other.member}; correct the ranges, or give each of the two a credential of its own`,
+      );
+  }
 }

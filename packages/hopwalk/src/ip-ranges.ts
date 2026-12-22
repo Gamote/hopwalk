@@ -149,6 +149,25 @@ function cidrWithin(inner: Cidr, outer: Cidr): boolean {
   );
 }
 
+/** Whether every address of `inner` is in `outer` too, however each of them is cut into ranges. */
+export function isWithin(inner: IpRanges, outer: IpRanges): boolean {
+  const { cidrs } = readRangesData(outer);
+  return readRangesData(inner).cidrs.every((cidr) => isCovered(cidr, cidrs));
+}
+
+function isCovered(cidr: Cidr, by: readonly Cidr[]): boolean {
+  if (by.some((outer) => cidrWithin(cidr, outer))) return true;
+  const parts = by.filter((part) => cidrWithin(part, cidr));
+  return parts.length > 0 && halves(cidr).every((half) => isCovered(half, parts));
+}
+
+/** The two ranges that a range of more than one address is made of. */
+function halves({ version, bytes, prefix }: Cidr): readonly Cidr[] {
+  const upper = bytes.slice();
+  upper[prefix >> 3] = (upper[prefix >> 3] ?? 0) | (0x80 >> (prefix & 7));
+  return [bytes, upper].map((half) => ({ version, bytes: half, prefix: prefix + 1 }));
+}
+
 function cidrText(cidr: Cidr): string {
   return `${formatAddress({ version: cidr.version, bytes: cidr.bytes })}/${cidr.prefix}`;
 }

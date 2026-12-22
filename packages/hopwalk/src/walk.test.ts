@@ -504,7 +504,7 @@ describe("oneOf", () => {
   it("leaves no caller when two members pass: AMBIGUOUS_PROXY", () => {
     const overlapping = proxy({
       name: "other",
-      trust: ["172.68.4.0/24"],
+      trust: ["172.68.4.0/24", "192.0.2.0/24"],
       reads: { header: "x-other" },
     });
     const result = walkThrough(

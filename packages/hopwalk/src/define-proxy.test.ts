@@ -231,7 +231,7 @@ describe("a proxy handle", () => {
         name: "either",
         members: [
           proxy({ name: "a", trust: ranges, reads: { header: "x-a" } }),
-          proxy({ name: "b", trust: ranges, reads: { header: "x-b" } }),
+          proxy({ name: "b", trust: ["172.16.0.0/12"], reads: { header: "x-b" } }),
         ],
       }),
     ],

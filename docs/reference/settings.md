@@ -213,7 +213,7 @@ A member is a proxy, or a list of proxies that stand one behind the other, the n
 
 A member can't have a `required` of its own, and neither can the first proxy of a list. The others in the list can.
 
-Exactly one member has to fit. When a request fits two, it gets no address, and the anomaly is [`AMBIGUOUS_PROXY`](codes.md#anomalies). Two members can share their addresses only when you tell them apart by a [`credential`](#credential) each.
+Exactly one member has to fit. When a request fits two, it gets no address, and the anomaly is [`AMBIGUOUS_PROXY`](codes.md#anomalies). If all addresses of one member also belong to another one, that would happen every time, so your app doesn't start. Two members can share their addresses only when you tell them apart by a [`credential`](#credential) each.
 
 In the result, `result.at(name).view?.chosen` is the name of the proxy that the request came through, or `undefined` if it came through none. For a list, it is the name of its first proxy.
 

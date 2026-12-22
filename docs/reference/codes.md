@@ -139,14 +139,17 @@ With `POSITIONAL_READ_BEYOND`, your list is probably in the wrong order, as in `
 
 Everywhere else:
 
-| Code                                                           | What is wrong                                                         |
-| -------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `ONE_OF_TOO_SMALL` <a name="one_of_too_small"></a>             | A `oneOf` has fewer than two members.                                 |
-| `ONE_OF_MEMBER_REQUIRED` <a name="one_of_member_required"></a> | A member of a `oneOf` has its own `required`. Put it on the `oneOf`.  |
-| `DUPLICATE_NAME` <a name="duplicate_name"></a>                 | Two proxies, or two credentials of one proxy, have the same name.     |
-| `INVALID_NAME` <a name="invalid_name"></a>                     | A name has a space or another character that isn't allowed.           |
-| `INVALID_REASON` <a name="invalid_reason"></a>                 | A reason is empty, or an address stands in its place.                 |
-| `CODE_CONFLICT` <a name="code_conflict"></a>                   | Your own proxy uses a code that hopwalk or another proxy already has. |
-| `INVALID_OPTION` <a name="invalid_option"></a>                 | Another option has the wrong type.                                    |
+| Code                                                                 | What is wrong                                                         |
+| -------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `ONE_OF_TOO_SMALL` <a name="one_of_too_small"></a>                   | A `oneOf` has fewer than two members.                                 |
+| `ONE_OF_MEMBER_REQUIRED` <a name="one_of_member_required"></a>       | A member of a `oneOf` has its own `required`. Put it on the `oneOf`.  |
+| `ONE_OF_MEMBER_UNREACHABLE` <a name="one_of_member_unreachable"></a> | All addresses of one member of a `oneOf` also belong to another one.  |
+| `DUPLICATE_NAME` <a name="duplicate_name"></a>                       | Two proxies, or two credentials of one proxy, have the same name.     |
+| `INVALID_NAME` <a name="invalid_name"></a>                           | A name has a space or another character that isn't allowed.           |
+| `INVALID_REASON` <a name="invalid_reason"></a>                       | A reason is empty, or an address stands in its place.                 |
+| `CODE_CONFLICT` <a name="code_conflict"></a>                         | Your own proxy uses a code that hopwalk or another proxy already has. |
+| `INVALID_OPTION` <a name="invalid_option"></a>                       | Another option has the wrong type.                                    |
+
+After `ONE_OF_MEMBER_UNREACHABLE`, look for a range that is too wide or that you wrote twice. If the two proxies really connect from the same addresses, tell them apart by [a secret of each](settings.md#oneof).
 
 You also get `DUPLICATE_NAME` for a proxy named `connection`, because hopwalk uses that name itself. `INVALID_NAME` can also be about `workerZones`, when an entry isn't a host name.

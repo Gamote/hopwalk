@@ -96,7 +96,7 @@ There was no address to start from. If the visitor had already disconnected, [re
 
 ### `AMBIGUOUS_PROXY`
 
-Two members of a `oneOf` are trusted at the same time. Make sure that their addresses don't overlap.
+Two members of a `oneOf` are trusted at the same time. Make sure that their addresses don't overlap, or [tell them apart by a secret](../reference/settings.md#oneof).
 
 ### `INTERNAL_ERROR`
 
