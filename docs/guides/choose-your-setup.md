@@ -133,14 +133,41 @@ const hopwalk = new Hopwalk({
       name: "ingress",
       trust: ["10.0.0.0/16"], // your cluster's pod network
       reads: { forwardedFor: 1 },
+      edge: true,
     }),
   ],
 });
 ```
 
-Any pod can connect from that network, so the address is `WEAK`.
+Any pod can connect from that network, so the address is `WEAK`. A cluster can have more than one pod network, [as on GKE](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/multi-pod-cidr), and then all of them belong in `trust`. On Amazon EKS, pods [get their addresses from your VPC](https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html), so list the subnets that they run in.
 
-If a load balancer stands in front of the ingress, it goes second in the list. The ingress then has to add to `X-Forwarded-For` instead of replacing it, which Ingress NGINX does with [`use-forwarded-headers` and `compute-full-forwarded-for`](https://github.com/kubernetes/ingress-nginx/blob/main/docs/user-guide/nginx-configuration/configmap.md#use-forwarded-headers).
+### Keep the visitor's address on the way in
+
+By default, Kubernetes [replaces the visitor's address with a node's](https://kubernetes.io/docs/tasks/access-application-cluster/create-external-load-balancer/#preserving-the-client-source-ip) on the way to the ingress, which then reports the node as the visitor. What helps depends on the load balancer in front of the cluster:
+
+- If it passes connections on unchanged, set `externalTrafficPolicy: Local` on the ingress's Service.
+- If it opens connections of its own, let it send the [PROXY protocol](#proxy-protocol), and turn that on in the ingress as well.
+
+Istio's guide [names the load balancers of each kind](https://istio.io/latest/docs/tasks/security/authorization/authz-ingress/). Cilium's own ingress [keeps the address with either policy](https://docs.cilium.io/en/stable/network/servicemesh/ingress/).
+
+`edge: true` protects you if this goes wrong. hopwalk then refuses a private address from the ingress, so a node's address ends in `REPORT_INVALID` and not in a wrong visitor. If people also use the app from your own network, you need [`edge: { allowPrivate: true }`](../reference/settings.md#edge), which lets a node's address through as well. Check then that two visitors get two different addresses.
+
+### A proxy in front of the ingress
+
+A CDN or an HTTP load balancer in front of the ingress goes second in the list, and `edge: true` moves to it. The ingress then has to add to `X-Forwarded-For` instead of replacing it:
+
+| Ingress or gateway                                                                                                                            | What to set                                              |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| [F5 NGINX Ingress Controller](https://docs.f5.com/nginx-ingress-controller/configuration/global-configuration/configmap-resource/)            | nothing                                                  |
+| [NGINX Gateway Fabric](https://github.com/nginx/nginx-gateway-fabric/blob/main/internal/controller/nginx/config/servers.go)                   | nothing                                                  |
+| [HAProxy Ingress](https://haproxy-ingress.github.io/docs/configuration/keys/#forwardfor)                                                      | `forwardfor: update`                                     |
+| [Traefik](https://doc.traefik.io/traefik/reference/install-configuration/entrypoints/)                                                        | `forwardedHeaders.trustedIPs`                            |
+| [Envoy](https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_conn_man/headers#x-forwarded-for)                                 | `use_remote_address: true`                               |
+| [Ingress NGINX](https://github.com/kubernetes/ingress-nginx/blob/main/docs/user-guide/nginx-configuration/configmap.md#use-forwarded-headers) | `use-forwarded-headers` and `compute-full-forwarded-for` |
+
+An Envoy that you configure yourself needs its setting even when nothing stands in front of it. Without it, Envoy adds no address, and hopwalk reads what the visitor wrote. The same happens in HAProxy Ingress with `forwardfor: ignore` or `ifmissing`.
+
+Ingress NGINX is retired and [gets no more security fixes](https://github.com/kubernetes/ingress-nginx/blob/main/README.md), so choose another one for a new cluster.
 
 ## AWS load balancer
 
