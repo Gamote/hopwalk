@@ -98,9 +98,12 @@ describe("the rules every value is read under", () => {
     expect(parseAddress("203.0. 113.7")).toBeUndefined();
   });
 
-  it.each(["", "unknown", "_hidden", "  ", "localhost"])("refuses %j", (text) => {
-    expect(parseAddress(text)).toBeUndefined();
-  });
+  it.each(["", "unknown", "_hidden", "  ", "localhost", "*", "192.0.2.1 203.0.113.7"])(
+    "refuses %j",
+    (text) => {
+      expect(parseAddress(text)).toBeUndefined();
+    },
+  );
 
   it("refuses a value longer than 64 characters, even one that trims to an address", () => {
     expect(parseAddress(`${" ".repeat(60)}203.0.113.7`)).toBeUndefined();

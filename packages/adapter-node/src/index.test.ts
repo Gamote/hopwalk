@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
@@ -67,6 +68,25 @@ describe("nodeInput on a real socket", () => {
       connection: { kind: "TCP", address: "127.0.0.1" },
       headers: { "x-test": "a, b", "user-agent": "one, two", absent: null, "x-empty": "" },
     });
+  });
+
+  it("leaves out a trailer, which a visitor sends after the body and no proxy checks", async () => {
+    const server = http.createServer(async (req, res) => {
+      req.resume();
+      await once(req, "end");
+      const header = nodeInput(req).headers.get("x-forwarded-for");
+      res.end(JSON.stringify({ header, trailers: req.rawTrailers }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as net.AddressInfo;
+    const body = await rawRequest({ port }, [
+      "Transfer-Encoding: chunked",
+      "",
+      "0",
+      "X-Forwarded-For: 192.0.2.1",
+    ]);
+    server.close();
+    expect(JSON.parse(body)).toEqual({ header: null, trailers: ["X-Forwarded-For", "192.0.2.1"] });
   });
 
   it("gives a Unix socket when the server that received the request listens on one", async () => {

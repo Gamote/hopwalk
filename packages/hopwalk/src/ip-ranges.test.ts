@@ -63,6 +63,7 @@ describe("ipRanges", () => {
     const set = ipRanges(["203.0.113.7", "2001:db8::1"]);
     expect(set.has(ip("203.0.113.7"))).toBe(true);
     expect(set.has(ip("203.0.113.8"))).toBe(false);
+    expect(set.has(ip("203.0.113.70"))).toBe(false);
     expect(set.has(ip("2001:db8::1"))).toBe(true);
   });
 
@@ -70,9 +71,12 @@ describe("ipRanges", () => {
     ["prefix too long", "10.0.0.0/33"],
     ["IPv6 prefix too long", "2001:db8::/129"],
     ["prefix with a leading zero", "10.0.0.0/08"],
+    ["prefix left out after the slash, which is not /0", "10.0.0.0/"],
     ["short address", "10.0.0/8"],
     ["host bits under the prefix", "10.0.0.5/24"],
     ["host bits under the prefix, the last bit not among them", "10.0.0.4/24"],
+    ["prefix that lost its last digit", "131.0.72.0/2"],
+    ["IPv6 prefix that lost its last digit", "2c0f:f248::/3"],
     ["not a range", "anywhere"],
     ["a zone", "fe80::%eth0/64"],
     ["a port", "10.0.0.1:80"],
