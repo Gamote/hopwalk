@@ -89,7 +89,7 @@ app.listen(3000);
 
 Everybody else gets the status 403 and the word "Forbidden". Koa doesn't log that by itself. The listener for `error` writes down [the reason](../reference/codes.md#refused-requests) and the address, and leaves all other errors to Koa.
 
-`router.use("/admin", hopwalkKoa.allowOnly([...]))` covers the routes under that path that come after it in the same router. So write it before them, and in every router that has such routes. To protect the whole app, write `app.use(hopwalkKoa.allowOnly([...]))` right after the adapter. Koa never sees the request that opens a WebSocket, so [ask the list there as well](../guides/allow-or-block-addresses.md#what-a-list-covers).
+`router.use("/admin", hopwalkKoa.allowOnly([...]))` covers the routes under that path that come after it in the same router. So write it before them, and in every router that has such routes. To protect the whole app, write `app.use(hopwalkKoa.allowOnly([...]))` right after the adapter. Koa never sees the request that opens a WebSocket, so [ask there as well](../guides/allow-or-block-addresses.md#what-a-list-covers).
 
 ## Where to go next
 

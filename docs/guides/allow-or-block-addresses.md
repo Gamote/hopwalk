@@ -45,7 +45,9 @@ Two mistakes with a proxy can open such a list to the wrong people, and hopwalk 
 - You forgot a proxy in your settings, so every visitor seems to have its private address. `edge: true` on the outermost proxy [refuses that address](../how-it-works.md#a-proxy-missing-from-your-settings).
 - The proxy passes on the header that the visitor sent. [One request with a made-up address](testing.md#after-you-deploy) shows whether yours does.
 
-Without an adapter, as on AWS Lambda, ask for the visitor with `clientWith({ minimumAssurance: Assurance.STRONG })`. Refuse the request when there is none, or when the address isn't in [your set](../reference/settings.md#ipranges).
+### Without an adapter
+
+Where there is no adapter, as on AWS Lambda, ask for the visitor with `clientWith({ minimumAssurance: Assurance.STRONG })`. Refuse the request when there is none, or when the address isn't in [your set](../reference/settings.md#ipranges).
 
 ## Keep some addresses out
 
@@ -94,7 +96,7 @@ When a visitor connects to your app directly and their IPv4 address arrives insi
 
 A list protects the paths that it stands in front of, and nothing else. What you want to protect often has more paths than the one in the browser. So put the list on the whole app and on its WebSockets, or on the very function that gives out the data. People often forget these:
 
-- WebSockets in Express and Koa. Neither sees the request that opens one, so `app.use` can't refuse it, neither for `ws` nor for Socket.IO. Ask the list where the connection opens: in your server's `upgrade` event for `ws`, and in `io.engine.use` for Socket.IO. In the `upgrade` event, first give the socket [an error listener](https://github.com/websockets/ws#client-authentication). Without one, a refused visitor who hangs up ends your app. In Fastify, [`@fastify/websocket`](https://github.com/fastify/fastify-websocket#using-hooks) sends that request through your hooks, so a list in `onRequest` covers it.
+- WebSockets in Express and Koa. Neither sees the request that opens one, so `app.use` can't refuse it, neither for `ws` nor for Socket.IO. Ask the list where the connection opens: in your server's `upgrade` event for `ws`, and in `io.engine.use` for Socket.IO. The list from the adapter for Koa takes Koa's own context, which doesn't exist there. Ask `hopwalk.resolve(nodeInput(req))` in its place, as you would [without an adapter](#without-an-adapter). In the `upgrade` event, first give the socket [an error listener](https://github.com/websockets/ws#client-authentication). Without one, a refused visitor who hangs up ends your app. In Fastify, [`@fastify/websocket`](https://github.com/fastify/fastify-websocket#using-hooks) sends that request through your hooks, so a list in `onRequest` covers it.
 - Other spellings of a path. `/ADMIN` and `/%61dmin` can lead to the same page as `/admin`. Your framework knows which ones do, so put the list on the route itself where you can, and don't compare the path yourself. A list on a path is weaker. In Express, `/%61dmin/things` gets past `app.use("/admin", ...)`, and a route such as `/:section/things` then answers it as `admin`.
 - Files. What serves them reads the path in its own way, after the list has compared it. With a list in `app.use("/admin", ...)` in front of `express.static("public")`, a stranger still gets `public/admin/plan.txt`, under `/%61dmin/plan.txt` for example. Put the list on the whole app. Or give these files a folder of their own that is served only behind the list, as in `app.use("/admin", officeOnly, express.static("admin-files"))`. In Koa, that is a small app with the list and [`koa-static`](https://github.com/koajs/static), which [`koa-mount`](https://github.com/koajs/mount) puts on `/admin`.
 - The data of a page. With a list in `app.use("/admin", ...)`, [React Router](../frameworks/react-router.md#let-only-some-addresses-in) still gives everybody the same data under `/admin.data`.

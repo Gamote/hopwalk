@@ -78,12 +78,12 @@ export function createAdapter<Proxies extends readonly AnyProxy[], Req, R extend
   const warnUnreadable = () =>
     engine.warnings.warn(
       WarningCode.INPUT_UNREADABLE,
-      `hopwalk (${name} adapter): got something that isn't a request, or one that can't be read, so there is no visitor. Give resolve() the object that the framework passes to your routes, its request or its context, and not a part of it. If you do that already, the adapter needs an input function that can read this request`,
+      `hopwalk (${name} adapter): got something that isn't a request, or one that can't be read, so there is no visitor. Give resolve() the object that the framework passes to your routes, its request or its context, and not a part of it. Where there is only Node's own request, as when a WebSocket opens, call hopwalk.resolve(nodeInput(request)) instead. If the request is the right one, the adapter needs an input function that can read it`,
     );
   const warnLate = () =>
     engine.warnings.warn(
       WarningCode.ADAPTER_REGISTERED_LATE,
-      `hopwalk (${name} adapter): a request reached resolve() before the adapter captured it; register the adapter before the routes, on the app that serves them. If the request opens a WebSocket, which the framework may never pass to the adapter, call hopwalk.resolve(nodeInput(request)) instead, as soon as it opens`,
+      `hopwalk (${name} adapter): a request reached resolve() before the adapter captured it; register the adapter before the routes, on the app that serves them. A request that opens a WebSocket may never reach the adapter. Its result is right if you ask as soon as it opens, and then you can ignore this`,
     );
   /** Stands for the input of a request whose `input` threw, which has its own warning. */
   const failed = unreadableInput();
