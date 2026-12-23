@@ -267,7 +267,7 @@ hopwalk compares the address headers that Cloudflare sends, and reports an [anom
 | `appendedForwardedFor` | The address that Cloudflare added to `X-Forwarded-For`       |
 | `worker`               | The zone of the Worker that sent the request                 |
 
-For any other header, such as `CF-IPCountry`, read the request yourself once you have a visitor.
+Read any other header, such as `CF-IPCountry`, from the request yourself, and only when the `status` in `result.at("cloudflare")` is `"TRUSTED"`. A request that went around Cloudflare can have the same header, written by a visitor. If you marked Cloudflare as [`required: false`](#options-of-every-proxy), such a request has a `visitor` too, so looking for one isn't enough.
 
 ## `oneOf`
 
