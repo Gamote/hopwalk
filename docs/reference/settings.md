@@ -350,12 +350,13 @@ The checks at start, such as those of [`oneOf`](#oneof), see only the first list
 
 Has ready-made sets for addresses with a special meaning. These are the ones you may need:
 
-| Set                                | Which addresses                              |
-| ---------------------------------- | -------------------------------------------- |
-| `specialRanges.loopback`           | The machine itself: `127.0.0.0/8` and `::1`  |
-| `specialRanges.privateIpv4`        | Private networks, such as `10.0.0.0/8`       |
-| `specialRanges.uniqueLocal`        | Private networks with IPv6                   |
-| `specialRanges.sharedAddressSpace` | `100.64.0.0/10`, which some hosts use inside |
+| Set                                | Which addresses                                                   |
+| ---------------------------------- | ----------------------------------------------------------------- |
+| `specialRanges.loopback`           | The machine itself: `127.0.0.0/8` and `::1`                       |
+| `specialRanges.privateIpv4`        | Private networks, such as `10.0.0.0/8`                            |
+| `specialRanges.uniqueLocal`        | Private networks with IPv6                                        |
+| `specialRanges.sharedAddressSpace` | `100.64.0.0/10`, which some hosts use inside                      |
+| `specialRanges.linkLocal`          | `169.254.0.0/16` and `fe80::/10`, which some hosts use inside too |
 
 The others, such as `multicast` and `documentation`, are there for your own code, for example to recognize an address with `specialRanges.documentation.has(ip)`.
 

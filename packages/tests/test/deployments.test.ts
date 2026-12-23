@@ -639,6 +639,9 @@ describe("every way visitors arrive", () => {
 describe("a host that runs the app", () => {
   const VISITOR = "203.0.113.7";
   const FAKED = "1.1.1.1";
+  const weakly = (...proxies: AnyProxy[]) =>
+    new Hopwalk({ proxies, minimumAssurance: Assurance.WEAK });
+  const got = (who: ClientAddress) => [who.visitor?.ip, who.stoppedAt?.reason];
 
   it("Netlify: the address that it hands over, WEAK and with https on its server, and nobody when it is empty", async () => {
     const netlify = new Hopwalk({ minimumAssurance: Assurance.WEAK });
@@ -670,6 +673,65 @@ describe("a host that runs the app", () => {
       ip: VISITOR,
       assurance: Assurance.WEAK,
       protocol: "https",
+    });
+  });
+
+  describe("Azure App Service", () => {
+    const appService = {
+      name: "app-service",
+      trust: ipRanges([specialRanges.privateIpv4, specialRanges.linkLocal]),
+      allowPort: true,
+    };
+    const from = (address: string, headers: Record<string, string>) => ({
+      connection: tcp(address),
+      headers: new Headers(headers),
+    });
+
+    it.each([
+      ["with a port", `${VISITOR}:63546`, VISITOR],
+      ["without one", VISITOR, VISITOR],
+      ["over IPv6, with a port", "[2001:db8:cafe::7]:63546", "2001:db8:cafe::7"],
+    ])("the address in Client-IP, %s, and nobody around App Service", (_, written, visitor) => {
+      const direct = weakly(proxy({ ...appService, reads: { header: "client-ip" }, edge: true }));
+      const headers = { "client-ip": written, "x-forwarded-for": FAKED };
+      expect(got(direct.resolve(from("169.254.130.1", headers)))).toEqual([visitor, undefined]);
+      expect(got(direct.resolve(from("198.51.100.9", headers)))).toEqual([
+        undefined,
+        "NOT_TRUSTED",
+      ]);
+    });
+
+    it("called through a named pipe, which has no address: the visitor, only WEAK", () => {
+      const onWindows = weakly(
+        proxy({
+          ...appService,
+          trust: exclusiveConnection("App Service calls this app"),
+          reads: { header: "client-ip" },
+          edge: true,
+        }),
+      );
+      const { visitor } = onWindows.resolve({
+        connection: { kind: ConnectionKind.PLATFORM, name: "app-service" },
+        headers: new Headers({ "client-ip": `${VISITOR}:63546`, "x-forwarded-for": FAKED }),
+      });
+      expect(visitor).toMatchObject({ ip: VISITOR, assurance: Assurance.WEAK });
+    });
+
+    it("behind Application Gateway: the visitor, and nobody for a request that didn't pass the gateway", () => {
+      const behindGateway = weakly(
+        proxy({ ...appService, reads: { forwardedFor: 1 } }),
+        proxy({
+          name: "application-gateway",
+          trust: ["10.20.1.0/24"],
+          reads: { forwardedFor: 1 },
+          allowPort: true,
+          edge: true,
+        }),
+      );
+      const through = (forwardedFor: string) =>
+        got(behindGateway.resolve(from("169.254.130.1", { "x-forwarded-for": forwardedFor })));
+      expect(through(`${FAKED}, ${VISITOR}:37894, 10.20.1.4`)).toEqual([VISITOR, undefined]);
+      expect(through(`${FAKED}, 10.20.1.4, 198.51.100.9:2`)).toEqual([undefined, "NOT_TRUSTED"]);
     });
   });
 });
