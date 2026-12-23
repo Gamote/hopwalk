@@ -98,7 +98,10 @@ export class RequestState {
   }
 
   forwarded(): Forwarded {
-    this.forwardedEntries ??= new Forwarded(this.headers.get(FORWARDED), this.headers.get("host"));
+    if (this.forwardedEntries === undefined) {
+      const raw = this.headers.get(FORWARDED);
+      this.forwardedEntries = new Forwarded(raw, raw === null ? null : this.headers.get("host"));
+    }
     return this.forwardedEntries;
   }
 

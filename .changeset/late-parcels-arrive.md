@@ -11,3 +11,4 @@ What you may notice:
 
 - `PROXY_NOT_IN_SETTINGS` now also comes when only `Forwarded` shows that a proxy is missing from your settings. The address is then `WEAK`, as it is with `X-Forwarded-For`.
 - `explain()` lists `Forwarded` among the headers that no setting reads.
+- On AWS Lambda, a request from a private address that has `Forwarded` in two spellings gets no visitor, as with `X-Forwarded-For`.

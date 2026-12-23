@@ -1937,6 +1937,19 @@ describe("a proxy that the settings don't name", () => {
     expect(result.warned).toEqual(expected === "WEAK" ? ["PROXY_NOT_IN_SETTINGS"] : []);
   });
 
+  it.each<[string, readonly string[], string | undefined]>([
+    ["nobody when Forwarded can't be read, since it may show one", ["forwarded"], undefined],
+    ["the address when only Host can't, which no Forwarded came with", ["host"], "10.0.0.5"],
+  ])("gives %s", (_, unreadable, expected) => {
+    const get = (name: string) => {
+      if (unreadable.includes(name)) throw new Error("two spellings");
+      return null;
+    };
+    const result = walkThrough([], { connection: tcp("10.0.0.5"), headers: { get } });
+    expect(result.caller?.ip).toBe(expected);
+    expect(result.stoppedAt?.reason).toBe(expected === undefined ? "INTERNAL_ERROR" : undefined);
+  });
+
   it("leaves the address of a machine that the read recognised as it is", () => {
     const monitored = defineProxy({
       name: "lb",

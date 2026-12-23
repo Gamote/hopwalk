@@ -16,7 +16,8 @@ type Values = ReadonlyMap<string, string> | undefined;
 
 /**
  * The standard `Forwarded` header of RFC 7239. The ends of an entry are found from the right as well, so an
- * open quote or any other text that a visitor wrote before it changes nothing.
+ * open quote or any other text that a visitor wrote before it changes nothing. That holds only while nothing
+ * of the visitor's stands inside the entry, which is why `Host` is checked too.
  */
 export class Forwarded extends EntryList {
   private readonly hostIsUnsafe: boolean;
