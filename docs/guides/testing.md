@@ -50,7 +50,71 @@ test("a visitor who goes around it", async () => {
 
 These two tests are worth having in every app: one with a made-up address in front of the real one, and one that goes around the proxy. In your own project, import the function that creates your app, and [pass hopwalk to it](share-the-address.md#pass-hopwalk-to-a-function) if a test needs other settings.
 
-With more than one proxy, send what the last one sends. Behind Cloudflare and a load balancer, that is `cf-connecting-ip: 203.0.113.7` and `x-forwarded-for: 203.0.113.7, 172.68.4.9`, where the last address is one of Cloudflare's.
+## With more than one proxy
+
+Send what the last proxy sends. Behind Cloudflare and a load balancer there are two ways around, so three requests are worth testing:
+
+```ts
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import Fastify from "fastify";
+import { Assurance, Hopwalk } from "hopwalk";
+import { fastifyAdapter } from "@hopwalk/adapter-fastify";
+import { awsAlb } from "@hopwalk/proxy-aws-alb";
+import { cloudflare } from "@hopwalk/proxy-cloudflare";
+import { cloudflareRanges } from "@hopwalk/ranges-cloudflare";
+
+async function createApp() {
+  const hopwalk = new Hopwalk({
+    proxies: [awsAlb({ trust: ["10.10.0.0/16"] }), cloudflare({ trust: cloudflareRanges })],
+    minimumAssurance: Assurance.WEAK,
+  });
+  const hopwalkFastify = fastifyAdapter(hopwalk);
+  const app = Fastify();
+  await app.register(hopwalkFastify);
+  app.get("/", (request) => hopwalkFastify.resolve(request).visitor?.ip ?? "unknown");
+  return app;
+}
+
+const requests = [
+  {
+    name: "a visitor who made up an address",
+    from: "10.10.3.21", // the load balancer
+    headers: {
+      "x-forwarded-for": "192.0.2.1, 203.0.113.7, 172.68.4.9", // made up, the visitor, Cloudflare
+      "cf-connecting-ip": "203.0.113.7",
+    },
+    answer: "203.0.113.7",
+  },
+  {
+    name: "a visitor who goes around Cloudflare",
+    from: "10.10.3.21",
+    headers: {
+      "x-forwarded-for": "192.0.2.1, 198.51.100.4", // made up, their real address
+      "cf-connecting-ip": "192.0.2.1",
+    },
+    answer: "unknown",
+  },
+  {
+    name: "a visitor who goes around both",
+    from: "198.51.100.4",
+    headers: { "x-forwarded-for": "192.0.2.1", "cf-connecting-ip": "192.0.2.1" },
+    answer: "unknown",
+  },
+];
+
+for (const { name, from, headers, answer } of requests) {
+  test(name, async () => {
+    const app = await createApp();
+    const response = await app.inject({ url: "/", remoteAddress: from, headers });
+    assert.equal(response.body, answer);
+  });
+}
+```
+
+`172.68.4.9` is one of Cloudflare's addresses.
+
+Copy the headers from a real request to your deployed app, and change only the addresses. If you write them from your settings instead, a mistake in the settings is in the test as well, and the test passes.
 
 ## Your settings alone
 
