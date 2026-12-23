@@ -25,7 +25,7 @@ Copy the settings for what stands in front of your app:
 - A load balancer: [AWS](setups/aws-load-balancer.md), [Google Cloud](setups/google-cloud.md), [one that sends the PROXY protocol](setups/proxy-protocol.md)
 - A CDN: [Cloudflare](setups/cloudflare.md), [CloudFront](setups/cloudfront.md), [Azure Front Door](setups/azure-front-door.md), [Fastly](setups/fastly.md)
 - A platform that runs your code: [AWS Lambda](setups/aws-lambda.md), [Vercel](setups/vercel.md), [Cloudflare Workers](setups/cloudflare-workers.md)
-- [Several ways to your app](setups/several-ways.md), [another proxy](setups/another-proxy.md), or [no proxy at all](setups/README.md#no-proxy)
+- [Several ways to your app](setups/several-ways.md), [another load balancer, host or CDN](setups/another-proxy.md), or [no proxy at all](setups/README.md#no-proxy)
 
 ## Guides
 
