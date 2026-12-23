@@ -734,6 +734,31 @@ describe("a host that runs the app", () => {
       expect(through(`${FAKED}, 10.20.1.4, 198.51.100.9:2`)).toEqual([undefined, "NOT_TRUSTED"]);
     });
   });
+
+  it.each([
+    ["Cloudflare's address last", `${FAKED}, ${VISITOR}, 172.68.4.9`],
+    ["one of its own after it", `${FAKED}, ${VISITOR}, 172.68.4.9, 10.244.9.2`],
+  ])("Sevalla, which sends its Worker's zone and %s: the visitor", (_, forwardedFor) => {
+    const sevalla = weakly(
+      proxy({
+        name: "sevalla",
+        trust: ["10.244.0.0/16"],
+        reads: { forwardedFor: 1 },
+        repeats: true,
+      }),
+      cloudflare({ trust: cloudflareRanges, workerZones: ["sevalla.app"] }),
+    );
+    const { visitor, protocol } = sevalla.resolve({
+      connection: tcp("10.244.3.7"),
+      headers: new Headers({
+        "x-forwarded-for": forwardedFor,
+        "cf-connecting-ip": VISITOR,
+        "cf-visitor": '{"scheme":"https"}',
+        "cf-worker": "sevalla.app",
+      }),
+    });
+    expect([visitor?.ip, protocol]).toEqual([VISITOR, "https"]);
+  });
 });
 
 describe("an optional proxy that the request didn't come through, with others after it", () => {
