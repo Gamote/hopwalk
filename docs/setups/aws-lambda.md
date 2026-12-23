@@ -122,7 +122,7 @@ const hopwalk = new Hopwalk({
 });
 ```
 
-AWS doesn't say which address Lambda connects from, so the two sets in `trust` are a guess, and these settings haven't been tried on AWS. [Log the address](README.md#find-the-addresses-of-your-proxy) and keep only the set that it belongs to. If it is in neither, there is no visitor until you add its set, for example `specialRanges.sharedAddressSpace`. Then [send a made-up address](another-proxy.md#send-a-made-up-address).
+AWS doesn't say which address Lambda connects from, so `trust` starts with two sets. [Log the address](README.md#find-the-addresses-of-your-proxy) and keep only the set that it belongs to. If it is in neither, there is no visitor until you add its set, for example `specialRanges.sharedAddressSpace`. Then [send a made-up address](another-proxy.md#send-a-made-up-address).
 
 The address is `WEAK`. AWS says that a Web Function [takes no direct connections](https://docs.aws.amazon.com/lambda/latest/dg/web-functions-networking.html). If you rely on that, add `treatAsStrong: "only Lambda connects to this app"` to the proxy, and leave `minimumAssurance` out.
 

@@ -66,7 +66,7 @@ Netlify [sends visitors who come with `http` on to `https`](https://www.netlify.
 
 ## Send a made-up address
 
-These settings follow Netlify's documentation and [its published code](https://www.npmjs.com/package/@netlify/serverless-functions-api), and haven't been tried on Netlify itself. In both cases the address comes from a header of Netlify's own, `X-NF-Client-Connection-IP`. Netlify doesn't say what happens to one that a visitor sends, so send it once when your app runs there:
+In both cases the address comes from [a header of Netlify's own](https://www.npmjs.com/package/@netlify/serverless-functions-api), `X-NF-Client-Connection-IP`. Netlify doesn't say what happens to one that a visitor sends, so send it once when your app runs there:
 
 ```sh
 curl -H "X-NF-Client-Connection-IP: 192.0.2.1" https://your-app.example.com/

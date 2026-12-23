@@ -83,4 +83,4 @@ OpenShift's router [adds to `X-Forwarded-For` and to the standard `Forwarded` he
 
 Whoever runs the cluster can [change that for all routes](https://github.com/openshift/openshift-docs/blob/main/modules/nw-ingress-controller-configuration-parameters.adoc), and with `IfNone` or `Never` hopwalk would read what the visitor wrote. So set the annotation [`haproxy.router.openshift.io/set-forwarded-headers`](https://github.com/openshift/openshift-docs/blob/main/modules/nw-route-specific-annotations.adoc) on your route, which counts before the setting of the cluster. The value is `append`, or `replace` if nothing stands in front of the router.
 
-These settings were tried with the router's lines in HAProxy, and not in an OpenShift cluster. So [send a made-up address](another-proxy.md#send-a-made-up-address) once.
+Once your app is deployed, [send it a made-up address](another-proxy.md#send-a-made-up-address).

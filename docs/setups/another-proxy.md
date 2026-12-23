@@ -30,7 +30,7 @@ If none of this fits, [write a proxy](../guides/write-a-proxy.md) with your own 
 
 ## Send a made-up address
 
-The settings on this page follow what each host writes in its documentation. They haven't been tried on the hosts themselves, so send your app one request with made-up addresses when it runs there:
+Once your app is deployed, send it one request with made-up addresses. The answer shows whether your settings fit your proxy:
 
 ```sh
 curl -H "X-Forwarded-For: 192.0.2.1" -H "X-Forwarded-For: 192.0.2.2" https://your-app.example.com/

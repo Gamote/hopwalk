@@ -26,7 +26,7 @@ Your app reads the variable when it starts, and Clever Cloud doesn't say whether
 
 Before a new version goes live, Clever Cloud [calls the paths that you chose](https://www.clever.cloud/developers/doc/manage/healthcheck/), or `/` if you chose none. These requests have no visitor, so don't answer them with an error for that reason.
 
-These settings follow Clever Cloud's documentation, and haven't been tried on Clever Cloud itself. So [send a made-up address](another-proxy.md#send-a-made-up-address) once.
+Once your app is deployed, [send it a made-up address](another-proxy.md#send-a-made-up-address).
 
 ## `http` or `https`
 

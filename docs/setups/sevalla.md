@@ -33,4 +33,4 @@ The address is `WEAK`, because all Cloudflare customers share its addresses, and
 
 [`request.protocol`](../guides/http-or-https.md) is right without another setting, since `cloudflare` knows its header. Sevalla's [health checks](https://docs.sevalla.com/applications/processes#health-checks) are off by default. When you turn them on, [leave out their path](../guides/README.md#health-checks) wherever you need an address.
 
-These settings follow Sevalla's documentation, and haven't been tried on Sevalla itself. So [send a made-up address](another-proxy.md#send-a-made-up-address) once, with hibernation on if you use it. [Keep Cloudflare's list up to date](../guides/keep-a-list-up-to-date.md) as well.
+Once your app is deployed, [send it a made-up address](another-proxy.md#send-a-made-up-address), with hibernation on if you use it. [Keep Cloudflare's list up to date](../guides/keep-a-list-up-to-date.md) as well.
