@@ -50,13 +50,15 @@ for (const { name, command, args, ownProtocol, takesHttp2 } of runtimes)
       });
 
     if (takesHttp2)
-      it("knows the host over HTTP/2 without TLS", async () => {
+      it("knows the host over HTTP/2 without TLS, and none when a visitor sends two", async () => {
         const client = http2.connect(`http://127.0.0.1:${port}`);
-        const answer = await json(
-          client.request({ ":path": "/who", ":authority": "app.test", "x-forwarded-for": "::7" }),
-        );
+        const hostFor = async (names: http2.OutgoingHttpHeaders) => {
+          const answer = await json(client.request({ ":path": "/who", ...names }));
+          return (answer as { host?: string }).host;
+        };
+        assert.equal(await hostFor({ ":authority": "app.test" }), "app.test");
+        assert.equal(await hostFor({ ":authority": "other.test", host: "app.test" }), undefined);
         client.close();
-        assert.equal((answer as { host?: string }).host, "app.test");
       });
 
     it("still gives the visitor after they left", async () => {

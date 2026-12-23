@@ -151,13 +151,18 @@ function denoInput(request: HonoContextLike["req"]["raw"], info: DenoServeInfoLi
   return { connection: { kind: ConnectionKind.TCP, address: hostname }, headers };
 }
 
-/** For a request over HTTP/2, Deno gives the name of the site only in its address. */
+/**
+ * For a request over HTTP/2, Deno gives the name of the site only in its address. A visitor can send `Host` as
+ * well, and then two that differ are both given. Over HTTP/1, Deno copies `Host` into the address.
+ */
 function withHost({ headers, url = "" }: HonoContextLike["req"]["raw"]): HeaderSource {
   return {
     get(name: string): string | null {
       const value = headers.get(name);
-      if (value !== null || name.toLowerCase() !== "host") return value;
-      return /^https?:\/\/(?:[^/?#]*@)?([^/?#]+)/i.exec(url)?.[1] ?? null;
+      if (name.toLowerCase() !== "host") return value;
+      const inAddress = /^https?:\/\/(?:[^/?#]*@)?([^/?#]+)/i.exec(url)?.[1] ?? null;
+      const names = new Set([inAddress, value].filter((host) => host !== null));
+      return names.size === 0 ? null : [...names].join(", ");
     },
   };
 }
