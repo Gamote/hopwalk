@@ -117,6 +117,7 @@ describe("the rules every value is read under", () => {
     expect(canonical("[2001:db8::1]:443", { allowPort: true })).toBe("2001:db8::1");
     expect(canonical("203.0.113.7", { allowPort: true })).toBe("203.0.113.7");
     expect(canonical("203.0.113.7:65535", { allowPort: true })).toBe("203.0.113.7");
+    expect(parseAddress("203.0.113.7:65536", { allowPort: true })).toBeUndefined();
     expect(parseAddress("203.0.113.7:99999", { allowPort: true })).toBeUndefined();
     expect(parseAddress("203.0.113.7:", { allowPort: true })).toBeUndefined();
     expect(parseAddress("[2001:db8::1]", { allowPort: true })).toBeUndefined();

@@ -1877,6 +1877,13 @@ describe("a proxy that the settings don't name", () => {
     ],
     ["the same, read by header", [both], "10.10.3.21", "10.20.0.9, 10.20.0.9", "STRONG"],
     [
+      "the office, by a proxy that also writes its own address",
+      [edge],
+      "198.51.100.10",
+      "10.50.1.1, 198.51.100.10",
+      "STRONG",
+    ],
+    [
       "the office, by named proxies whose addresses are in the header",
       [both, inner, edge],
       "10.10.3.21",
