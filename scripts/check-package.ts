@@ -242,6 +242,7 @@ declare module "ws" {
     handleUpgrade(req: Request, socket: any, head: any, done: (ws: any) => void): void;
   }
 }
+declare const defineNitroPlugin: any;
 declare const defineNuxtConfig: any;
 interface ImportMeta {
   readonly prerender: boolean;

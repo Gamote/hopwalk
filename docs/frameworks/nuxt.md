@@ -107,6 +107,32 @@ Three things stay open even then, because Nuxt answers them before it asks a mid
 
 [WebSockets](https://v2.nitro.build/guide/websocket) stay open as well, if you switched them on. Ask in the handler's `upgrade(request)`, where `resolveRequest(request)` works too, and refuse a stranger with `throw new Response("Forbidden", { status: 403 })`.
 
+## Limit requests with nuxt-security
+
+[nuxt-security](https://nuxt-security.vercel.app/middleware/rate-limiter) limits how many requests one address can send. By itself it takes the first address in `X-Forwarded-For`, so a visitor who makes up a new one for each request never reaches the limit. Write the key that hopwalk counts by into a header of your own:
+
+```ts
+// server/plugins/client-address.ts
+import { resolveRequest } from "../utils/visitor";
+
+export default defineNitroPlugin((nitroApp) => {
+  nitroApp.hooks.hook("request", (event) => {
+    event.node.req.headers["x-client-address"] = resolveRequest(event).rateLimitKey();
+  });
+});
+```
+
+Then name this header in `nuxt.config.ts`:
+
+```ts
+export default defineNuxtConfig({
+  modules: ["nuxt-security"],
+  security: { rateLimiter: { ipHeader: "x-client-address" } },
+});
+```
+
+A visitor can send this header too, but the plugin writes over it. [Limit requests](../guides/limit-requests.md) explains the key, which is there for every request. Requests that didn't come through nginx all share one. So do the calls that your app makes with `$fetch` while the server renders a page, because they don't carry the visitor's headers. With many visitors, such a call soon gets a 429 for everybody. Use `useFetch` there, as described [above](#two-ways-to-lose-the-visitor).
+
 ## Keep the secret in your app
 
 The secret arrives with the other headers, and Nuxt can pass all of them on to another server. Whoever runs that server could then make up addresses in your app.

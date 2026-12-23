@@ -13,6 +13,7 @@ Some tools in your app work out the visitor's address by themselves, such as an 
 | better-auth               | `X-Forwarded-For`, if there is only one address in it | [Name a header of your own](#better-auth)                                                                                    |
 | Clerk, through your app   | the first address in the headers                      | [Send it other headers](#clerk)                                                                                              |
 | Arcjet                    | an address from the headers                           | Refuse a request without a `visitor`, then give `protect` its address as [`ipSrc`](https://docs.arcjet.com/reference/nodejs) |
+| nuxt-security             | the first address in `X-Forwarded-For`                | [Name a header of your own, in Nuxt](../frameworks/nuxt.md#limit-requests-with-nuxt-security)                                |
 | a package for rate limits | what `request.ip` says                                | [Give it a key](limit-requests.md)                                                                                           |
 
 The examples import your settings from this file:
