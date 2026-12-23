@@ -51,4 +51,6 @@ A home has at least a whole `/64` network of IPv6 addresses, so one visitor coul
 
 Your limiter may have a list of its own for addresses without a limit, such as `allowList` in `@fastify/rate-limit`. It compares them with the key, so write an IPv6 network there in the form above.
 
+A login package can have a limit of its own that doesn't ask hopwalk. [Give other tools the address](give-other-tools-the-address.md#better-auth) shows what to do for better-auth.
+
 Behind a CDN, someone with an account there may get around a limit on a `WEAK` address. If that matters to you, [make the address `STRONG`](../setups/cloudflare.md#make-cloudflares-address-strong) first.

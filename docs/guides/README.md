@@ -4,6 +4,7 @@
 - [Limit requests](limit-requests.md): count each visitor, also over IPv6
 - [Allow or block addresses](allow-or-block-addresses.md): let only some addresses in, or keep some out
 - [Log addresses](log-addresses.md): what to log, and how to keep less of an address
+- [Give other tools the address](give-other-tools-the-address.md): for Sentry, OpenTelemetry, a logger or a login package
 - [http or https](http-or-https.md): find out what the visitor used
 - [Share the address in your app](share-the-address.md): use it in several files, or put it on the request
 - [Call another service](call-another-service.md): tell an API of yours who the visitor is

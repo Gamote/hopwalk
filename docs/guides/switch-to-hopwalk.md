@@ -125,4 +125,4 @@ Three things are different from now on:
 
 - There can be no address. Somebody who goes around your proxy has no `visitor`, and neither do you when you open the app on your own computer without a proxy. Decide in each place [what happens then](README.md#how-strong-the-address-has-to-be), and never fall back to `request.ip`.
 - `request.hostname` no longer comes from `X-Forwarded-Host`, which a visitor can often write. Let your proxy [pass on `Host`](../frameworks/fastify.md) if you use it.
-- Other packages in your app may have used `request.ip` or the headers without you noticing, such as a rate limit or a log. [Limit requests](limit-requests.md) and [Log addresses](log-addresses.md) show how to give them the address.
+- Other packages in your app may have used `request.ip` or the headers without you noticing, such as a rate limit, a log or an error tracker. [Limit requests](limit-requests.md) and [Give other tools the address](give-other-tools-the-address.md) show how to give them hopwalk's.

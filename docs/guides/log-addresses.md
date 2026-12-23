@@ -46,3 +46,5 @@ export function shortLogFields(result: ClientAddress) {
 `203.0.113.7` becomes `203.0.113.0/24`, and `2001:db8:1:2::7` becomes `2001:db8:1::/48`. If a size comes from outside your code, such as an environment variable, call `ipNetwork` with it once when your app starts, so that a mistake stops the app there and no visitor sees an error.
 
 Look at what else your app logs then. Fastify's own line for each request has the whole address of the connection as `remoteAddress`, and its [`logController`](https://fastify.dev/docs/latest/Reference/Server/#logcontroller) turns that line off. The line about a request that a list refused has the whole address too. So has [`explain()`](../reference/result.md#explain), so use it to find a mistake and not for every request.
+
+morgan, pino-http and tools such as Sentry don't ask hopwalk, and look for an address themselves. [Give other tools the address](give-other-tools-the-address.md) shows how to change that.

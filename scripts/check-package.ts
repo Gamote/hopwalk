@@ -26,10 +26,51 @@ const unnameable =
   "A type the app's declarations name is not exported by any package: export it from the src/index.ts of the package it belongs to.";
 
 /**
- * What the examples use of Next.js, which is too large to install for its types alone, and of Bun and
- * Deno, whose types clash with Node's. It can't notice a change in any of them.
+ * What the examples use of Next.js and of the tools that take an address, which are too large to install
+ * for their types alone, and of Bun and Deno, whose types clash with Node's. It can't notice a change in
+ * any of them.
  */
-const notInstalled = `declare module "next/headers" {
+const notInstalled = `declare module "@opentelemetry/instrumentation-http" {
+  export class HttpInstrumentation {
+    constructor(options: {
+      startIncomingSpanHook(request: import("node:http").IncomingMessage): Record<string, string | undefined>;
+    });
+  }
+}
+declare module "@sentry/node" {
+  export function init(options: object): void;
+  export function setUser(user: { ip_address: string | null }): void;
+}
+declare module "better-auth" {
+  export function betterAuth(options: object): { handler(request: Request): Promise<Response> };
+}
+declare module "better-auth/node" {
+  export function fromNodeHeaders(headers: import("node:http").IncomingHttpHeaders): Headers;
+}
+declare module "dd-trace" {
+  const tracer: {
+    use(
+      framework: "express" | "fastify",
+      options: {
+        hooks: {
+          request(
+            span?: { setTag(name: string, value: string | undefined): void },
+            request?: import("node:http").IncomingMessage,
+          ): void;
+        };
+      },
+    ): void;
+  };
+  export default tracer;
+}
+declare module "morgan" {
+  const morgan: {
+    (format: string): import("express").RequestHandler;
+    token<Req>(name: string, value: (request: Req) => string | undefined): void;
+  };
+  export default morgan;
+}
+declare module "next/headers" {
   export function headers(): Promise<Headers>;
 }
 declare module "next/server" {
@@ -38,6 +79,18 @@ declare module "next/server" {
   }
   export class NextResponse extends Response {
     static next(init: { request: { headers: Headers } }): NextResponse;
+  }
+}
+declare module "pino-http" {
+  type Logged = { id: unknown; method: string; url: string; raw: import("express").Request };
+  export function pinoHttp(options: {
+    serializers: { req(request: Logged): object };
+  }): import("express").RequestHandler;
+}
+declare module "posthog-node" {
+  export class PostHog {
+    constructor(key: string);
+    capture(event: { distinctId: string; event: string; properties: object }): void;
   }
 }
 declare const Bun: {
