@@ -69,7 +69,7 @@ export interface HopwalkSettings<Proxies extends readonly AnyProxy[], Req> {
    */
   readonly minimumAssurance?: Assurance | undefined;
   /**
-   * The names of the app, for `host` of a result: `shop.example`, `*.shops.example` for one more part in
+   * The names of the app, for `host` of a result: `example.com`, `*.example.com` for one more part in
    * front, or `localhost:3000` with a port other than those of `http` and `https`. `"*"` takes any name.
    * Your app has to check it then, because nothing else does.
    */

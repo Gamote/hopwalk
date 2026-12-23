@@ -75,8 +75,8 @@ const hopwalkFastify = fastifyAdapter(new Hopwalk()); // with your own settings
 const app = Fastify();
 await app.register(hopwalkFastify);
 await app.register(httpProxy, {
-  upstream: "http://orders.internal:3000",
-  prefix: "/orders",
+  upstream: "http://reports.internal:3000",
+  prefix: "/reports",
   replyOptions: {
     rewriteRequestHeaders: (request, headers) =>
       hopwalkFastify.resolve(request).headersForNextService(headers),
@@ -103,9 +103,9 @@ const hopwalkExpress = expressAdapter(new Hopwalk()); // with your own settings
 const app = express();
 app.use(hopwalkExpress);
 app.use(
-  "/orders",
+  "/reports",
   createProxyMiddleware<express.Request>({
-    target: "http://orders.internal:3000",
+    target: "http://reports.internal:3000",
     on: {
       proxyReq: (outgoing, req) => {
         const result = hopwalkExpress.resolve(req);

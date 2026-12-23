@@ -120,7 +120,7 @@ const gateway = defineProxy({
   reasons: ["OTHER_TEAM"],
   edge: true,
   read: (at) =>
-    at.value("x-gateway-team") === "checkout" ? at.forwardedFor(1) : at.stop("OTHER_TEAM"),
+    at.value("x-gateway-team") === "search" ? at.forwardedFor(1) : at.stop("OTHER_TEAM"),
 });
 
 const hopwalk = new Hopwalk({ proxies: [gateway], minimumAssurance: Assurance.WEAK });

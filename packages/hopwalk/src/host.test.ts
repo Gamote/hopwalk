@@ -405,7 +405,7 @@ describe("an app that asks for the name without hosts in its settings", () => {
     expect(onWarning).not.toHaveBeenCalled();
     expect([result.host, result.host]).toEqual([undefined, undefined]);
     expect(onWarning.mock.calls.map(([{ code, message }]) => [code, message])).toEqual([
-      ["HOSTS_MISSING", expect.stringContaining('hosts: ["shop.example"]')],
+      ["HOSTS_MISSING", expect.stringContaining('hosts: ["example.com"]')],
     ]);
   });
 
@@ -491,9 +491,9 @@ describe("mistakes in hosts", () => {
     [
       "no list",
       "shop.example",
-      'hosts is a list of the names of your app, such as ["shop.example"]',
+      'hosts is a list of the names of your app, such as ["example.com"]',
     ],
-    ["an empty list", [], 'hosts is a list of the names of your app, such as ["shop.example"]'],
+    ["an empty list", [], 'hosts is a list of the names of your app, such as ["example.com"]'],
     ["no text", [undefined], "hosts[0] is not a text"],
     ["a whole address", ["https://Shop.example/cart?a=1"], 'write "shop.example"'],
     ["a whole address with a port", ["http://localhost:3000"], 'write "localhost:3000"'],
@@ -512,10 +512,10 @@ describe("mistakes in hosts", () => {
     [
       "an address without brackets",
       ["::1"],
-      "such as shop.example, *.shops.example, localhost:3000 or [::1]",
+      "such as example.com, *.example.com, localhost:3000 or [::1]",
     ],
-    ["an empty text", [""], "such as shop.example, *.shops.example, localhost:3000 or [::1]"],
-    ["a space", ["shop example"], "such as shop.example, *.shops.example, localhost:3000 or [::1]"],
+    ["an empty text", [""], "such as example.com, *.example.com, localhost:3000 or [::1]"],
+    ["a space", ["shop example"], "such as example.com, *.example.com, localhost:3000 or [::1]"],
   ])("stop the app at start: %s", (_, hosts, says) => {
     expect(() => new Hopwalk({ hosts } as never)).toThrow(
       expect.objectContaining({ code: "INVALID_OPTION", message: expect.stringContaining(says) }),

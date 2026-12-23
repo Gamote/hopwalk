@@ -1,6 +1,6 @@
 # The host name
 
-Some apps have more than one name, such as a shop in two countries, or an app with an address for each customer. They have to know which name a visitor asked for. It stands in the header `Host`, and anyone can write any name there. So list the names that are yours as [`hosts`](../reference/settings.md#hosts), and hopwalk gives you one of them as `host`, or `undefined`:
+Some apps have more than one name, such as a site in two languages, or an app with an address for each team. They have to know which name a visitor asked for. It stands in the header `Host`, and anyone can write any name there. So list the names that are yours as [`hosts`](../reference/settings.md#hosts), and hopwalk gives you one of them as `host`, or `undefined`:
 
 ```ts
 // hopwalk.ts
@@ -8,7 +8,7 @@ import { Hopwalk, proxy, specialRanges } from "hopwalk";
 import { fastifyAdapter } from "@hopwalk/adapter-fastify";
 
 const hopwalk = new Hopwalk({
-  hosts: ["shop.example", "shop.de"],
+  hosts: ["en.example.com", "de.example.com"],
   proxies: [proxy({ name: "nginx", trust: specialRanges.loopback, reads: { forwardedFor: 1 } })],
 });
 export const hopwalkFastify = fastifyAdapter(hopwalk);
@@ -24,7 +24,7 @@ await app.register(hopwalkFastify);
 app.get("/", (request, reply) => {
   const { host } = hopwalkFastify.resolve(request);
   if (host === undefined) return reply.code(404).send("Unknown host");
-  return { currency: host === "shop.de" ? "EUR" : "USD" };
+  return { language: host === "de.example.com" ? "de" : "en" };
 });
 ```
 
@@ -32,40 +32,40 @@ In Express, it is `hopwalkExpress.resolve(req).host`. The name says only what so
 
 If your app has a single name, write it into your code wherever you need it, such as in a link for a new password. No request can change it there.
 
-## A name for each customer
+## A name for each team
 
-With `*.` in front, an entry takes every name with one more part, such as `anna.shops.example`:
+With `*.` in front, an entry takes every name with one more part, such as `design.example.com`:
 
 ```ts
 import type { FastifyRequest } from "fastify";
-import { hopwalkFastify } from "./hopwalk.js"; // with hosts: ["shops.example", "*.shops.example"]
+import { hopwalkFastify } from "./hopwalk.js"; // with hosts: ["example.com", "*.example.com"]
 
-export function customerOf(request: FastifyRequest) {
+export function teamOf(request: FastifyRequest) {
   const { host } = hopwalkFastify.resolve(request);
-  return host === "shops.example" ? undefined : host?.split(".")[0];
+  return host === "example.com" ? undefined : host?.split(".")[0];
 }
 ```
 
-`*.shops.example` takes neither `shops.example` itself, which is why it has an entry of its own here, nor `a.b.shops.example`. Write such an entry only for a domain where every name is yours.
+`*.example.com` takes neither `example.com` itself, which is why it has an entry of its own here, nor `a.b.example.com`. Write such an entry only for a domain where every name is yours.
 
 ## Names that you only learn while your app runs
 
-Customers may bring a domain of their own, and you keep those in a database. Then write `"*"`, and `host` is whatever name somebody wrote. hopwalk only makes sure that it has the form of a name. Your own check is then the only protection, so look the name up before you use it for anything. Do that in a database or a `Map`, and not in a plain object, which also finds names such as `constructor`:
+Teams may bring a domain of their own, and you keep those in a database. Then write `"*"`, and `host` is whatever name somebody wrote. hopwalk only makes sure that it has the form of a name. Your own check is then the only protection, so look the name up before you use it for anything. Do that in a database or a `Map`, and not in a plain object, which also finds names such as `constructor`:
 
 ```ts
 import Fastify from "fastify";
 import { hopwalkFastify } from "./hopwalk.js"; // with hosts: ["*"]
 
-const shops = new Map([["anna.example", { title: "Anna's shop" }]]); // your database
+const teams = new Map([["example.org", { title: "Design team" }]]); // your database
 
 const app = Fastify();
 await app.register(hopwalkFastify);
 
 app.get("/", (request, reply) => {
   const { host } = hopwalkFastify.resolve(request);
-  const shop = host === undefined ? undefined : shops.get(host);
-  if (shop === undefined) return reply.code(404).send("Unknown host");
-  return { title: shop.title };
+  const team = host === undefined ? undefined : teams.get(host);
+  if (team === undefined) return reply.code(404).send("Unknown host");
+  return { title: team.title };
 });
 ```
 
@@ -94,7 +94,7 @@ The header goes into [`reads`](../reference/settings.md#reads), as `host`:
 import { Hopwalk, proxy, specialRanges } from "hopwalk";
 
 const hopwalk = new Hopwalk({
-  hosts: ["shop.example", "shop.de"],
+  hosts: ["en.example.com", "de.example.com"],
   proxies: [
     proxy({
       name: "apache",
@@ -116,7 +116,7 @@ With several proxies, the name comes from the outermost one that says it, becaus
 The line `host` in [`explain()`](../reference/result.md#explain) says why:
 
 - `app.internal in Host isn't in hosts` means that a proxy put its own name there, as in the table above, or that somebody asked for a name that isn't yours.
-- `hosts has shop.example without the port 8443` means that your visitors see a port in the address bar. Write `shop.example:8443` into `hosts`. On your own computer that is often `localhost:3000`.
+- `hosts has example.com without the port 8443` means that your visitors see a port in the address bar. Write `example.com:8443` into `hosts`. On your own computer that is often `localhost:3000`.
 - `x-forwarded-host didn't come` means that the proxy doesn't write this header. Take `host` out of its `reads`, or let the proxy write it.
 - `x-forwarded-host has 1 of 2 names` means that two of your proxies have this header as `host`, and only one name arrived. If the nearer one passes the header on, take `host` out of its `reads`. If it overwrites the header, the visitor's name is lost, so let it pass the header on.
 - `x-forwarded-host has 2 names, and your settings expect 1` means that the visitor sent this header as well, or that one more of your proxies adds a name. That one needs `host` in its `reads` too.

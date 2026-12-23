@@ -129,11 +129,11 @@ const posthog = new PostHog(process.env.POSTHOG_KEY ?? "");
 const app = Fastify();
 await app.register(hopwalkFastify);
 
-app.post("/orders", (request) => {
+app.post("/reports", (request) => {
   const { visitor } = hopwalkFastify.resolve(request);
   posthog.capture({
     distinctId: "user-7",
-    event: "order placed",
+    event: "report created",
     properties: { $ip: visitor?.ip ?? null },
   });
   return { ok: true };
@@ -231,7 +231,7 @@ import Fastify from "fastify";
 import { hopwalkFastify } from "./hopwalk.js";
 
 const auth = betterAuth({
-  baseURL: "https://shop.example",
+  baseURL: "https://example.com",
   advanced: { ipAddress: { ipAddressHeaders: ["x-client-address"] } },
 });
 
@@ -248,7 +248,7 @@ app.route({
   url: "/api/auth/*",
   handler: async (request, reply) => {
     const headers = fromNodeHeaders(request.headers);
-    const url = new URL(request.url, "https://shop.example");
+    const url = new URL(request.url, "https://example.com");
     const body = request.body === undefined ? null : JSON.stringify(request.body);
     const response = await auth.handler(
       new Request(url, { method: request.method, headers, body }),
@@ -284,7 +284,7 @@ better-auth can also check `X-Forwarded-For` itself, with the addresses of your 
 
 ## Clerk
 
-If your app passes requests on to Clerk, Clerk expects the visitor's address as [the first one in `X-Forwarded-For`](https://clerk.com/docs/guides/dashboard/dns-domains/proxy-fapi). [`headersForNextService`](../reference/result.md#headersfornextservice) gives you exactly these headers and leaves out what a visitor made up. Call it as `hopwalkFastify.resolve(request).headersForNextService(request.headers)`, and use the result as the headers of the request that you give to `clerkFrontendApiProxy` from `@clerk/backend/proxy`. Give that request the public address of your app, as in `new URL(request.url, "https://shop.example")`, because these headers no longer name the host.
+If your app passes requests on to Clerk, Clerk expects the visitor's address as [the first one in `X-Forwarded-For`](https://clerk.com/docs/guides/dashboard/dns-domains/proxy-fapi). [`headersForNextService`](../reference/result.md#headersfornextservice) gives you exactly these headers and leaves out what a visitor made up. Call it as `hopwalkFastify.resolve(request).headersForNextService(request.headers)`, and use the result as the headers of the request that you give to `clerkFrontendApiProxy` from `@clerk/backend/proxy`. Give that request the public address of your app, as in `new URL(request.url, "https://example.com")`, because these headers no longer name the host.
 
 ## Another tool
 
@@ -293,7 +293,7 @@ Look for one of two things in its documentation. Either there is a place for the
 To check any of these tools, send your app a request through your proxy with a made-up address:
 
 ```sh
-curl -H "X-Forwarded-For: 192.0.2.1" -H "X-Real-IP: 192.0.2.1" -H "X-Client-IP: 192.0.2.1" https://shop.example
+curl -H "X-Forwarded-For: 192.0.2.1" -H "X-Real-IP: 192.0.2.1" -H "X-Client-IP: 192.0.2.1" https://your-app.example.com
 ```
 
 Then look at the address that the tool shows for you, and not at a list of headers. It has to be your own. If it is `192.0.2.1`, the tool still takes it from the headers.

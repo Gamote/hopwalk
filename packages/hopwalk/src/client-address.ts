@@ -144,7 +144,7 @@ export type ClientAddress<
    */
   readonly protocol: "http" | "https" | undefined;
   /**
-   * The name under which the request reached the app, such as `shop.example`, when `hosts` in the settings
+   * The name under which the request reached the app, such as `example.com`, when `hosts` in the settings
    * takes it; otherwise undefined. It has a port only when it isn't that of `http` or `https`. With `"*"`
    * in `hosts` it is any name that somebody wrote, so check it yourself before you use it.
    */
@@ -387,7 +387,7 @@ export function makeClientAddress(data: ResultData, hooks: ResultHooks): ClientA
       if (!hooks.hasHosts)
         hooks.warnings.warn(
           WarningCode.HOSTS_MISSING,
-          'hopwalk: host is undefined, because anyone can write that header and your settings don\'t say which names your app has. Add them, as in hosts: ["shop.example"]',
+          'hopwalk: host is undefined, because anyone can write that header and your settings don\'t say which names your app has. Add them, as in hosts: ["example.com"]',
         );
       return data.host.host;
     },

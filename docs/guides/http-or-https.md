@@ -22,7 +22,7 @@ await app.register(fastifyAdapter(hopwalk));
 
 app.addHook("onRequest", async (request, reply) => {
   if (request.routeOptions.url === "/health") return;
-  if (request.protocol === "http") return reply.redirect(`https://shop.example.com${request.url}`);
+  if (request.protocol === "http") return reply.redirect(`https://example.com${request.url}`);
 });
 ```
 

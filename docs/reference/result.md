@@ -69,7 +69,7 @@ In a framework, `request.protocol` gives the same answer, and [falls back to the
 
 ## `host`
 
-Is the name that the request asked for, such as `shop.example`, if it is one of those in [`hosts`](settings.md#hosts). For any other name it is `undefined`, and also when your settings have no `hosts`. hopwalk then warns with [`HOSTS_MISSING`](codes.md#warnings). It is in small letters, and has a port only when that isn't 80 or 443, as in `localhost:3000`.
+Is the name that the request asked for, such as `example.com`, if it is one of those in [`hosts`](settings.md#hosts). For any other name it is `undefined`, and also when your settings have no `hosts`. hopwalk then warns with [`HOSTS_MISSING`](codes.md#warnings). It is in small letters, and has a port only when that isn't 80 or 443, as in `localhost:3000`.
 
 The name comes from the outermost proxy that says it, and otherwise from the `Host` that reached your app. Anyone can ask for any of your names, so `host` proves nothing about who they are. With `"*"` in `hosts` it can be any name at all, and [your app has to check it](../guides/host-name.md#names-that-you-only-learn-while-your-app-runs).
 

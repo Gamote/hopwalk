@@ -33,7 +33,7 @@ If none of this fits, [write a proxy](../guides/write-a-proxy.md) with your own 
 The settings on this page follow what each host writes in its documentation. They haven't been tried on the hosts themselves, so send your app one request with made-up addresses when it runs there:
 
 ```sh
-curl -H "X-Forwarded-For: 192.0.2.1" -H "X-Forwarded-For: 192.0.2.2" https://app.example.com/
+curl -H "X-Forwarded-For: 192.0.2.1" -H "X-Forwarded-For: 192.0.2.2" https://your-app.example.com/
 ```
 
 hopwalk has to give your own address. The header is there twice because no host on this page says to which of the two it adds the address, and hopwalk reads the last one. If your settings read another header, such as `X-Real-IP`, send that one instead, and with `forwarded` send `Forwarded: for=192.0.2.1`. When you get a made-up address, visitors can choose theirs, so don't rely on it before your host has told you how to read the real one.

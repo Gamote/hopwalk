@@ -150,7 +150,7 @@ A route rule with `proxy` sends them too. Empty the header in the rule:
 export default defineNuxtConfig({
   routeRules: {
     "/partner/**": {
-      proxy: { to: "https://partner.example/**", headers: { "x-nginx-secret": "" } },
+      proxy: { to: "https://example.org/**", headers: { "x-nginx-secret": "" } },
     },
   },
 });

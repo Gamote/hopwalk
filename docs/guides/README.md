@@ -70,9 +70,9 @@ The same goes for every other header of this kind:
 | the country                             | `X-Vercel-IP-Country`            | [Vercel](https://vercel.com/docs/headers/request-headers#x-vercel-ip-country), always                                                                                      |
 | the name on a visitor's own certificate | `X-Amzn-Mtls-Clientcert-Subject` | an AWS load balancer that [verifies certificates](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/mutual-authentication.html#mtls-http-headers-verify) |
 
-Turn the header on at the proxy before your app reads it. Not every vendor says what happens when a visitor sends the same header, so try it once. Send a request through the proxy with a value that can't be right, as in `curl -H "CF-IPCountry: ZZ" https://shop.example`, and log what arrives in your app. If that is `ZZ`, don't use the header until your proxy removes or overwrites it.
+Turn the header on at the proxy before your app reads it. Not every vendor says what happens when a visitor sends the same header, so try it once. Send a request through the proxy with a value that can't be right, as in `curl -H "CF-IPCountry: ZZ" https://your-app.example.com`, and log what arrives in your app. If that is `ZZ`, don't use the header until your proxy removes or overwrites it.
 
-Such a header is never stronger than the address. When the address is [`WEAK`](../how-it-works.md#weak-and-strong), others may be able to fake the header as well. That is good enough to choose a currency, but not to decide who gets in. So before you let somebody in by the name on their certificate, make your load balancer [`STRONG`](../setups/aws-load-balancer.md). And a country that is worked out from an address is always [an estimate](https://developers.cloudflare.com/network/ip-geolocation/).
+Such a header is never stronger than the address. When the address is [`WEAK`](../how-it-works.md#weak-and-strong), others may be able to fake the header as well. That is good enough to choose a language, but not to decide who gets in. So before you let somebody in by the name on their certificate, make your load balancer [`STRONG`](../setups/aws-load-balancer.md). And a country that is worked out from an address is always [an estimate](https://developers.cloudflare.com/network/ip-geolocation/).
 
 ## Health checks
 

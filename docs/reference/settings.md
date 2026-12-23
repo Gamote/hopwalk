@@ -75,20 +75,20 @@ Lists the names under which visitors reach your app. [`host`](result.md#host) of
 ```ts
 import { Hopwalk } from "hopwalk";
 
-const hopwalk = new Hopwalk({ hosts: ["shop.example", "*.shops.example", "localhost:3000"] });
+const hopwalk = new Hopwalk({ hosts: ["example.com", "*.example.com", "localhost:3000"] });
 ```
 
-| Entry             | What it takes                                                                                                         |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `shop.example`    | This name                                                                                                             |
-| `*.shops.example` | One more part in front, as in `anna.shops.example`, but not `shops.example` and not `a.b.shops.example`               |
-| `localhost:3000`  | A name with a port                                                                                                    |
-| `[::1]:3000`      | An IPv6 address, which needs the brackets                                                                             |
-| `*`               | Every name, and then [your app has to check it](../guides/host-name.md#names-that-you-only-learn-while-your-app-runs) |
+| Entry            | What it takes                                                                                                         |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `example.com`    | This name                                                                                                             |
+| `*.example.com`  | One more part in front, as in `design.example.com`, but not `example.com` and not `a.b.example.com`                   |
+| `localhost:3000` | A name with a port                                                                                                    |
+| `[::1]:3000`     | An IPv6 address, which needs the brackets                                                                             |
+| `*`              | Every name, and then [your app has to check it](../guides/host-name.md#names-that-you-only-learn-while-your-app-runs) |
 
-Write a port only if your visitors see one in the address bar. An entry without one stands for the ports 80 and 443, which browsers leave out, so `shop.example:8443` needs an entry of its own. Capital letters and a dot at the end make no difference. A rule in your proxy may be stricter about the spelling, so if one keeps visitors away from a name in this list, such as `admin.shop.example`, let your app check it too. Otherwise `admin.shop.example.` could get past that rule.
+Write a port only if your visitors see one in the address bar. An entry without one stands for the ports 80 and 443, which browsers leave out, so `example.com:8443` needs an entry of its own. Capital letters and a dot at the end make no difference. A rule in your proxy may be stricter about the spelling, so if one keeps visitors away from a name in this list, such as `admin.example.com`, let your app check it too. Otherwise `admin.example.com.` could get past that rule.
 
-Your app doesn't start with an entry that isn't a name, and the error says what to write in its place. That goes for a whole address such as `https://shop.example/`. It also goes for a name with other letters: browsers send `münchen.example` as `xn--mnchen-3ya.example`, so that is what belongs into the list.
+Your app doesn't start with an entry that isn't a name, and the error says what to write in its place. That goes for a whole address such as `https://example.com/`. It also goes for a name with other letters: browsers send `münchen.example.com` as `xn--mnchen-3ya.example.com`, so that is what belongs into the list.
 
 If you leave `hosts` out, there is never a `host`, and the first time you ask for it hopwalk warns with [`HOSTS_MISSING`](codes.md#warnings). [The host name](../guides/host-name.md) has examples.
 

@@ -69,7 +69,7 @@ Netlify [sends visitors who come with `http` on to `https`](https://www.netlify.
 These settings follow Netlify's documentation and [its published code](https://www.npmjs.com/package/@netlify/serverless-functions-api), and haven't been tried on Netlify itself. In both cases the address comes from a header of Netlify's own, `X-NF-Client-Connection-IP`. Netlify doesn't say what happens to one that a visitor sends, so send it once when your app runs there:
 
 ```sh
-curl -H "X-NF-Client-Connection-IP: 192.0.2.1" https://app.example.com/
+curl -H "X-NF-Client-Connection-IP: 192.0.2.1" https://your-app.example.com/
 ```
 
 hopwalk has to give your own address. If it gives `192.0.2.1`, visitors can choose theirs, so don't rely on it before Netlify has told you how to read the real one.

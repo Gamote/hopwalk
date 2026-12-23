@@ -12,7 +12,7 @@ const NAME =
   /^(?:(?=.{1,253}(?:$|\.$|\.?:))([a-z0-9_-]+(?:\.[a-z0-9_-]+)*)\.?|\[([0-9a-f:.]+)\])(?::([0-9]{0,5}))?$/i;
 /** Browsers leave these out for a site on https and on http, and some proxies write them. */
 const LEFT_OUT: ReadonlySet<number> = new Set([80, 443]);
-const EXAMPLES = "shop.example, *.shops.example, localhost:3000 or [::1]";
+const EXAMPLES = "example.com, *.example.com, localhost:3000 or [::1]";
 
 /** The text of a `Host` header as a name; undefined for anything else. */
 export function parseHost(text: string): HostName | undefined {
@@ -38,7 +38,7 @@ export class HostNames {
 
   constructor(hosts: unknown) {
     if (!Array.isArray(hosts) || hosts.length === 0)
-      throw invalid('hosts is a list of the names of your app, such as ["shop.example"]');
+      throw invalid('hosts is a list of the names of your app, such as ["example.com"]');
     this.entries = new Set(hosts.map(checkEntry));
     this.takesAny = this.entries.has("*");
   }
@@ -78,6 +78,6 @@ function adviceFor(entry: string): string {
   if (/[^\0-\x7f]/.test(withoutRest))
     return `browsers send such letters in another form, so write what new URL("https://${withoutRest}").host gives`;
   if (entry.includes("*"))
-    return "* stands alone, or for the first part of a name, as in *.shops.example";
+    return "* stands alone, or for the first part of a name, as in *.example.com";
   return `write one such as ${EXAMPLES}`;
 }
