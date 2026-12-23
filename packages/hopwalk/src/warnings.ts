@@ -51,6 +51,10 @@ export const WarningCode = {
    * header.
    */
   PROTOCOL_MISSING: "PROTOCOL_MISSING",
+  /** `secretHeader` was given no secret, so its proxy is never trusted. */
+  SECRET_MISSING: "SECRET_MISSING",
+  /** `secretHeader` was given a secret with fewer than 12 characters, which is easy to guess. */
+  SECRET_TOO_SHORT: "SECRET_TOO_SHORT",
   /** `rateLimitKey` was given a size that no network has, and counts as if it had been left out. */
   RATE_LIMIT_SIZE_INVALID: "RATE_LIMIT_SIZE_INVALID",
 } as const;

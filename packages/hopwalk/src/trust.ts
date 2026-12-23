@@ -109,10 +109,10 @@ export type CredentialImpl = Credential & { readonly [CREDENTIAL_DATA]: Credenti
 
 /**
  * A credential check for `trust`: a value on the request that only that component can write on this
- * path, such as a secret shared with it alone or a certificate issued for this app alone. Never a
- * header any client can send, and never one every customer of a vendor can set. `check` receives the
- * input and passes only by returning exactly `true`; a throw or a promise is `TRUST_CHECK_ERROR`.
- * `name` is printed by `describeSettings()` and named by tests as `<proxy>.<name>`.
+ * path, such as a certificate issued for this app alone. For a secret in a header there is
+ * `secretHeader`. Never a header any client can send, and never one every customer of a vendor can set.
+ * `check` receives the input and passes only by returning exactly `true`; a throw or a promise is
+ * `TRUST_CHECK_ERROR`. `name` is printed by `describeSettings()` and named by tests as `<proxy>.<name>`.
  */
 export function credential<const N extends string, Req = unknown>(
   name: N,

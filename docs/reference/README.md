@@ -31,7 +31,8 @@ Below is everything by name, each with a link to the place that explains it. For
 | [`specialRanges`](settings.md#specialranges)                                        | The proxy runs on the same machine, or anywhere in your private network  |
 | [`ipRanges()`](settings.md#ipranges)                                                | Only the proxy can use its addresses, or several lists share some        |
 | [`exclusiveConnection()`](settings.md#exclusiveconnection)                          | Your app listens on a Unix socket, or a platform such as Lambda calls it |
-| [`credential()`](settings.md#credential)                                            | The proxy proves who it is with a secret or a certificate                |
+| [`secretHeader()`](settings.md#secretheader)                                        | The proxy proves who it is with a secret in a header                     |
+| [`credential()`](settings.md#credential)                                            | The proxy proves who it is with a certificate or a signature             |
 | [`requestType()`](settings.md#credential)                                           | A `credential` looks at your framework's request                         |
 | [`oneOf()`](settings.md#oneof)                                                      | Each request comes through one of two CDNs, or on one of two ways        |
 | [`nodeInput()`](../frameworks/node.md)                                              | You use Node's own server, or another framework on Node                  |

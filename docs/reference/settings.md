@@ -35,6 +35,7 @@ You probably don't have to write yours from scratch, because [Choose your setup]
   - [`ipRanges`](#ipranges)
   - [`replaceableRanges`](#replaceableranges)
   - [`specialRanges`](#specialranges)
+  - [`secretHeader`](#secretheader)
   - [`credential`](#credential)
   - [`exclusiveConnection`](#exclusiveconnection)
 - [What counts as an address](#what-counts-as-an-address)
@@ -89,7 +90,7 @@ Without `trust`, your app doesn't start. Two proxies can't have the same `name`.
 
 Set `required: false` for a proxy that only some visitors come through. When a request didn't come through it, hopwalk goes on as if the proxy weren't in the list. So the next one is checked, and has to be there if it is required.
 
-Be careful with `trust` then. If a range of the proxy is missing there and no other proxy follows, hopwalk takes it for a visitor who came directly, and you get the proxy's own address. Straight to your app, or behind a load balancer with `exclusive`, a public address is even `STRONG`. For a private one, hopwalk often [notices the mistake](../how-it-works.md#a-proxy-missing-from-your-settings). When the proxy has a header of its own, such as `CF-Connecting-IP`, the anomaly [`HEADER_WITHOUT_ITS_PROXY`](../guides/troubleshooting.md#header_without_its_proxy) tells you. In a rate limit or a block list, everyone who comes through the same server of that proxy then counts as one visitor.
+Be careful with `trust` then. If a range of the proxy is missing there, or its secret is wrong, and no other proxy follows, hopwalk takes it for a visitor who came directly, and you get the proxy's own address. Straight to your app, or behind a load balancer with `exclusive`, a public address is even `STRONG`. For a private one, hopwalk often [notices the mistake](../how-it-works.md#a-proxy-missing-from-your-settings). When the proxy has a header of its own, such as `CF-Connecting-IP`, the anomaly [`HEADER_WITHOUT_ITS_PROXY`](../guides/troubleshooting.md#header_without_its_proxy) tells you. In a rate limit or a block list, everyone who comes through the same server of that proxy then counts as one visitor.
 
 With a function you decide for each request, which is safer when you know the hostnames that skip the proxy: it gets the request's `headers` and `connection`, as in `(input) => input.headers.get("host") !== "direct.example.com"`, and only `false` lets a request skip the proxy.
 
@@ -278,26 +279,27 @@ A member is a proxy, or a list of proxies that stand one behind the other, the n
 
 A member can't have a `required` of its own, and neither can the first proxy of a list. The others in the list can.
 
-Exactly one member has to fit. When a request fits two, it gets no address, and the anomaly is [`AMBIGUOUS_PROXY`](codes.md#anomalies). If other members are trusted by their addresses alone, and all addresses of one member are among theirs, that would happen every time, so your app doesn't start. Two members can share their addresses only when you tell them apart by a [`credential`](#credential) each. Only one member can use [`exclusiveConnection`](#exclusiveconnection), because it fits every Unix socket and every platform. To tell a socket from a platform, or two platforms from each other, give each member [a `trust` function](../guides/write-a-proxy.md#decide-who-to-trust-with-your-own-code).
+Exactly one member has to fit. When a request fits two, it gets no address, and the anomaly is [`AMBIGUOUS_PROXY`](codes.md#anomalies). If other members are trusted by their addresses alone, and all addresses of one member are among theirs, that would happen every time, so your app doesn't start. Two members can share their addresses only when you tell them apart by a [`secretHeader`](#secretheader) or a [`credential`](#credential) each. Only one member can use [`exclusiveConnection`](#exclusiveconnection), because it fits every Unix socket and every platform. To tell a socket from a platform, or two platforms from each other, give each member [a `trust` function](../guides/write-a-proxy.md#decide-who-to-trust-with-your-own-code).
 
 In the result, `result.at(name).view?.chosen` is the name of the proxy that the request came through, or `undefined` if it came through none. For a list, it is the name of its first proxy.
 
 ## What `trust` takes
 
-| You recognize the proxy by        | Write                                                     | The address is |
-| --------------------------------- | --------------------------------------------------------- | -------------- |
-| its addresses                     | `["10.10.0.0/16"]`                                        | `WEAK`         |
-| addresses that only it can use    | `ipRanges(["10.10.0.0/16"], { exclusive: "why" })`        | `STRONG`       |
-| a secret or a certificate         | `credential("name", check)`                               | `STRONG`       |
-| its addresses and a secret        | `[ipRanges(["10.10.0.0/16"]), credential("name", check)]` | `STRONG`       |
-| being alone on a Unix socket      | `exclusiveConnection("why")`                              | `STRONG`       |
-| being the platform that calls you | `exclusiveConnection("why")`                              | `WEAK`         |
+| You recognize the proxy by        | Write                                                         | The address is |
+| --------------------------------- | ------------------------------------------------------------- | -------------- |
+| its addresses                     | `["10.10.0.0/16"]`                                            | `WEAK`         |
+| addresses that only it can use    | `ipRanges(["10.10.0.0/16"], { exclusive: "why" })`            | `STRONG`       |
+| a secret in a header              | `secretHeader("x-...", secret)`                               | `STRONG`       |
+| its addresses and a secret        | `[ipRanges(["10.10.0.0/16"]), secretHeader("x-...", secret)]` | `STRONG`       |
+| a certificate or a signature      | `credential("name", check)`                                   | `STRONG`       |
+| being alone on a Unix socket      | `exclusiveConnection("why")`                                  | `STRONG`       |
+| being the platform that calls you | `exclusiveConnection("why")`                                  | `WEAK`         |
 
 `10.10.0.0/16` is an example and means every address that starts with `10.10.`. [Find the addresses of your proxy](../setups/README.md#find-the-addresses-of-your-proxy) shows what to write instead.
 
 The word `"why"` stands for your own reason. In these places you promise something that hopwalk can't check, so write down why it holds. [How it works](../how-it-works.md#weak-and-strong) explains `WEAK` and `STRONG`.
 
-`cloudflareRanges`, `awsCloudfrontRanges`, `azureFrontDoorRanges` and `fastlyRanges` are plain lists. To combine one with a secret, make it a set first: `[ipRanges(cloudflareRanges), credential("name", check)]`.
+`cloudflareRanges`, `awsCloudfrontRanges`, `azureFrontDoorRanges` and `fastlyRanges` are plain lists. To combine one with a secret, make it a set first: `[ipRanges(cloudflareRanges), secretHeader("x-...", secret)]`.
 
 ### `ipRanges`
 
@@ -355,13 +357,41 @@ Has ready-made sets for addresses with a special meaning. These are the ones you
 
 The others, such as `multicast` and `documentation`, are there for your own code, for example to recognize an address with `specialRanges.documentation.has(ip)`.
 
+### `secretHeader`
+
+Recognizes a proxy by a secret that it sends in a header with every request. The first argument is the name of the header, and the second is the secret:
+
+```ts
+import { Hopwalk, proxy, secretHeader } from "hopwalk";
+
+const hopwalk = new Hopwalk({
+  proxies: [
+    proxy({
+      name: "nginx",
+      trust: secretHeader("x-nginx-secret", process.env.NGINX_SECRET),
+      reads: { forwardedFor: 1 },
+    }),
+  ],
+});
+```
+
+To change the secret while your app is in use, give it the new one and the old one as a list, `[process.env.NGINX_SECRET, process.env.OLD_NGINX_SECRET]`. A request with either of them passes. hopwalk skips those that are missing, so the line can stay when the old secret is gone.
+
+If there is no secret at all, nobody passes, and a proxy with `required: false` counts as required, although `describeSettings()` says otherwise. Your app and its build still run, and you get the warning [`SECRET_MISSING`](codes.md#warnings) with the first request that needs the secret. One with fewer than 12 characters works, with the warning `SECRET_TOO_SHORT`.
+
+When several proxies stand behind each other, give each one a header and a secret of its own. If the one nearest to your app sends the same secret in the same header as the next one, a visitor who goes around that next one still seems to have come through it, and can make up their address.
+
+If your proxy sends more than the secret, such as the word `Bearer` in front of it, put the whole text into the variable. When your code puts it together, as in `` `Bearer ${process.env.TOKEN}` ``, a missing variable gives `Bearer undefined`, and anyone can send that.
+
+[Check a secret](../guides/write-a-proxy.md#check-a-secret) says how to make a good one.
+
 ### `credential`
 
-Recognizes a proxy by something that only it can send, such as a shared secret or a client certificate. The first argument is a name for `describeSettings()`, and the second is your check, which must return exactly `true`.
+Recognizes a proxy by something else that only it can send, such as a client certificate or [a signature](../guides/write-a-proxy.md#check-a-secret). The first argument is a name for `describeSettings()`, and the second is your check, which must return exactly `true`.
 
 Never look up an address in a list there, as in `ranges.has(address)`. hopwalk takes a `credential` for proof and makes the address `STRONG`, but other customers of a CDN connect from the same addresses. Give the list to `trust` itself.
 
-[Write a proxy](../guides/write-a-proxy.md#check-a-secret) shows a check for a secret in a header. A check can also look at your framework's request, if you name its type in `requestType`:
+For a secret in a header there is [`secretHeader`](#secretheader). A check of your own can also look at your framework's request, if you name its type in `requestType`:
 
 ```ts
 import type { TLSSocket } from "node:tls";

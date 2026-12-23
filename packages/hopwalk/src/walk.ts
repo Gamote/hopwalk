@@ -8,6 +8,7 @@ import type { IpBytes } from "./ip-parse.js";
 import type { RequiredOption } from "./proxy-spec.js";
 import { type ProxyReading, runRead } from "./read-context.js";
 import type { RequestState } from "./request-state.js";
+import { lacksSecret } from "./secret-header.js";
 import { proxyDefs } from "./settings.js";
 import { StopReason } from "./stop-reason.js";
 import { runCheck } from "./trust-context.js";
@@ -204,7 +205,9 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
       reason: string,
       rejected: readonly ProxyDef[],
     ): WalkSummary | undefined => {
-      const { name, required } = position;
+      const { name } = position;
+      // Skipping it without its secret would give the proxy's own address as a visitor's.
+      const required = position.required === false ? lacksSecret(position) : position.required;
       records.set(name, { status: ProxyStatus.NOT_TRUSTED, reason });
       if (!isRequired(required, state, name)) {
         unused.push(...rejected);

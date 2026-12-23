@@ -93,6 +93,8 @@ A warning tells you about a mistake in your code or your settings. You get each 
 | `UNEXPECTED_ERROR` <a name="unexpected_error"></a>                           | A function you gave hopwalk failed, and the warning has its error. |
 | `PROXY_NOT_IN_SETTINGS` <a name="proxy_not_in_settings"></a>                 | A proxy seems to be missing from your settings.                    |
 | `PROTOCOL_MISSING` <a name="protocol_missing"></a>                           | A proxy doesn't say whether a visitor used `http` or `https`.      |
+| `SECRET_MISSING` <a name="secret_missing"></a>                               | Your app has no secret to compare a header with.                   |
+| `SECRET_TOO_SHORT` <a name="secret_too_short"></a>                           | A secret has fewer than 12 characters, so others can guess it.     |
 | `RATE_LIMIT_SIZE_INVALID` <a name="rate_limit_size_invalid"></a>             | You gave `rateLimitKey` a size that no network has.                |
 | `FORWARDED_FOR_TOO_HIGH` <a name="forwarded_for_too_high"></a>               | A proxy adds fewer addresses than its `forwardedFor` says.         |
 | `MOST_REQUESTS_WITHOUT_ADDRESS` <a name="most_requests_without_address"></a> | More than half of the requests end without an address.             |
@@ -100,6 +102,8 @@ A warning tells you about a mistake in your code or your settings. You get each 
 `ASSURANCE_UNREACHABLE` is about every visitor, or only about those who come through the proxy that the message names. If the `trust` of that proxy is [a function of yours](../guides/write-a-proxy.md#decide-who-to-trust-with-your-own-code), it is only about those whose address your function made `WEAK`. If you want to refuse them, change nothing. Otherwise [the page on Cloudflare](../setups/cloudflare.md#make-cloudflares-address-strong) shows how a CDN's address becomes `STRONG`. For `visitor` you ask for `STRONG` until you write [`minimumAssurance: Assurance.WEAK`](settings.md#minimumassurance) in the settings.
 
 `PROXY_NOT_IN_SETTINGS` also comes when a server of yours calls your API for a visitor. [A frontend server that calls your API](../guides/call-another-service.md#a-frontend-server-that-calls-your-api) shows the settings for it. In both cases the address is only `WEAK`.
+
+`SECRET_MISSING` is about a [`secretHeader`](settings.md#secretheader) in your settings. It comes with the first request that needs the secret, and not when your app starts, because the build of an app often runs without its secrets. Until your app has the secret, nobody who comes through that proxy gets an address. If the proxy has `required: false`, nobody who comes directly gets one either, because hopwalk could otherwise take the proxy itself for a visitor. After `SECRET_TOO_SHORT` everything works, but whoever guesses the secret can pass for your proxy.
 
 Correct the number soon after `FORWARDED_FOR_TOO_HIGH`, because a visitor can [choose their address](settings.md#reads) until then.
 
@@ -143,6 +147,8 @@ In `trust`:
 | `EMPTY_TRUST` <a name="empty_trust"></a>                       | The list is empty. Often an environment variable isn't set.                |
 | `TRUST_TWO_RANGE_SETS` <a name="trust_two_range_sets"></a>     | There are two `ipRanges` in one list. Write `ipRanges([a, b])` instead.    |
 | `CONNECTION_WITH_OTHERS` <a name="connection_with_others"></a> | `exclusiveConnection` is inside a list, but it has to stand alone.         |
+
+`INVALID_TRUST` also comes when `secretHeader` gets a promise, a function or a number instead of the secret itself.
 
 In what a proxy reads, and the order of the proxies:
 

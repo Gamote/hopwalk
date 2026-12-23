@@ -71,6 +71,7 @@ export {
   type ReplaceableRanges,
   replaceableRanges,
 } from "./replaceable-ranges.js";
+export { secretHeader } from "./secret-header.js";
 export type { HopwalkSettings, RequestType } from "./settings.js";
 export { requestType } from "./settings.js";
 export { StopReason } from "./stop-reason.js";

@@ -16,6 +16,7 @@ import {
   validReason,
 } from "./ip-ranges.js";
 import type { NonEmptyReason, UnionToIntersection } from "./literal-checks.js";
+import { warnAboutSecrets } from "./secret-header.js";
 import { StopReason } from "./stop-reason.js";
 
 declare const CHECK_BRAND: unique symbol;
@@ -182,6 +183,7 @@ export function runCheck(env: ProxyEnv): TrustDecision {
     },
   };
 
+  warnAboutSecrets(def, state.warnings);
   const result = callUser(state, call.what, () => def.check(context));
   if (!result.ok || call.violation || call.failed) return { kind: "failed", pending: call.pending };
   const { value } = result;
