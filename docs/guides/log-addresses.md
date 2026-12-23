@@ -32,6 +32,22 @@ If you pick only some of these fields, keep `fullyTrusted`. After a failed check
 
 The `anomalies` are worth an alert. Their [codes](../reference/codes.md#anomalies) tell you when requests go around a proxy, or when a proxy changed. Scanners always cause a few, so watch for a sudden rise rather than for single ones. When `HEADER_WITHOUT_ITS_PROXY` rises, [check the address](troubleshooting.md#header_without_its_proxy) before you change a setting.
 
+If your logs use OpenTelemetry's names for these addresses, add them beside hopwalk's fields:
+
+```ts
+import type { ClientAddress } from "hopwalk";
+
+export function openTelemetryFields(result: ClientAddress) {
+  return {
+    ...result.logFields(),
+    "client.address": result.visitor?.ip,
+    "network.peer.address": result.connection.ip,
+  };
+}
+```
+
+[`client.address`](https://opentelemetry.io/docs/specs/semconv/registry/attributes/client/#client-address) is the visitor, and [`network.peer.address`](https://opentelemetry.io/docs/specs/semconv/registry/attributes/network/#network-peer-address) is whoever connected to your app, usually your proxy. Take the first from `visitor` and never from `clientIp`, for the same reason as above. If you shorten the address as shown below, shorten these two as well.
+
 Remember that an IP address can be [personal data](https://commission.europa.eu/law/law-topic/data-protection/data-protection-explained_en), and keep it only as long as you need it. Often its network is enough for a log, and `ipNetwork` gives you that:
 
 ```ts
