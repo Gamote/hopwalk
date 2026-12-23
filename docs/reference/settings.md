@@ -267,7 +267,7 @@ hopwalk compares the address headers that Cloudflare sends, and reports an [anom
 | `appendedForwardedFor` | The address that Cloudflare added to `X-Forwarded-For`       |
 | `worker`               | The zone of the Worker that sent the request                 |
 
-Read any other header, such as `CF-IPCountry`, from the request yourself, and only when the `status` in `result.at("cloudflare")` is `"TRUSTED"`. A request that went around Cloudflare can have the same header, written by a visitor. If you marked Cloudflare as [`required: false`](#options-of-every-proxy), such a request has a `visitor` too, so looking for one isn't enough. [Other headers from your proxy](../guides/README.md#other-headers-from-your-proxy) has an example.
+Read any other header, such as `CF-IPCountry`, from the request yourself, and only when there is a `visitor` and `result.at("cloudflare").status` is `ProxyStatus.TRUSTED`. A request that went around Cloudflare can have the same header, written by a stranger, and with [`required: false`](#options-of-every-proxy) it has a `visitor` too. A request from the Worker of another customer did come through Cloudflare, but has no `visitor`. [Other headers from your proxy](../guides/README.md#other-headers-from-your-proxy) has an example.
 
 ## `oneOf`
 

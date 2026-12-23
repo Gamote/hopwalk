@@ -27,7 +27,7 @@ Never fall back to `request.ip`, because that skips every check that hopwalk mad
 
 ## Other headers from your proxy
 
-A proxy can tell your app more than the address, such as the country a visitor is in. hopwalk doesn't read these headers, so take them from the request yourself. Ask first whether the request came through that proxy, because otherwise the header can be one that the visitor wrote:
+A proxy can tell your app more than the address, such as the country a visitor is in. hopwalk doesn't read these headers, so take them from the request yourself. Ask first whether the request has a visitor and came through that proxy, because otherwise the header can be one that a stranger wrote:
 
 ```ts
 import Fastify from "fastify";
@@ -39,7 +39,7 @@ import { cloudflareRanges } from "@hopwalk/ranges-cloudflare";
 const hopwalk = new Hopwalk({
   proxies: [
     proxy({ name: "load-balancer", trust: ["10.10.0.0/16"], reads: { forwardedFor: 1 } }),
-    cloudflare({ trust: cloudflareRanges, required: false }), // partners skip Cloudflare
+    cloudflare({ trust: cloudflareRanges, required: false }), // partners connect to the load balancer directly
   ],
   minimumAssurance: Assurance.WEAK,
 });
@@ -49,13 +49,15 @@ const app = Fastify();
 await app.register(hopwalkFastify);
 
 app.get("/", (request) => {
-  const { status } = hopwalkFastify.resolve(request).at("cloudflare");
-  const country = status === ProxyStatus.TRUSTED ? request.headers["cf-ipcountry"] : undefined;
+  const result = hopwalkFastify.resolve(request);
+  const cameThroughCloudflare =
+    result.visitor !== undefined && result.at("cloudflare").status === ProxyStatus.TRUSTED;
+  const country = cameThroughCloudflare ? request.headers["cf-ipcountry"] : undefined;
   return { country: country ?? "unknown" };
 });
 ```
 
-Looking for a `visitor` isn't enough here. Somebody who skips Cloudflare is a visitor too, and can write any country into the header.
+You need both checks. Somebody who goes around Cloudflare is a visitor too, and can write any country into the header. And another customer of Cloudflare can send your app requests through it with a [Worker](../setups/cloudflare.md), a program that runs there. The `status` is `TRUSTED` then, but hopwalk gives you no visitor.
 
 The same goes for every other header of this kind:
 
@@ -69,7 +71,7 @@ The same goes for every other header of this kind:
 
 Turn the header on at the proxy before your app reads it. Not every vendor says what happens when a visitor sends the same header, so try it once. Send a request through the proxy with a value that can't be right, as in `curl -H "CF-IPCountry: ZZ" https://shop.example`, and log what arrives in your app. If that is `ZZ`, don't use the header until your proxy removes or overwrites it.
 
-Such a header is never stronger than the address. When the address is [`WEAK`](../how-it-works.md#weak-and-strong), others may be able to fake the header as well. That is good enough to choose a currency, but not to decide who gets in. And a country that is worked out from an address is always [an estimate](https://developers.cloudflare.com/network/ip-geolocation/).
+Such a header is never stronger than the address. When the address is [`WEAK`](../how-it-works.md#weak-and-strong), others may be able to fake the header as well. That is good enough to choose a currency, but not to decide who gets in. So before you let somebody in by the name on their certificate, make your load balancer [`STRONG`](../setups/aws-load-balancer.md). And a country that is worked out from an address is always [an estimate](https://developers.cloudflare.com/network/ip-geolocation/).
 
 ## Health checks
 
