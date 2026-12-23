@@ -207,7 +207,7 @@ export const frontDoor = azureFrontDoor({
 
 It reads the last address of `X-Forwarded-For`, takes the visitor's [`protocol`](result.md#protocol) from `X-Forwarded-Proto`, and knows the `User-Agent` of Front Door's health checks. Besides the [options of every proxy](#options-of-every-proxy), it needs your `profileId`.
 
-That is the Front Door ID of your profile, which [the Azure portal shows](../setups/azure-front-door.md). A request with another ID or with none gives no address, and the stop reason is `OTHER_PROFILE`. If the text isn't such an ID, your app doesn't start.
+That is the Front Door ID of your profile, which [the Azure portal shows](../setups/azure-front-door.md). A request with another ID or with none gives no address, and the stop reason is `OTHER_PROFILE`. `profileId` also takes a list, for [a move to another profile](../setups/azure-front-door.md): a request may then carry any one of the IDs. Take the old one out afterwards. If the list is empty, or if anything in `profileId` isn't such an ID, your app doesn't start.
 
 `azureFrontDoorRangesAsOf` is the day on which the list of addresses was taken.
 

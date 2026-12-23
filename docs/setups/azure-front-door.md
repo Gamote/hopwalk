@@ -22,7 +22,9 @@ const hopwalk = new Hopwalk({
 
 Front Door [adds the visitor's address](https://learn.microsoft.com/en-us/azure/frontdoor/front-door-http-headers-protocol#from-the-front-door-to-the-backend) to `X-Forwarded-For`. All its customers connect to your app from the same addresses, so Microsoft tells you to [check the ID of your profile as well](https://learn.microsoft.com/en-us/azure/frontdoor/origin-security#front-door-identifier). You find it in the Azure portal, as "Front Door ID" on the overview page of your profile. Front Door sends it with every request, and hopwalk compares it with your `profileId`.
 
-A request that came through somebody else's Front Door gives no address, and `result.stoppedAt.reason` is `OTHER_PROFILE`. If you see that for all your visitors, your settings have the wrong ID. After a move from Front Door (classic), for example, [your ID is a new one](https://learn.microsoft.com/en-us/azure/frontdoor/tier-migration#front-door-id-changes-after-migration).
+A request that came through somebody else's Front Door gives no address, and `result.stoppedAt.reason` is `OTHER_PROFILE`. If you see that for all your visitors, your settings have the wrong ID.
+
+A move from Front Door (classic) [gives you a new ID](https://learn.microsoft.com/en-us/azure/frontdoor/tier-migration#front-door-id-changes-after-migration). The new profile shows it as soon as Azure has prepared the move. Allow both with a list before you commit the move, as in `profileId: [oldId, newId]`, because requests carry the new ID from then on. Take the old one out when no request comes through the old profile any more.
 
 The address is `WEAK`, because the addresses are shared and the ID is no secret. So don't check the ID with `credential` either. The address would then be `STRONG`, also for a stranger who knows the ID.
 

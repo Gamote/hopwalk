@@ -32,7 +32,7 @@ const HEALTH_CHECK = {
 
 function through(
   proxies: AnyProxy | readonly AnyProxy[],
-  headers: Record<string, string>,
+  headers: Record<string, string> | Headers,
   address = EDGE,
 ) {
   const result = new Hopwalk({ proxies: [proxies].flat() }).resolve({
@@ -92,6 +92,46 @@ describe("azureFrontDoor", () => {
     expect(through(frontDoor, { ...HEADERS, "x-azure-fdid": capitals }).client?.ip).toBe(VISITOR);
   });
 
+  describe("with a list of IDs", () => {
+    const moving = azureFrontDoor({
+      trust: azureFrontDoorRanges,
+      profileId: [OTHER_PROFILE, PROFILE.toUpperCase()],
+    });
+
+    it.each([PROFILE, PROFILE.toUpperCase(), OTHER_PROFILE])(
+      "reads the address when the request has the ID %s",
+      (id) => {
+        const { client, codes } = through(moving, { ...HEADERS, "x-azure-fdid": id });
+        expect(client).toMatchObject({ ip: VISITOR, assurance: "WEAK" });
+        expect(codes).toEqual([]);
+      },
+    );
+
+    it.each<[string, string[]]>([
+      ["one that isn't in the list", ["99999999-1111-2222-3333-444444444444"]],
+      ["both in one header", [`${PROFILE}, ${OTHER_PROFILE}`]],
+      ["both, each in a header of its own", [PROFILE, OTHER_PROFILE]],
+      ["the same in two headers", [PROFILE, PROFILE]],
+      ["missing", []],
+    ])("gives nobody when the ID is %s", (_, ids) => {
+      const headers = new Headers(HEADERS);
+      headers.delete("x-azure-fdid");
+      for (const id of ids) headers.append("x-azure-fdid", id);
+      const { client, stoppedAt } = through(moving, headers);
+      expect(client).toBeUndefined();
+      expect(stoppedAt).toEqual({ proxy: "azure-front-door", reason: "OTHER_PROFILE" });
+    });
+
+    it("keeps the IDs it started with when the app changes its list later", () => {
+      const ids = [PROFILE];
+      const started = azureFrontDoor({ trust: azureFrontDoorRanges, profileId: ids });
+      ids[0] = OTHER_PROFILE;
+      expect(through(started, HEADERS).client?.ip).toBe(VISITOR);
+      const others = { ...HEADERS, "x-azure-fdid": OTHER_PROFILE };
+      expect(through(started, others).stoppedAt?.reason).toBe("OTHER_PROFILE");
+    });
+  });
+
   it.each([
     [undefined],
     [null],
@@ -100,6 +140,15 @@ describe("azureFrontDoor", () => {
     [`0${PROFILE}`],
     [`${PROFILE} `],
     [`{${PROFILE}}`],
+    [`${PROFILE},${OTHER_PROFILE}`],
+    [[]],
+    [["my-front-door", PROFILE]],
+    [[PROFILE, ""]],
+    [[PROFILE, undefined]],
+    [[PROFILE, [OTHER_PROFILE]]],
+    [[`${PROFILE},${OTHER_PROFILE}`]],
+    [[PROFILE, ` ${OTHER_PROFILE}`]],
+    [new Array(1).concat(PROFILE)],
   ])("refuses to start with %j as the profileId", (profileId) => {
     expect(() =>
       azureFrontDoor({ trust: azureFrontDoorRanges, profileId: profileId as never }),

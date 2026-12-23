@@ -23,6 +23,8 @@ test("every option compiles, and its name, its credential and its reason are kno
     name: "front-door",
   });
   azureFrontDoor({ trust: replaceableRanges(azureFrontDoorRanges), profileId });
+  azureFrontDoor({ trust: azureFrontDoorRanges, profileId: [profileId] as readonly string[] });
+  azureFrontDoor({ trust: azureFrontDoorRanges, profileId: profileId.split(",") });
   const withSecret = azureFrontDoor({ trust: [ipRanges(azureFrontDoorRanges), secret], profileId });
   expectTypeOf<NamesOfProxy<typeof withSecret>>().toEqualTypeOf<"azure-front-door">();
   expectTypeOf<
@@ -41,6 +43,8 @@ test("the list and the ID are required", () => {
   azureFrontDoor({ trust: azureFrontDoorRanges });
   // @ts-expect-error the ID from the environment, which can be missing
   azureFrontDoor({ trust: azureFrontDoorRanges, profileId: undefined as string | undefined });
+  // @ts-expect-error the same in a list
+  azureFrontDoor({ trust: azureFrontDoorRanges, profileId: [undefined as string | undefined] });
   // @ts-expect-error a misspelt option
   azureFrontDoor({ name: "cdn", profileId, trustt: azureFrontDoorRanges });
 });

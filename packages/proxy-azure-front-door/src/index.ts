@@ -44,8 +44,12 @@ export function azureFrontDoor<
      * would make their address `STRONG`.
      */
     readonly trust: C & CheckTrust<C>;
-    /** The Front Door ID of your profile, as its overview page in the Azure portal shows it. */
-    readonly profileId: string;
+    /**
+     * The Front Door ID of your profile, as its overview page in the Azure portal shows it. A list while
+     * you move from one profile to another, for example from Front Door (classic): a request may then
+     * carry any one of the IDs. Take the old ID out after the move.
+     */
+    readonly profileId: string | readonly string[];
     /**
      * Whether every request must come through this proxy, default true: a request that skips
      * it is then not fully trusted. With `false`, a range missing in `trust` returns the proxy's own
@@ -71,11 +75,12 @@ export function azureFrontDoor<
   RequestOfTrust<C>
 > {
   const { trust, profileId, required, treatAsStrong, name = "azure-front-door" } = options;
-  const ownId = typeof profileId === "string" ? profileId.toLowerCase() : "";
-  if (!PROFILE_ID.test(ownId))
+  const ids: unknown[] = Array.isArray(profileId) ? profileId : [profileId];
+  const ownIds = new Set(ids.map((id) => (typeof id === "string" ? id.toLowerCase() : "")));
+  if (ownIds.size === 0 || ![...ownIds].every((id) => PROFILE_ID.test(id)))
     throw new HopwalkConfigError(
       ConfigErrorCode.INVALID_OPTION,
-      `profileId of ${String(name)} is the Front Door ID of your profile, such as a0a0a0a0-bbbb-cccc-dddd-e1e1e1e1e1e1`,
+      `profileId of ${String(name)} is the Front Door ID of your profile, such as a0a0a0a0-bbbb-cccc-dddd-e1e1e1e1e1e1, or a list of one or more such IDs`,
     );
   return defineProxy({
     name: name as N,
@@ -94,7 +99,7 @@ export function azureFrontDoor<
     edge: true,
     required,
     read: (at) =>
-      at.value("x-azure-fdid")?.toLowerCase() === ownId
+      ownIds.has(at.value("x-azure-fdid")?.toLowerCase() ?? "")
         ? at.forwardedFor(1)
         : at.stop("OTHER_PROFILE"),
   });
