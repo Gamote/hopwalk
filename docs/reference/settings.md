@@ -392,7 +392,7 @@ If your proxy sends more than the secret, such as the word `Bearer` in front of 
 
 ### `credential`
 
-Recognizes a proxy by something else that only it can send, such as a client certificate or [a signature](../guides/write-a-proxy.md#check-a-secret). The first argument is a name for `describeSettings()`, and the second is your check, which must return exactly `true`.
+Recognizes a proxy by something else that only it can send, such as [a client certificate](../guides/write-a-proxy.md#check-a-client-certificate) or [a signature](../guides/write-a-proxy.md#check-a-secret). The first argument is a name for `describeSettings()`, and the second is your check, which must return exactly `true`.
 
 Never look up an address in a list there, as in `ranges.has(address)`. hopwalk takes a `credential` for proof and makes the address `STRONG`, but other customers of a CDN connect from the same addresses. Give the list to `trust` itself.
 
@@ -420,7 +420,7 @@ const hopwalk = new Hopwalk({
 });
 ```
 
-Check whose certificate it is, and not only that it is valid. [`authorized`](https://nodejs.org/api/tls.html#tlssocketauthorized) is `true` for every certificate from an authority that your server accepts, so another service with one from there could make up addresses as well.
+Check whose certificate it is, and not only that it is valid. [`authorized`](https://nodejs.org/api/tls.html#tlssocketauthorized) is `true` for every certificate from an authority that your server accepts, so another service with one from there could make up addresses as well. [Check a client certificate](../guides/write-a-proxy.md#check-a-client-certificate) has the whole example, with what your server needs.
 
 ### `exclusiveConnection`
 

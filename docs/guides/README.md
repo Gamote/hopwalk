@@ -9,7 +9,7 @@
 - [Keep a CDN's list up to date](keep-a-list-up-to-date.md): with a new version of the package, or while your app runs
 - [Testing](testing.md): send your app requests that look like the ones from your proxy
 - [Troubleshooting](troubleshooting.md): find out why an address is missing or wrong
-- [Write a proxy](write-a-proxy.md): check a secret, or read the address with your own code
+- [Write a proxy](write-a-proxy.md): check a secret or a certificate, or read the address with your own code
 
 ## How strong the address has to be
 

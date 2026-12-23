@@ -57,7 +57,54 @@ const hopwalk = new Hopwalk({ proxies: [gateway] });
 
 [`timingSafeEqual`](https://nodejs.org/api/crypto.html#cryptotimingsafeequala-b) compares without revealing how much of a guess was right. It throws when the two have different lengths, so the example compares those first. Always check that your key is there, because anyone can sign with an empty one.
 
-Whatever you check must be something that only your own proxy can send, like a secret that only the two of you know, or a client certificate made for your app. Your customer or profile ID at a CDN is no secret, and neither is a certificate that all customers of a CDN share.
+Whatever you check must be something that only your own proxy can send, like a secret that only the two of you know, or [a client certificate](#check-a-client-certificate) that only your proxy has. Your customer or profile ID at a CDN is no secret, and neither is a certificate that all customers of a CDN share.
+
+## Check a client certificate
+
+A proxy can also prove itself with a certificate that it shows when it connects to your app. This is often called mutual TLS, or mTLS. Your server has to ask for the certificate, and the check then looks at whose it is:
+
+```ts
+import { readFileSync } from "node:fs";
+import type { TLSSocket } from "node:tls";
+import { fastifyAdapter } from "@hopwalk/adapter-fastify";
+import Fastify, { type FastifyRequest } from "fastify";
+import { credential, Hopwalk, type HopwalkInput, proxy, requestType } from "hopwalk";
+
+const isGateway = ({ request }: HopwalkInput<FastifyRequest>) => {
+  const socket = request.raw.socket as TLSSocket;
+  return socket.authorized && socket.getPeerCertificate().subject.CN === "gateway";
+};
+
+const hopwalk = new Hopwalk({
+  requestType: requestType<FastifyRequest>(),
+  proxies: [
+    proxy({
+      name: "gateway",
+      trust: credential("client-certificate", isGateway),
+      reads: { forwardedFor: 1 },
+    }),
+  ],
+});
+const hopwalkFastify = fastifyAdapter(hopwalk);
+
+const app = Fastify({
+  https: {
+    key: readFileSync("app.key"),
+    cert: readFileSync("app.crt"),
+    ca: readFileSync("our-ca.crt"), // the authority that signs your own certificates
+    requestCert: true,
+  },
+});
+await app.register(hopwalkFastify);
+```
+
+In Express, the socket is `request.socket`, and [`https.createServer`](https://nodejs.org/api/https.html#httpscreateserveroptions-requestlistener) takes the four options. In nginx, [`proxy_ssl_certificate`](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_ssl_certificate) and `proxy_ssl_certificate_key` name the certificate that it shows your app.
+
+With `requestCert`, your server [refuses every connection](https://nodejs.org/api/tls.html#tlscreateserveroptions-secureconnectionlistener) without a certificate from the authority in `ca`. That alone isn't enough for an address. If your billing service has a certificate from the same authority, it gets in as well, and could send your app any address it likes. So the check asks for the name too. It still needs `authorized`, because with `rejectUnauthorized: false` your server also lets in certificates that people made themselves, and anyone can write `gateway` into one.
+
+Some certificates have no common name, which is what `CN` stands for. Compare `getPeerCertificate().subjectaltname` with `"DNS:gateway"` then.
+
+Node knows the certificate only while the connection is open. If you need the address later, for a line in your log when the request is over, call `resolve` once in an `onRequest` hook. hopwalk keeps the result for the request.
 
 ## Read the address with your own code
 
