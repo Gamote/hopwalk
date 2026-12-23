@@ -54,3 +54,37 @@ Your limiter may have a list of its own for addresses without a limit, such as `
 A login package can have a limit of its own that doesn't ask hopwalk. [Give other tools the address](give-other-tools-the-address.md#better-auth) shows what to do for better-auth.
 
 Behind a CDN, someone with an account there may get around a limit on a `WEAK` address. If that matters to you, [make the address `STRONG`](../setups/cloudflare.md#make-cloudflares-address-strong) first.
+
+## Leave out search engines
+
+A limit can also stop Googlebot, which reads your pages for Google's search. Don't recognize it by its `User-Agent`, because anyone can send that. Google publishes [the addresses that it comes from](https://developers.google.com/crawling/docs/crawlers-fetchers/verify-google-requests), and this function looks for the visitor there:
+
+```ts
+// google-crawlers.ts
+import { readFileSync } from "node:fs";
+import { type ClientAddress, ipRanges } from "hopwalk";
+
+interface GoogleList {
+  prefixes: { ipv4Prefix?: string; ipv6Prefix?: string }[];
+}
+
+// from https://developers.google.com/static/crawling/ipranges/common-crawlers.json
+const list: GoogleList = JSON.parse(readFileSync("common-crawlers.json", "utf8"));
+const googleCrawlers = ipRanges(
+  list.prefixes.flatMap(({ ipv4Prefix, ipv6Prefix }) => ipv4Prefix ?? ipv6Prefix ?? []),
+);
+
+export function isGoogleCrawler({ visitor }: ClientAddress) {
+  return visitor !== undefined && googleCrawlers.has(visitor.ip);
+}
+```
+
+Give it to your limiter. In `@fastify/rate-limit` that is `allowList: (request) => isGoogleCrawler(hopwalkFastify.resolve(request))`, and in `express-rate-limit` it is `skip: (req) => isGoogleCrawler(hopwalkExpress.resolve(req))`.
+
+Google changes this list, so download it again whenever you build your app. [Keep a CDN's list up to date](keep-a-list-up-to-date.md) shows how to do that while the app runs, and `replaceableRanges` takes this list as well.
+
+Google has other lists beside this one. Don't leave out those with `user-triggered` in their name, because anyone can make Google send such a request. The same page describes a check by host name, where you should accept only `googlebot.com` and `google.com`. It also names `googleusercontent.com`, but a server that anyone can rent from Google has a name like that too.
+
+Bing publishes [a list](https://www.bing.com/toolbox/bingbot.json) of the same form.
+
+This is good enough for a limit. It doesn't prove who somebody is when the address is `WEAK`, so don't show a search engine anything that others must not see.
