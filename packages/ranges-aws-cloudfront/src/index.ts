@@ -1,5 +1,5 @@
 /** The day the list was taken from https://ip-ranges.amazonaws.com/ip-ranges.json. */
-export const awsCloudfrontRangesAsOf = "2026-12-20";
+export const awsCloudfrontRangesAsOf: string = "2026-12-20";
 
 /**
  * The ranges from which CloudFront connects to an origin, the service `CLOUDFRONT_ORIGIN_FACING` in
@@ -7,7 +7,7 @@ export const awsCloudfrontRangesAsOf = "2026-12-20";
  * traffic leaves from them, so a proxy trusted on them alone is `WEAK`. A range AWS adds later fails
  * the check until the list is updated.
  */
-export const awsCloudfrontRanges = [
+export const awsCloudfrontRanges: readonly string[] = [
   "130.176.88.0/21",
   "54.239.134.0/23",
   "52.82.134.0/23",
@@ -97,4 +97,4 @@ export const awsCloudfrontRanges = [
   "2600:1f16:1923:3000::/56",
   "2600:1f1c:da:600::/56",
   "2600:1f13:417:4d00::/56",
-] as const;
+];

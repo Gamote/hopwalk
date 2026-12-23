@@ -155,8 +155,11 @@ async function update(
   const inOrder = [false, true].flatMap((isV6) => ranges.filter((r) => r.includes(":") === isV6));
   const source = `packages/${folder}/src/index.ts`;
   const newSource = await edited(source, [
-    [/(?<=RangesAsOf = ")[^"]+/, today],
-    [/(?<=Ranges = \[\n)[^\]]+/, inOrder.map((range) => `  "${range}",\n`).join("")],
+    [/(?<=RangesAsOf: string = ")[^"]+/, today],
+    [
+      /(?<=Ranges: readonly string\[\] = \[\n)[^\]]+/,
+      inOrder.map((range) => `  "${range}",\n`).join(""),
+    ],
   ]);
   const test = `packages/${folder}/src/index.test.ts`;
   const newTest = await edited(test, [[/(?<=toHaveLength\()\d+/, String(ranges.length)]]);

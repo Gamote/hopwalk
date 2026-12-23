@@ -1,12 +1,12 @@
 /** The day the list was taken from https://api.fastly.com/public-ip-list. */
-export const fastlyRangesAsOf = "2026-12-20";
+export const fastlyRangesAsOf: string = "2026-12-20";
 
 /**
  * Fastly's published ranges, IPv4 then IPv6, as of `fastlyRangesAsOf`. Shared: every Fastly customer's
  * traffic leaves from them, so a proxy trusted on them alone is `WEAK`. A range Fastly adds later
  * fails the check until the list is updated.
  */
-export const fastlyRanges = [
+export const fastlyRanges: readonly string[] = [
   "23.235.32.0/20",
   "43.249.72.0/22",
   "90.98.0.0/17",
@@ -31,4 +31,4 @@ export const fastlyRanges = [
   "2a04:4e40::/32",
   "2a04:4e42::/31",
   "2a04:4e44::/32",
-] as const;
+];

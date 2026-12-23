@@ -1,5 +1,5 @@
 /** The day the list was taken from https://www.microsoft.com/en-us/download/details.aspx?id=56519. */
-export const azureFrontDoorRangesAsOf = "2026-12-22";
+export const azureFrontDoorRangesAsOf: string = "2026-12-22";
 
 /**
  * The ranges from which Front Door connects to an origin, the service tag `AzureFrontDoor.Backend` in
@@ -7,7 +7,7 @@ export const azureFrontDoorRangesAsOf = "2026-12-22";
  * every Front Door customer's traffic leaves from them, so a proxy trusted on them alone is `WEAK`. A
  * range Microsoft adds later fails the check until the list is updated.
  */
-export const azureFrontDoorRanges = [
+export const azureFrontDoorRanges: readonly string[] = [
   "4.153.250.0/29",
   "4.153.250.8/31",
   "4.166.36.192/29",
@@ -257,4 +257,4 @@ export const azureFrontDoorRanges = [
   "2603:1050:403::5c0/123",
   "2a01:111:20a::/48",
   "2a01:111:2050::/44",
-] as const;
+];

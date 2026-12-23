@@ -1,12 +1,12 @@
 /** The day the list was taken from https://www.cloudflare.com/ips-v4 and https://www.cloudflare.com/ips-v6. */
-export const cloudflareRangesAsOf = "2026-12-16";
+export const cloudflareRangesAsOf: string = "2026-12-16";
 
 /**
  * Cloudflare's published ranges, IPv4 then IPv6, as of `cloudflareRangesAsOf`. Shared: every Cloudflare
  * customer's traffic leaves from them, so a proxy trusted on them alone is `WEAK`. A range Cloudflare
  * adds later fails the check until the list is updated.
  */
-export const cloudflareRanges = [
+export const cloudflareRanges: readonly string[] = [
   "173.245.48.0/20",
   "103.21.244.0/22",
   "103.22.200.0/22",
@@ -29,4 +29,4 @@ export const cloudflareRanges = [
   "2405:8100::/32",
   "2a06:98c0::/29",
   "2c0f:f248::/32",
-] as const;
+];
