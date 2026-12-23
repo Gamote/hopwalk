@@ -44,4 +44,4 @@ Something else:
 
 ## AWS Lambda, Netlify, Vercel and Cloudflare Workers
 
-These platforms call your code with a request, so there is nothing to register. Choose your setup has a complete example for each: [AWS Lambda](../setups/aws-lambda.md), [Netlify](../setups/netlify.md), [Vercel](../setups/vercel.md) and [Cloudflare Workers](../setups/cloudflare-workers.md).
+These platforms call your code with a request, so there is nothing to register. Two of them can also run a server of your own, and there you register the package for your framework as usual: [Lambda Web Functions](../setups/aws-lambda.md#web-functions) and [Netlify Server](../setups/netlify.md#netlify-server). Choose your setup has a complete example for each: [AWS Lambda](../setups/aws-lambda.md), [Netlify](../setups/netlify.md), [Vercel](../setups/vercel.md) and [Cloudflare Workers](../setups/cloudflare-workers.md).

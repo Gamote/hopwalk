@@ -1,5 +1,7 @@
 # AWS Lambda
 
+Lambda has two kinds of function. In one, your code has a `handler` that gets an event. In the other, a [Web Function](https://docs.aws.amazon.com/lambda/latest/dg/web-functions.html), Lambda runs your web server as it is, such as one with Fastify. For that kind, go to [Web Functions](#web-functions). The rest of this page is for a `handler`.
+
 ```sh
 pnpm add hopwalk @hopwalk/adapter-aws-lambda
 ```
@@ -99,3 +101,49 @@ export const hopwalk = new Hopwalk({
 A function URL and an HTTP API have the address [in `http`](https://docs.aws.amazon.com/lambda/latest/dg/urls-invocation.html#urls-payloads), a REST API has it in `identity`. The adapter [writes the header anew](https://github.com/aws/aws-lambda-web-adapter/blob/main/src/lib.rs) on every request, so a visitor can't send their own. The address is `WEAK`, as on Lambda without the adapter.
 
 The event of a load balancer has no such field, and you get no address. Use [`awsAlb`](#a-load-balancer-that-calls-your-function) with `trust: specialRanges.loopback` there.
+
+## Web Functions
+
+A Web Function has no event, so you need the package for [your framework](../frameworks/README.md) and not `@hopwalk/adapter-aws-lambda`. Lambda calls your server and [adds the visitor's address](https://docs.aws.amazon.com/lambda/latest/dg/web-functions-http.html) as the last one in `X-Forwarded-For`:
+
+```ts
+import { Assurance, Hopwalk, ipRanges, proxy, specialRanges } from "hopwalk";
+
+const hopwalk = new Hopwalk({
+  proxies: [
+    proxy({
+      name: "lambda",
+      trust: ipRanges([specialRanges.linkLocal, specialRanges.privateIpv4]),
+      reads: { forwardedFor: 1 },
+      edge: true,
+    }),
+  ],
+  minimumAssurance: Assurance.WEAK,
+});
+```
+
+AWS doesn't say which address Lambda connects from, so the two sets in `trust` are a guess, and these settings haven't been tried on AWS. [Log the address](README.md#find-the-addresses-of-your-proxy) and keep only the set that it belongs to. If it is in neither, there is no visitor until you add its set, for example `specialRanges.sharedAddressSpace`. Then [send a made-up address](another-proxy.md#send-a-made-up-address).
+
+The address is `WEAK`. AWS says that a Web Function [takes no direct connections](https://docs.aws.amazon.com/lambda/latest/dg/web-functions-networking.html). If you rely on that, add `treatAsStrong: "only Lambda connects to this app"` to the proxy, and leave `minimumAssurance` out.
+
+Visitors can reach a Web Function [only with `https`](https://docs.aws.amazon.com/lambda/latest/dg/web-functions-runtimes.html), so your app needs no redirect. AWS doesn't mention `X-Forwarded-Proto`, and one that arrives can be the visitor's own, so `protocol` isn't in the settings. If a package asks for [`request.protocol`](../guides/http-or-https.md), say it yourself with `defineProxy`:
+
+```ts
+import { Assurance, defineProxy, Hopwalk, ipRanges, specialRanges } from "hopwalk";
+
+const hopwalk = new Hopwalk({
+  proxies: [
+    defineProxy({
+      name: "lambda",
+      trust: ipRanges([specialRanges.linkLocal, specialRanges.privateIpv4]),
+      reads: { forwardedFor: 1 },
+      edge: true,
+      read: (at) => at.forwardedFor(1),
+      protocol: () => "https",
+    }),
+  ],
+  minimumAssurance: Assurance.WEAK,
+});
+```
+
+With CloudFront in front, the last address is CloudFront's. Leave `edge: true` out here, and put [the proxy for CloudFront](cloudfront.md#straight-to-your-app) second in the list, without its `protocol`. The Web Function's own address stays open to everyone, [unless you close it](https://docs.aws.amazon.com/lambda/latest/dg/web-functions-endpoint-access-control.html#web-functions-endpoint-access-control-cloudfront), but hopwalk gives no address for a request that didn't come through CloudFront.
