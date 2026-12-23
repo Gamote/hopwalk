@@ -502,6 +502,7 @@ describe("mistakes in hosts", () => {
     ["a star in the middle", ["shop.*.example"], "* stands alone, or for the first part"],
     ["a star for a part of a part", ["*shop.example"], "* stands alone, or for the first part"],
     ["a star with a port", ["*:3000"], "* stands alone, or for the first part"],
+    ["a star before an address", ["*.[::1]"], "* stands alone, or for the first part"],
     ["a dot in place of the star", [".shops.example"], 'write "*.shops.example"'],
     [
       "an address without brackets",
