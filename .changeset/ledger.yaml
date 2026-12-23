@@ -1,6 +1,136 @@
+"@hopwalk/adapter-aws-lambda@0.2.0":
+  dir: packages/adapter-aws-lambda
+  intents:
+    - broken-checks-stop
+    - closed-lists-stay
+    - own-code-finds
+    - plain-wires-talk
+    - true-roads-continue
+    - twin-doors-close
+"@hopwalk/adapter-express@0.2.0":
+  dir: packages/adapter-express
+  intents:
+    - broken-checks-stop
+    - calm-steps-count
+    - closed-lists-stay
+    - first-calls-wait
+    - open-lists-close
+    - own-code-finds
+    - plain-wires-talk
+    - true-roads-continue
+    - twin-doors-close
+    - two-names-agree
+"@hopwalk/adapter-fastify@0.2.0":
+  dir: packages/adapter-fastify
+  intents:
+    - broken-checks-stop
+    - calm-steps-count
+    - closed-lists-stay
+    - first-calls-wait
+    - open-lists-close
+    - own-code-finds
+    - plain-wires-talk
+    - true-roads-continue
+    - twin-doors-close
+    - two-names-agree
+"@hopwalk/adapter-hono@0.1.0":
+  dir: packages/adapter-hono
+  intents:
+    - three-homes-open
+    - two-names-agree
+"@hopwalk/adapter-koa@0.1.0":
+  dir: packages/adapter-koa
+  intents:
+    - calm-cookies-pass
+    - two-names-agree
+"@hopwalk/adapter-node@0.2.0":
+  dir: packages/adapter-node
+  intents:
+    - broken-checks-stop
+    - closed-lists-stay
+    - inner-calls-count
+    - own-code-finds
+    - plain-wires-talk
+    - true-roads-continue
+    - twin-doors-close
+    - two-names-agree
+"@hopwalk/proxy-aws-alb@0.2.0":
+  dir: packages/proxy-aws-alb
+  intents:
+    - broken-checks-stop
+    - closed-lists-stay
+    - late-parcels-arrive
+    - many-steps-one
+    - own-code-finds
+    - plain-wires-talk
+    - true-roads-continue
+    - twin-doors-close
+"@hopwalk/proxy-azure-front-door@0.1.0":
+  dir: packages/proxy-azure-front-door
+  intents:
+    - named-doors-open
+    - own-doors-count
+"@hopwalk/proxy-cloudflare@0.2.0":
+  dir: packages/proxy-cloudflare
+  intents:
+    - broken-checks-stop
+    - closed-lists-stay
+    - own-code-finds
+    - plain-wires-talk
+    - true-roads-continue
+    - twin-doors-close
+"@hopwalk/ranges-aws-cloudfront@0.1.1":
+  dir: packages/ranges-aws-cloudfront
+  intents:
+    - wide-lists-fit
+"@hopwalk/ranges-azure-front-door@0.1.0":
+  dir: packages/ranges-azure-front-door
+  intents:
+    - front-doors-open
+"@hopwalk/ranges-cloudflare@0.1.1":
+  dir: packages/ranges-cloudflare
+  intents:
+    - wide-lists-fit
+"@hopwalk/ranges-fastly@0.1.1":
+  dir: packages/ranges-fastly
+  intents:
+    - wide-lists-fit
 hopwalk@0.1.1:
   dir: packages/hopwalk
   intents:
     - new-trees-look
     - sharp-eggs-wash
     - wet-foxes-deny
+hopwalk@0.2.0:
+  dir: packages/hopwalk
+  intents:
+    - brave-tags-return
+    - broken-checks-stop
+    - calm-steps-count
+    - closed-lists-stay
+    - empty-texts-count
+    - fair-keys-count
+    - first-calls-wait
+    - fresh-lists-arrive
+    - kind-links-lead
+    - late-bells-repeat
+    - late-parcels-arrive
+    - lost-doors-speak
+    - lost-letters-return
+    - many-steps-one
+    - named-doors-open
+    - neat-hats-trade
+    - one-word-asks
+    - open-gates-ask
+    - open-lists-close
+    - own-code-finds
+    - plain-lines-point
+    - plain-wires-talk
+    - quiet-keys-travel
+    - quiet-owls-look
+    - quiet-parts-speak
+    - short-chains-tell
+    - tidy-names-help
+    - true-roads-continue
+    - twin-doors-close
+    - two-ways-meet

@@ -1,6 +1,6 @@
 {
   "name": "@hopwalk/ranges-aws-cloudfront",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The IP ranges from which AWS CloudFront connects to your server, for hopwalk and for anything else that needs them.",
   "keywords": [
     "hopwalk",

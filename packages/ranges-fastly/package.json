@@ -1,6 +1,6 @@
 {
   "name": "@hopwalk/ranges-fastly",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Fastly's published IP ranges, for hopwalk and for anything else that needs them.",
   "keywords": [
     "hopwalk",
