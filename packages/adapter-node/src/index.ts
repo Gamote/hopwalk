@@ -62,7 +62,10 @@ function listensOnUnixSocket(socket: object): boolean {
   }
 }
 
-/** Fetch's `get` over Node's raw header lines, indexed on the first read. */
+/**
+ * Fetch's `get` over Node's raw header lines, indexed on the first read. HTTP/2 has the name of the site in
+ * `:authority`, which `Host` stands for here. A visitor can send both, and then two that differ are both given.
+ */
 function rawHeadersSource(rawHeaders: readonly string[]): HeaderSource {
   let lines: Map<string, string[]> | undefined;
   return {
@@ -79,7 +82,11 @@ function rawHeadersSource(rawHeaders: readonly string[]): HeaderSource {
           else values.push(value);
         }
       }
-      return lines.get(name.toLowerCase())?.join(", ") ?? null;
+      const asked = name.toLowerCase();
+      const values = lines.get(asked);
+      const authority = asked === "host" ? lines.get(":authority") : undefined;
+      if (authority === undefined) return values?.join(", ") ?? null;
+      return [...new Set([...authority, ...(values ?? [])])].join(", ");
     },
   };
 }

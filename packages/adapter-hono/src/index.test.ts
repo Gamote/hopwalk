@@ -96,6 +96,22 @@ describe("the connection on each runtime", () => {
   });
 
   it.each([
+    ["the header", { host: "shop.example" }, "shop.example"],
+    ["the address of the request over HTTP/2, where Deno gives no header", {}, "app.test:8443"],
+  ])("has the name of the site on Deno from %s", async (_, sent, expected) => {
+    const hosts: unknown[] = [];
+    const check = credential("any", ({ headers }) => hosts.push(headers.get("Host")) > 0);
+    const gateway = proxy({ name: "gateway", trust: check, reads: { header: "x-client" } });
+    const adapter = honoAdapter(new Hopwalk({ proxies: [gateway] }));
+    const app = new Hono();
+    app.use(adapter);
+    app.get("/", (c) => c.text(adapter.resolve(c).stoppedAt?.reason ?? ""));
+    const request = new Request("https://app.test:8443/?a=@b", { headers: sent });
+    await app.fetch(request, deno("tcp", "192.0.2.1"));
+    expect(hosts).toEqual([expected]);
+  });
+
+  it.each([
     ["nothing", undefined],
     ["null", null],
     ["the bindings of a platform", { KEY: "value" }],

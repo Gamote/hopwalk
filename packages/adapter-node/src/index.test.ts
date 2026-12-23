@@ -2,9 +2,11 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
+import http2 from "node:http2";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { text } from "node:stream/consumers";
 import Fastify from "fastify";
 import {
   credential,
@@ -75,6 +77,28 @@ describe("nodeInput on a real socket", () => {
       connection: { kind: "TCP", address: "127.0.0.1" },
       headers: { "x-test": "a, b", "user-agent": "one, two", absent: null, "x-empty": "" },
     });
+  });
+
+  it.each([
+    ["HTTP/2", { ":authority": "shop.example" }, "shop.example"],
+    ["HTTP/2, with Host in its place", { host: "shop.example" }, "shop.example"],
+    ["both, the same", { ":authority": "shop.example", host: "shop.example" }, "shop.example"],
+    [
+      "both, and they disagree",
+      { ":authority": "shop.example", host: "evil.example" },
+      "shop.example, evil.example",
+    ],
+  ])("gives the name of the site as Host: %s", async (_, sent, expected) => {
+    const server = http2.createServer((req, res) => {
+      const { headers, connection } = nodeInput(req);
+      res.end(JSON.stringify([headers.get("Host"), connection]));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const client = http2.connect(`http://127.0.0.1:${(server.address() as net.AddressInfo).port}`);
+    const body = await text(client.request({ ":path": "/", ...sent }));
+    client.close();
+    server.close();
+    expect(JSON.parse(body)).toEqual([expected, { kind: "TCP", address: "127.0.0.1" }]);
   });
 
   it("leaves out a trailer, which a visitor sends after the body and no proxy checks", async () => {

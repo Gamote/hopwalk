@@ -19,7 +19,7 @@ import {
 export interface HonoContextLike {
   /** What the app passed to `app.fetch` as the second argument. */
   readonly env: unknown;
-  readonly req: { readonly raw: { readonly headers: HeaderSource } };
+  readonly req: { readonly raw: { readonly headers: HeaderSource; readonly url?: string } };
 }
 
 type HonoCompatible<Req> = unknown extends Req
@@ -143,10 +143,21 @@ function bunInput(request: HonoContextLike["req"]["raw"], server: BunServerLike)
 }
 
 function denoInput(request: HonoContextLike["req"]["raw"], info: DenoServeInfoLike): HopwalkInput {
-  const { headers } = request;
+  const headers = withHost(request);
   const { transport, hostname } = info.remoteAddr;
   if (transport === "unix") return { connection: { kind: ConnectionKind.UNIX_SOCKET }, headers };
   if (transport !== "tcp") return unreadableInput();
   // Without a protocol: Deno tells it only in request.url, where a visitor can write it.
   return { connection: { kind: ConnectionKind.TCP, address: hostname }, headers };
+}
+
+/** For a request over HTTP/2, Deno gives the name of the site only in its address. */
+function withHost({ headers, url = "" }: HonoContextLike["req"]["raw"]): HeaderSource {
+  return {
+    get(name: string): string | null {
+      const value = headers.get(name);
+      if (value !== null || name.toLowerCase() !== "host") return value;
+      return /^https?:\/\/(?:[^/?#]*@)?([^/?#]+)/i.exec(url)?.[1] ?? null;
+    },
+  };
 }
