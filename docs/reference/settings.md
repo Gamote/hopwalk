@@ -375,7 +375,7 @@ const hopwalk = new Hopwalk({
 });
 ```
 
-To change the secret while your app is in use, give it the new one and the old one as a list, `[process.env.NGINX_SECRET, process.env.OLD_NGINX_SECRET]`. A request with either of them passes. hopwalk skips those that are missing, so the line can stay when the old secret is gone.
+To change the secret while your app is in use, give it the new one and the old one as a list, `[process.env.NGINX_SECRET, process.env.OLD_NGINX_SECRET]`. A request with either of them passes. hopwalk skips those that are missing, so the line can stay when the old secret is gone. Spaces and line ends around a secret don't count, so one that your app reads from a file works too.
 
 If there is no secret at all, nobody passes, and a proxy with `required: false` counts as required, although `describeSettings()` says otherwise. Your app and its build still run, and you get the warning [`SECRET_MISSING`](codes.md#warnings) with the first request that needs the secret. One with fewer than 12 characters works, with the warning `SECRET_TOO_SHORT`.
 

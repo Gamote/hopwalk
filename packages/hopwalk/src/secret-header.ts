@@ -14,10 +14,11 @@ const problems = new WeakMap<AnyCredential, "SECRET_MISSING" | "SECRET_TOO_SHORT
  * For `trust`: the proxy proves itself with a secret that it sends in this header on every request. Only
  * the proxy and the app may know it, and the proxy has to overwrite what a visitor sends under the name.
  *
- * With a list, each secret in it counts, so that a new one can replace an old one while the app runs. A
- * missing or empty secret is never accepted: without any other, nobody is trusted, a proxy with
- * `required: false` is required, and the warning `SECRET_MISSING` says so at the first request that needs
- * the secret. One with fewer than 12 characters works, with the warning `SECRET_TOO_SHORT`.
+ * With a list, each secret in it counts, so that a new one can replace an old one while the app runs.
+ * Spaces and line ends around a secret don't count. A missing or empty secret is never accepted: without
+ * any other, nobody is trusted, a proxy with `required: false` is required, and the warning
+ * `SECRET_MISSING` says so at the first request that needs the secret. One with fewer than 12 characters
+ * works, with the warning `SECRET_TOO_SHORT`.
  */
 export function secretHeader<const H extends string>(
   header: H,
@@ -36,9 +37,11 @@ export function secretHeader<const H extends string>(
       ConfigErrorCode.INVALID_TRUST,
       `the secret for ${header} must be text, or a list of texts`,
     );
-  const secrets = texts.filter((text) => text !== "");
+  // A file often ends with a line end, which no header can carry there. Most servers also take spaces off a
+  // header's value, but not all do, so the check takes them off what was sent as well.
+  const secrets = texts.map((text) => text.trim()).filter((text) => text !== "");
   const made = credential(header, ({ headers }) => {
-    const sent = headers.get(header) ?? "";
+    const sent = (headers.get(header) ?? "").trim();
     return secrets.map((known) => isSame(sent, known)).includes(true);
   });
   if (secrets.length === 0) problems.set(made, WarningCode.SECRET_MISSING);

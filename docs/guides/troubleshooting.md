@@ -67,7 +67,7 @@ The address that hopwalk had reached didn't match the proxy's `trust`. You find 
 
 If it is your own or a stranger's, the request went around the proxy. On your own machine, [leave the proxies out](../getting-started.md#4-write-your-own-settings). In production, block that path, for example in your firewall.
 
-If it belongs to the proxy, its range is missing from `trust`, and [this section](../setups/README.md#find-the-addresses-of-your-proxy) shows how to find it. When `trust` also checks a secret, the secret is missing or wrong. One that your app reads from a file can be wrong because of the line end behind it.
+If it belongs to the proxy, its range is missing from `trust`, and [this section](../setups/README.md#find-the-addresses-of-your-proxy) shows how to find it. When `trust` also checks a secret, the secret is missing or wrong.
 
 If it belongs to another proxy, that one is missing from your list, or the order is wrong. The proxy nearest to your app comes first.
 
