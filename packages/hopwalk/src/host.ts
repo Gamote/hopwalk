@@ -71,8 +71,9 @@ function findHost(state: RequestState, used: readonly ProxyDef[]): Found {
 }
 
 /**
- * The name that a proxy added to a header. Those of the proxies nearer to the app stand after it, and what a
- * visitor wrote stands before it.
+ * The name that a proxy wrote into a header. Those of the proxies nearer to the app stand after it. With more
+ * names than these proxies write there is none: a proxy that copies `Host` also copies a comma in it, so the
+ * last name can be the visitor's own as well as the proxy's.
  */
 function nameIn(
   state: RequestState,
@@ -83,9 +84,14 @@ function nameIn(
   if (text === null) return { problem: `${header} didn't come` };
   const names = text.split(",").map((name) => name.trim());
   const writers = nearer.filter(({ reads }) => reads.host === header).map(({ name }) => name);
-  const own = names.at(-1 - writers.length);
-  if (own !== undefined) return { text: own, where: header };
+  const expected = writers.length + 1;
+  const [own] = names;
+  if (own !== undefined && names.length === expected) return { text: own, where: header };
+  if (names.length > expected)
+    return {
+      problem: `${header} has ${names.length} names, and your settings expect ${expected}. Either the visitor wrote one too, or a proxy adds one whose reads have no host`,
+    };
   return {
-    problem: `${header} has ${names.length} of ${writers.length + 1} names. Take host out of the reads of ${[...new Set(writers)].map((name) => `"${name}"`).join(" and ")} if it passes this header on`,
+    problem: `${header} has ${names.length} of ${expected} names. Take host out of the reads of ${[...new Set(writers)].map((name) => `"${name}"`).join(" and ")} if it passes this header on`,
   };
 }

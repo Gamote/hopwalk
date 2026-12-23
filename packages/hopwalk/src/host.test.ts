@@ -176,20 +176,11 @@ describe("where the name comes from", () => {
       undefined,
     ],
     [
-      "the last name in that header, since the visitor wrote the first ones",
+      "nowhere, when a proxy copied a Host with a comma into that header",
       {
         proxies: [gateway],
         from: tcp(GATEWAY),
-        headers: { [REPORTED]: "shop.de, evil.example, shop.example" },
-      },
-      "shop.example",
-    ],
-    [
-      "nowhere, when the last name is none of the app's",
-      {
-        proxies: [gateway],
-        from: tcp(GATEWAY),
-        headers: { [REPORTED]: "shop.example, evil.example" },
+        headers: { [REPORTED]: "x,shop.example" },
       },
       undefined,
     ],
@@ -221,9 +212,18 @@ describe("where the name comes from", () => {
       {
         proxies: [gateway, edge],
         from: tcp(GATEWAY),
-        headers: { ...viaBoth, [REPORTED]: "evil.example, shop.de, edge.internal" },
+        headers: { ...viaBoth, [REPORTED]: "shop.de, edge.internal" },
       },
       "shop.de",
+    ],
+    [
+      "nowhere, when there are more names than these two add",
+      {
+        proxies: [gateway, edge],
+        from: tcp(GATEWAY),
+        headers: { ...viaBoth, [REPORTED]: "shop.example, shop.de, edge.internal" },
+      },
+      undefined,
     ],
     [
       "nowhere, when the inner one replaced what the outer one wrote",
@@ -356,7 +356,7 @@ describe("where the name comes from", () => {
 
   it("takes any name for *, also there", () => {
     const sent = { proxies: [gateway], from: tcp(GATEWAY), hosts: ["*"] };
-    const names = { host: "app.internal", [REPORTED]: "evil.example, Anna.example" };
+    const names = { host: "app.internal", [REPORTED]: "Anna.example" };
     expect(hostFor({ ...sent, headers: { "x-forwarded-for": VISITOR, ...names } })).toBe(
       "anna.example",
     );
@@ -449,6 +449,11 @@ describe("explain() on the name", () => {
         headers: { "x-forwarded-for": `${VISITOR}, ${EDGE}`, [REPORTED]: "shop.de" },
       },
       'none via edge, because x-forwarded-host has 1 of 2 names. Take host out of the reads of "gateway" if it passes this header on',
+    ],
+    [
+      "too many names",
+      { proxies: [gateway], from: tcp(GATEWAY), headers: { [REPORTED]: "shop.de, shop.example" } },
+      "none via gateway, because x-forwarded-host has 2 names, and your settings expect 1. Either the visitor wrote one too, or a proxy adds one whose reads have no host",
     ],
     [
       "a name that the app doesn't have",

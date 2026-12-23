@@ -105,11 +105,11 @@ const hopwalk = new Hopwalk({
 });
 ```
 
-Name only a header that this proxy writes on every request. nginx and HAProxy pass on the `X-Forwarded-Host` that a visitor sent, until you set it there. [Caddy](https://caddyserver.com/docs/caddyfile/options#trusted-proxies) and [Traefik](https://doc.traefik.io/traefik/reference/install-configuration/entrypoints/) do so for everyone whose headers you let them trust. A visitor could then choose between your names, whatever they asked your proxy for, and with `"*"` they could choose any name. Apache adds its value after the visitor's, which is fine, because hopwalk reads the last one.
+Name only a header that this proxy writes on every request. nginx and HAProxy pass on the `X-Forwarded-Host` that a visitor sent, until you set it there. [Caddy](https://caddyserver.com/docs/caddyfile/options#trusted-proxies) and [Traefik](https://doc.traefik.io/traefik/reference/install-configuration/entrypoints/) do so for everyone whose headers you let them trust. A visitor could then choose between your names, whatever they asked your proxy for, and with `"*"` they could choose any name. Apache adds its name after one that a visitor sent. hopwalk can't tell the two apart, so whoever sends this header gets no `host`, and nobody else notices.
 
 A proxy that you read with [`forwarded: 1`](../reference/settings.md#the-standard-forwarded-header) needs no `host`. If its entry has one, hopwalk takes the name from there.
 
-With several proxies, the name comes from the outermost one that says it, because that one saw what the visitor asked for. If none does, it is the `Host` that reached your app. That is also what you get for somebody who went around your proxy.
+With several proxies, the name comes from the outermost one that says it, because that one saw what the visitor asked for. If more than one adds a name to the same header, each of them needs `host`, since hopwalk counts the names. A proxy that only passes the header on must not have it, or a visitor could add the name that hopwalk then misses. If no proxy says the name, it is the `Host` that reached your app. That is also what you get for somebody who went around your proxy.
 
 ## When `host` is `undefined`
 
@@ -119,6 +119,7 @@ The line `host` in [`explain()`](../reference/result.md#explain) says why:
 - `hosts has shop.example without the port 8443` means that your visitors see a port in the address bar. Write `shop.example:8443` into `hosts`. On your own computer that is often `localhost:3000`.
 - `x-forwarded-host didn't come` means that the proxy doesn't write this header. Take `host` out of its `reads`, or let the proxy write it.
 - `x-forwarded-host has 1 of 2 names` means that two of your proxies have this header as `host`, and only one name arrived. If the nearer one passes the header on, take `host` out of its `reads`. If it overwrites the header, the visitor's name is lost, so let it pass the header on.
+- `x-forwarded-host has 2 names, and your settings expect 1` means that the visitor sent this header as well, or that one more of your proxies adds a name. That one needs `host` in its `reads` too.
 
 ## What stays as it is
 

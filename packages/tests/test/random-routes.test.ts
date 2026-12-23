@@ -128,7 +128,14 @@ const PIECES = [
   `by="`,
   "=",
 ];
-const UNSAFE_HOSTS = [`a", for=${FAKED}`, `a;for=${FAKED}`, `a, for=${FAKED}`, "a\\"];
+const UNSAFE_HOSTS = [
+  `a", for=${FAKED}`,
+  `a;for=${FAKED}`,
+  `a, for=${FAKED}`,
+  "a\\",
+  'a"',
+  "x,shop.de",
+];
 /** What a visitor asks for, and what hopwalk makes of it with these names in its settings. */
 const OWN_NAMES = ["shop.example", "*.shops.example", "shop.de"];
 const SAFE_HOSTS: readonly (readonly [string, string | undefined])[] = [
@@ -156,6 +163,9 @@ function send(places: readonly Place[], random: ReturnType<typeof numbers>) {
     if (header !== undefined) headers.set(header, FAKED);
     if (names !== undefined && names !== "x-forwarded-host") headers.set(names, "shop.de");
   }
+  // Some proxies add their name after the visitor's, and others write it in its place.
+  const addsName = random.chance(0.3);
+  if (!addsName) headers.delete("x-forwarded-host");
   let address = VISITOR;
   for (const machine of places.flatMap(({ used }) => used).reverse()) {
     for (let time = 0; time < (machine.repeats ?? 1); time++) {
@@ -173,7 +183,7 @@ function send(places: readonly Place[], random: ReturnType<typeof numbers>) {
     }
   }
   headers.set("host", host);
-  return { connection: { kind: ConnectionKind.TCP, address }, headers, name, isUnsafe };
+  return { connection: { kind: ConnectionKind.TCP, address }, headers, name, isUnsafe, addsName };
 }
 
 describe("random routes through random settings", () => {
@@ -208,7 +218,12 @@ describe("random routes through random settings", () => {
       if (client === undefined) continue;
 
       answered += 1;
-      expect(who.host, route).toBe(request.name);
+      const saysName = machines.findLast(
+        ({ names, header, forwards }) => names !== undefined || (header === undefined && forwards),
+      );
+      // Nobody can tell which name the proxy added and which one the visitor wrote.
+      const isLost = request.addsName && saysName?.names === "x-forwarded-host";
+      expect(who.host, route).toBe(isLost ? undefined : request.name);
       expect(client.via, route).toBe(machines.at(-1)?.name ?? "connection");
       const last = machines.at(-1);
       const saysProtocol = last?.header === undefined && last?.forwards === true;
