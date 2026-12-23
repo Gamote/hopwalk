@@ -513,6 +513,48 @@ describe("required proxies", () => {
     });
   });
 
+  describe("a check beside ranges that the address isn't in", () => {
+    const ranges = ipRanges(["198.51.100.0/24"]);
+    const reads = { header: "x-cdn-client" };
+    const cdn = (trust: unknown, required?: boolean) =>
+      proxy({ name: "cdn", trust: trust as never, reads, required });
+    const other = proxy({ name: "other", trust: ["192.0.2.0/24"], reads });
+    const unreadable = {
+      get: () => {
+        throw new Error("broken");
+      },
+    };
+    const places: readonly ((trust: unknown) => unknown)[] = [
+      (trust) => cdn(trust),
+      (trust) => cdn(trust, false),
+      (trust) => oneOf({ name: "cdns", members: [cdn(trust), other] }),
+      (trust) => oneOf({ name: "cdns", members: [other, cdn(trust)], required: false }),
+    ];
+
+    it.each<[string, Connection]>([
+      ["another address", tcp("203.0.113.9")],
+      ["no address", { kind: ConnectionKind.TCP }],
+      ["a Unix socket", { kind: ConnectionKind.UNIX_SOCKET }],
+      ["a platform", { kind: ConnectionKind.PLATFORM, name: "host", address: "203.0.113.9" }],
+    ])("isn't asked, and the ranges alone give the answer: %s", (_, connection) => {
+      const check = vi.fn((): boolean => {
+        throw new Error("no signature");
+      });
+      const own = credential("signature", check);
+      const second = credential("certificate", check);
+      for (const headers of [{}, { "x-cdn-client": "203.0.113.7" }, unreadable])
+        for (const place of places)
+          for (const list of [
+            [ranges, own],
+            [own, ranges, second],
+          ])
+            expect(walkThrough([place(list)], { connection, headers })).toEqual(
+              walkThrough([place(ranges)], { connection, headers }),
+            );
+      expect(check).not.toHaveBeenCalled();
+    });
+  });
+
   it("calls the function only when the check fails at its proxy", () => {
     const fn = vi.fn(() => false);
     walkThrough([alb, edge(fn)], {

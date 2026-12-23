@@ -161,15 +161,20 @@ describe("secretHeader", () => {
       treatAsStrong: "nobody else has these addresses",
     });
 
-    it.each<[string, readonly AnyProxy[]]>([
+    it.each<[string, readonly AnyProxy[], string?]>([
       ["alone", [cdn(lacking, optional)]],
       ["beside ranges", [cdn([ipRanges(["198.51.100.0/24"]), lacking], optional)]],
+      [
+        "beside ranges that the address isn't in",
+        [cdn([ipRanges(["198.51.100.0/24"]), lacking], optional)],
+        "203.0.113.9",
+      ],
       ["beside another secret", [cdn([secretHeader("x-good", SECRET), lacking], optional)]],
       ["behind another proxy", [near, cdn(lacking, optional)]],
       ["in a oneOf", [oneOf({ name: "cdns", members: [other, cdn(lacking)], required: false })]],
-    ])("gives nobody an address, and never the proxy's own: %s", (_, proxies) => {
+    ])("gives nobody an address, and never the proxy's own: %s", (_, proxies, from) => {
       const { messages, ask } = app(...proxies);
-      const result = ask(SECRET);
+      const result = ask(SECRET, from);
       expect(result.visitor).toBeUndefined();
       expect(result.anomalies.map(({ code }) => code)).toEqual(["REQUIRED_PROXY_NOT_TRUSTED"]);
       expect(messages).toEqual([missing]);

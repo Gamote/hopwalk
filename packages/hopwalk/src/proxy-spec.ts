@@ -319,13 +319,12 @@ function planned(plan: TrustPlan, at: TrustContext<string, string, string>): Tru
     case "ranges":
       return at.inRanges(plan.ranges);
     case "parts": {
-      const parts = [
-        ...(plan.ranges === undefined ? [] : [at.inRanges(plan.ranges)]),
-        ...plan.credentials.map((credential) =>
-          at.credential(credential.name, credentialCheck(credential)),
-        ),
-      ];
-      return at.all(parts[0], ...parts.slice(1));
+      // Outside the ranges the answer is no. A check that breaks would leave the request without one.
+      if (plan.ranges !== undefined && at.inRanges(plan.ranges) === undefined) return undefined;
+      const [first, ...others] = plan.credentials.map((credential) =>
+        at.credential(credential.name, credentialCheck(credential)),
+      );
+      return at.all(first, ...others);
     }
   }
 }

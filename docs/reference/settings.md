@@ -94,6 +94,8 @@ Be careful with `trust` then. If a range of the proxy is missing there, or its s
 
 If a check that you wrote yourself gives no answer, because it throws an error or returns a promise, for example, hopwalk can't tell whether the request came through the proxy. The proxy then counts as required for this request, and there is no visitor. So when its header is missing, return `false` from a `credential`, and `undefined` from a `trust` function. Otherwise visitors who come directly get no address either.
 
+That can't happen to visitors from outside the ranges when `trust` is a list with ranges and a `credential`, such as `[ipRanges(ranges), credential("signature", isSigned)]`. hopwalk doesn't ask your check about their address at all, so you also learn that it is broken only when a request comes from inside the ranges.
+
 With a function you decide for each request, which is safer when you know the hostnames that skip the proxy: it gets the request's `headers` and `connection`, as in `(input) => input.headers.get("host") !== "direct.example.com"`, and only `false` lets a request skip the proxy.
 
 Use `treatAsStrong` when you have proof that hopwalk can't see, such as a client certificate that was checked before the request reached your app. The text is your reason, which `describeSettings()` prints so that a colleague can check whether it still holds. On a platform such as AWS Lambda it has no effect here, because hopwalk can't see who calls your code. There, give it to the connection, as in [`awsLambdaInput(event, { treatAsStrong })`](../setups/aws-lambda.md).
