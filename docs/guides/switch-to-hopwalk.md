@@ -18,7 +18,7 @@ In this table your proxy connects from `10.10.3.21` and adds the visitor's addre
 
 A number means that your framework counts proxies without checking who connects. Express [warns about that](https://expressjs.com/en/guide/behind-proxies/) when there are ways of different lengths to your app, and a current Fastify [no longer does it](https://fastify.dev/docs/latest/Reference/Server/#trustproxy), so there everybody gets your proxy's address. An older one [counts as Express does](https://github.com/advisories/GHSA-3m5p-2c4r-xxw2). `request-ip` goes through [a list of headers](https://github.com/pbojinov/request-ip#how-it-works) and takes the first address it finds. It can't know which of them your proxy wrote.
 
-What you have may be enough. A list that holds only the addresses of your own proxy does the same check as hopwalk, as long as no visitor connects from inside these ranges. And where nothing depends on the address, a made-up one does no harm.
+[Comparison](../comparison.md) puts hopwalk beside these settings and other packages, and shows what each of them can read.
 
 ## 1. Write your settings
 

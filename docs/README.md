@@ -6,6 +6,8 @@ If you are new to hopwalk, read these three in order:
 2. [Choose your setup](setups/README.md) has the settings for your own proxies, from nginx to Cloudflare.
 3. [How it works](how-it-works.md) explains why you can trust the address, and what `WEAK` and `STRONG` mean.
 
+[Comparison](comparison.md) puts hopwalk beside Fastify, Express, Koa, h3 and packages such as `request-ip`. It shows what each of them does with a made-up address, what it tells you and what it can read.
+
 ## Frameworks
 
 Connect hopwalk to what your app is built with:
