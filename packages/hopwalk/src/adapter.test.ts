@@ -295,7 +295,7 @@ describe("createAdapter", () => {
       ["late", false, ["ADAPTER_REGISTERED_LATE"]],
     ])("doesn't say so for an address that can't be read: %s", (_, isCaptured, codes) => {
       const inside = () => ({
-        connection: { kind: ConnectionKind.TCP, address: "" } as const,
+        connection: { kind: ConnectionKind.TCP, address: "10.10.3.21:80" } as const,
         headers: new Headers(),
       });
       const warnings = warned((adapter) => {

@@ -73,7 +73,7 @@ A stop reason says why hopwalk couldn't follow the request to its end. [Troubles
 | `REPORT_MISSING`   | The address isn't where `reads` says.                  |
 | `REPORT_INVALID`   | What the proxy sent isn't one valid address.           |
 | `STARTED_AT_PROXY` | The request is the proxy's own health check.           |
-| `NO_CONNECTION`    | The connection has no address.                         |
+| `NO_CONNECTION`    | The connection has no address, or an empty one.        |
 | `AMBIGUOUS_PROXY`  | Two members of a `oneOf` are trusted at the same time. |
 | `INTERNAL_ERROR`   | hopwalk couldn't read the request.                     |
 

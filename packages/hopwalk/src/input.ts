@@ -172,10 +172,10 @@ function unreadable(address: unknown): StartConnection {
 }
 
 /**
- * Reads the input's connection. `null` and `undefined` mean an absent address on every form; an
- * address that is present and does not parse, a non-string address, a `treatAsStrong` that is not a
- * reason, a `forwardedFor` that is not a count, an unknown kind or anything that is not an object make
- * the connection unreadable.
+ * Reads the input's connection. `null`, `undefined` and an empty text mean an absent address on every
+ * form; an address that is present and does not parse, a non-string address, a `treatAsStrong` that is
+ * not a reason, a `forwardedFor` that is not a count, an unknown kind or anything that is not an object
+ * make the connection unreadable.
  */
 export function startConnection(connection: unknown): StartConnection {
   if (typeof connection !== "object" || connection === null) return UNREADABLE;
@@ -220,6 +220,6 @@ function isCount(value: unknown): value is number {
 
 /** The parsed address, undefined when absent, or false when present and unreadable. */
 function connectionAddress(address: unknown, allowZone: boolean): IpBytes | undefined | false {
-  if (address === undefined || address === null) return undefined;
+  if (address === undefined || address === null || address === "") return undefined;
   return parseAddress(address, { allowZone }) ?? false;
 }

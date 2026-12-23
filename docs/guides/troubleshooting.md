@@ -106,7 +106,7 @@ Two members of a `oneOf` are trusted at the same time. Make sure that their addr
 
 ### `INTERNAL_ERROR`
 
-hopwalk couldn't read the request. Give the request to your adapter, as in `hopwalkFastify.resolve(request)`. Only `hopwalk.resolve` takes an input instead, such as `nodeInput(request.raw)` in Fastify. If you build the input yourself, check its `address`: it has to be an IP address without a port, or `undefined` when there is none.
+hopwalk couldn't read the request. Give the request to your adapter, as in `hopwalkFastify.resolve(request)`. Only `hopwalk.resolve` takes an input instead, such as `nodeInput(request.raw)` in Fastify. If you build the input yourself, check its `address`: it has to be an IP address without a port, or `undefined` when there is none. An empty text means the same as `undefined`.
 
 ## I get the proxy's address, or the same one for everybody
 

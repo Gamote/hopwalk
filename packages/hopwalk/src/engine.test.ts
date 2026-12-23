@@ -6,10 +6,13 @@ import {
   Assurance,
   ConnectionKind,
   defineProxy,
+  exclusiveConnection,
   Hopwalk,
   type HopwalkInput,
   type HopwalkWarning,
   ipRanges,
+  proxy,
+  secretHeader,
   unreadableInput,
 } from "./index.js";
 
@@ -111,7 +114,7 @@ describe("given something it can't read", () => {
 
   it.each<[string, HopwalkInput["connection"], string]>([
     ["a visitor who left", { kind: ConnectionKind.TCP }, "NO_CONNECTION"],
-    ["a request that a framework made up", tcp(""), "INTERNAL_ERROR"],
+    ["a request that a framework made up", tcp(""), "NO_CONNECTION"],
     [
       "what a visitor wrote into a platform's header",
       { kind: ConnectionKind.PLATFORM, name: "host", address: `${secret}:80` },
@@ -139,6 +142,41 @@ describe("given something it can't read", () => {
     ours(onWarning).resolve(input as never);
     expect(onWarning.mock.calls.map(([{ code }]) => code)).toEqual(["UNEXPECTED_ERROR"]);
   });
+});
+
+describe("an empty address", () => {
+  const visitor = "203.0.113.9";
+  const secret = "right-right-right";
+  const headers = headersOf({ "x-forwarded-for": `198.51.100.7, ${visitor}`, "x-secret": secret });
+  const kinds = [
+    [{ kind: ConnectionKind.TCP }, { forwardedFor: 1 }],
+    [{ kind: ConnectionKind.PROXY_PROTOCOL, source: visitor }, { proxyProtocol: true }],
+    [{ kind: ConnectionKind.PLATFORM, name: "host" }, { forwardedFor: 1 }],
+  ] as const;
+
+  const none: string[] = [];
+  it.each([
+    ["a list", LB, true, none],
+    ["an optional proxy", LB, false, none],
+    ["the right secret", secretHeader("x-secret", secret), true, kinds.map(([{ kind }]) => kind)],
+    ["a wrong secret", secretHeader("x-secret", "other-other-other"), true, none],
+    ["exclusiveConnection", exclusiveConnection("only nginx"), true, ["PLATFORM"]],
+  ])(
+    "gives what a missing one gives on every kind of connection: %s",
+    (_, trust, required, withVisitor) => {
+      for (const [connection, reads] of kinds) {
+        const hopwalk = new Hopwalk({
+          proxies: [proxy({ name: "nginx", trust, reads, required })],
+          minimumAssurance: Assurance.WEAK,
+        });
+        const empty = hopwalk.resolve({ connection: { ...connection, address: "" }, headers });
+        const found = withVisitor.includes(connection.kind);
+        expect(empty.visitor?.ip).toBe(found ? visitor : undefined);
+        expect(empty.stoppedAt?.reason).toBe(found ? undefined : "NO_CONNECTION");
+        expect(empty.explain()).toBe(hopwalk.resolve({ connection, headers }).explain());
+      }
+    },
+  );
 });
 
 describe("an error inside the library never fails a request", () => {

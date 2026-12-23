@@ -37,26 +37,17 @@ describe("the connection", () => {
     ).toMatchObject({ treatAsStrong: "only the function URL may invoke the function" });
   });
 
-  it("reads null and undefined as an absent address on every form", () => {
-    expect(startConnection({ kind: ConnectionKind.TCP })).toEqual({ kind: "TCP", ip: undefined });
-    expect(startConnection({ kind: ConnectionKind.TCP, address: null })).toEqual({
+  it.each([undefined, null, ""])("reads %j as an absent address on every form", (address) => {
+    expect(startConnection({ kind: ConnectionKind.TCP, address })).toEqual({
       kind: "TCP",
       ip: undefined,
     });
     expect(
-      startConnection({
-        kind: ConnectionKind.PROXY_PROTOCOL,
-        address: null,
-        source: "203.0.113.7",
-      }),
-    ).toMatchObject({
-      ip: undefined,
-    });
+      startConnection({ kind: ConnectionKind.PROXY_PROTOCOL, address, source: "203.0.113.7" }),
+    ).toEqual({ kind: "PROXY_PROTOCOL", ip: undefined, source: "203.0.113.7" });
     expect(
-      startConnection({ kind: ConnectionKind.PLATFORM, name: "aws-lambda", address: null }),
-    ).toMatchObject({
-      ip: undefined,
-    });
+      startConnection({ kind: ConnectionKind.PLATFORM, name: "aws-lambda", address }),
+    ).toMatchObject({ kind: "PLATFORM", ip: undefined });
   });
 
   it("drops the operating system's zone and unmaps a mapped peer", () => {
@@ -83,8 +74,9 @@ describe("the connection", () => {
     ["null", null],
     ["an unknown kind", { kind: "tls", address: "203.0.113.7" }],
     ["a number as the address", { kind: ConnectionKind.TCP, address: 7 }],
+    ["a zero as the address", { kind: ConnectionKind.TCP, address: 0 }],
     ["an address that does not parse", { kind: ConnectionKind.TCP, address: "not-an-address" }],
-    ["an empty address", { kind: ConnectionKind.TCP, address: "" }],
+    ["an address of a space", { kind: ConnectionKind.TCP, address: " " }],
     [
       "a PROXY connection without its source",
       { kind: ConnectionKind.PROXY_PROTOCOL, address: "10.0.0.1" },
