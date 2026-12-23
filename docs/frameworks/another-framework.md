@@ -15,7 +15,7 @@ export function resolveRequest(request: Request, remoteAddress: string | undefin
 }
 
 // When your own code can't read the request, this still gives you a result, without an address:
-export const unreadable = hopwalk.resolve(unreadableInput());
+export const unreadable = () => hopwalk.resolve(unreadableInput());
 ```
 
 `address` is the address of the network connection, as your server gives it to you, and never one from a header. `headers` can be a Web `Headers`, or any object with a `get` that returns `null` for a missing header and joins repeated ones with `", "`. Express's request has a `get` too, but it drops some repeated headers, so don't pass that.
