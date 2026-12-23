@@ -299,22 +299,33 @@ describe("replaceableRanges", () => {
       state = (state * 48271) % 2147483647;
       return state % limit;
     };
+    /** Below 256 one is an IPv4 address, and from there on an IPv6 network that begins with the same bytes. */
     const randomList = () =>
-      Array.from({ length: 1 + below(6) }, () => {
+      Array.from({ length: 1 + below(9) }, () => {
         const size = 2 ** below(7);
-        return { from: below(256 / size) * size, size };
+        return { from: below(512 / size) * size, size };
       });
     const texts = (list: ReturnType<typeof randomList>) =>
-      list.map(({ from, size }) => `198.51.100.${from}/${32 - Math.log2(size)}`);
+      list.map(({ from, size }) => {
+        const last = from % 256;
+        const network =
+          from < 256 ? `198.51.100.${last}` : `c633:64${last.toString(16).padStart(2, "0")}::`;
+        return `${network}/${32 - Math.log2(size)}`;
+      });
     const addresses = (list: ReturnType<typeof randomList>) =>
       new Set(list.flatMap(({ from, size }) => Array.from({ length: size }, (_, i) => from + i)));
+    const percent = (part: number, all: number) => Math.floor((part * 100) / all);
     const taken = { true: 0, false: 0 };
     for (let round = 0; round < 1_500; round++) {
       const [old, next] = [randomList(), randomList()];
       if (below(3) > 0) next.push(...old.slice(below(2)));
       const before = addresses(old);
       const after = addresses(next);
-      const kept = [...before].filter((address) => after.has(address)).length;
+      const lost = ([4, 6] as const).flatMap((version) => {
+        const all = [...before].filter((address) => address < 256 === (version === 4));
+        const kept = all.filter((address) => after.has(address)).length;
+        return kept * 4 < all.length * 3 ? [less(percent(kept, all.length), version)] : [];
+      });
       const isInside = (a: (typeof old)[number], b: (typeof old)[number]) =>
         a.from >= b.from && a.from + a.size <= b.from + b.size;
       const ranges = old.filter(
@@ -322,11 +333,9 @@ describe("replaceableRanges", () => {
           !old.some((other, j) => isInside(range, other) && (other.size > range.size || j < i)),
       );
       const whole = ranges.filter((range) => [...addresses([range])].every((a) => after.has(a)));
-      const percent = (part: number, all: number) => Math.floor((part * 100) / all);
-      let message: string | undefined;
-      if (kept * 4 < before.size * 3) message = less(percent(kept, before.size), 4);
-      else if (whole.length * 4 < ranges.length * 3)
-        message = covers(percent(whole.length, ranges.length), "ranges");
+      if (whole.length * 4 < ranges.length * 3)
+        lost.push(covers(percent(whole.length, ranges.length), "ranges"));
+      const [message] = lost;
       const result = replaceableRanges(texts(old)).replace(texts(next));
       expect([texts(old), texts(next), result]).toEqual([
         texts(old),

@@ -7,7 +7,6 @@ import {
   cidrWithin,
   type IpRanges,
   ipRanges,
-  isCovered,
   RANGES_DATA,
   readRangesData,
   setContains,
@@ -87,16 +86,18 @@ function whyRefused(old: readonly Cidr[], next: readonly Cidr[]): string | undef
   const added = old.some(isPartlyPrivate) ? undefined : next.find(isPartlyPrivate);
   if (added !== undefined)
     return `hopwalk: the new list adds ${cidrText(added)}, which has private or local addresses, and the old one has none`;
-  const [before, after] = [withoutNested(old), withoutNested(next)];
-  const kept = [
-    ["IPv4 addresses", percentOfAddresses(before, after, 4)],
-    ["IPv6 addresses", percentOfAddresses(before, after, 6)],
+  const ranges = countKept(withoutNested(old), withoutNested(next));
+  const parts = [
+    ["IPv4 addresses", ranges.filter(({ version }) => version === 4)],
+    ["IPv6 addresses", ranges.filter(({ version }) => version === 6)],
     // A few large ranges can hold most of the addresses, so a list with only those passes the first two.
-    ["ranges", percentOfRanges(before, after)],
+    ["ranges", ranges.map(({ all, kept }) => ({ all: 1n, kept: kept === all ? 1n : 0n }))],
   ] as const;
-  for (const [what, percent] of kept)
+  for (const [what, counts] of parts) {
+    const percent = percentKept(counts);
     if (percent < LEAST_KEPT)
       return `hopwalk: the new list covers only ${percent}% of the ${what} of the old one, and less than ${LEAST_KEPT}% looks like a part of a list or a different one`;
+  }
   return undefined;
 }
 
@@ -104,31 +105,60 @@ function isPartlyPrivate(cidr: Cidr): boolean {
   return PRIVATE_RANGES.some((range) => cidrWithin(cidr, range) || cidrWithin(range, cidr));
 }
 
-/** How much of the old addresses the new list covers, rounded down, however each is cut into ranges. */
-function percentOfAddresses(old: readonly Cidr[], next: readonly Cidr[], version: 4 | 6): bigint {
-  let total = 0n;
+interface Kept {
+  readonly all: bigint;
+  readonly kept: bigint;
+}
+
+/** Rounded down. */
+function percentKept(counts: readonly Kept[]): bigint {
+  let all = 0n;
   let kept = 0n;
-  for (const range of old) {
-    if (range.version !== version) continue;
-    total += cidrSize(range);
-    for (const other of next) {
-      if (cidrWithin(range, other)) kept += cidrSize(range);
-      else if (cidrWithin(other, range)) kept += cidrSize(other);
-    }
+  for (const count of counts) {
+    all += count.all;
+    kept += count.kept;
   }
-  return total === 0n ? 100n : (kept * 100n) / total;
+  return all === 0n ? 100n : (kept * 100n) / all;
 }
 
-/** How many of the old ranges the new list covers completely, rounded down. */
-function percentOfRanges(old: readonly Cidr[], next: readonly Cidr[]): bigint {
-  const covered = old.filter((range) => isCovered(range, next));
-  return (BigInt(covered.length) * 100n) / BigInt(old.length);
+/**
+ * How many addresses each old range has, and how many of them the new list covers, however it cuts them.
+ * Both lists come from `withoutNested`, so one pass through the two is enough.
+ */
+function countKept(
+  old: readonly Cidr[],
+  next: readonly Cidr[],
+): readonly (Kept & Pick<Cidr, "version">)[] {
+  let at = 0;
+  return old.map((range) => {
+    const { version } = range;
+    const all = cidrSize(range);
+    let kept = 0n;
+    for (let part = next[at]; part !== undefined; part = next[at]) {
+      // It may cover the next old range too, so it stays.
+      if (cidrWithin(range, part)) return { version, all, kept: all };
+      if (cidrWithin(part, range)) kept += cidrSize(part);
+      else if (byAddress(part, range) > 0) break;
+      at += 1;
+    }
+    return { version, all, kept };
+  });
 }
 
-/** The ranges without those inside another one, so that no address and no range counts twice. */
+/** The ranges by address, without those inside another one, so that no address and no range counts twice. */
 function withoutNested(cidrs: readonly Cidr[]): readonly Cidr[] {
   const widest: Cidr[] = [];
-  for (const cidr of [...cidrs].sort((a, b) => a.prefix - b.prefix))
-    if (!widest.some((wider) => cidrWithin(cidr, wider))) widest.push(cidr);
+  // In this order, everything inside a range comes right after it.
+  for (const cidr of [...cidrs].sort(byAddress)) {
+    const last = widest.at(-1);
+    if (last === undefined || !cidrWithin(cidr, last)) widest.push(cidr);
+  }
   return widest;
+}
+
+/** Orders by version and address, and a wider range before a narrower one at the same address. */
+function byAddress(a: Cidr, b: Cidr): number {
+  if (a.version !== b.version) return a.version - b.version;
+  const differs = a.bytes.findIndex((byte, i) => byte !== b.bytes[i]);
+  return differs < 0 ? a.prefix - b.prefix : (a.bytes[differs] ?? 0) - (b.bytes[differs] ?? 0);
 }
