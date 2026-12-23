@@ -91,7 +91,9 @@ declare module "posthog-node" {
   export class PostHog {
     constructor(key: string);
     capture(event: { distinctId: string; event: string; properties: object }): void;
+    withContext(context: { properties: object }, run: () => void): void;
   }
+  export function setupExpressRequestContext(posthog: PostHog, app: import("express").Express): void;
 }
 declare const Bun: {
   serve(options: {
