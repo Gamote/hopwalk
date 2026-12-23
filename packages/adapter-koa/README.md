@@ -1,6 +1,6 @@
 # @hopwalk/adapter-koa
 
-This package connects [hopwalk](https://github.com/Gamote/hopwalk#readme) to Koa, so your app can ask for the real IP address of a visitor behind proxies, load balancers or CDNs.
+This package connects [hopwalk](https://github.com/Gamote/hopwalk#readme) to Koa, so your app can ask for the real IP address of a visitor behind proxies, load balancers or CDNs. It works with Koa 2 and 3, from 2.5.2 on.
 
 ```sh
 pnpm add hopwalk @hopwalk/adapter-koa

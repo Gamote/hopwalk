@@ -1,6 +1,6 @@
 # @hopwalk/adapter-hono
 
-This package connects [hopwalk](https://github.com/Gamote/hopwalk#readme) to Hono, on Node, Bun and Deno, so your routes can ask for the real IP address of a visitor behind proxies, load balancers or CDNs.
+This package connects [hopwalk](https://github.com/Gamote/hopwalk#readme) to Hono, on Node, Bun and Deno, so your routes can ask for the real IP address of a visitor behind proxies, load balancers or CDNs. It works with Hono 4 and 5, from 4.1 on.
 
 ```sh
 pnpm add hopwalk @hopwalk/adapter-hono

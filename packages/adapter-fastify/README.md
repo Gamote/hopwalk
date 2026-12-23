@@ -1,6 +1,6 @@
 # @hopwalk/adapter-fastify
 
-This package connects [hopwalk](https://github.com/Gamote/hopwalk#readme) to Fastify, so your routes can ask for the real IP address of a visitor behind proxies, load balancers or CDNs.
+This package connects [hopwalk](https://github.com/Gamote/hopwalk#readme) to Fastify, so your routes can ask for the real IP address of a visitor behind proxies, load balancers or CDNs. It works with Fastify 4 and 5.
 
 ```sh
 pnpm add hopwalk @hopwalk/adapter-fastify

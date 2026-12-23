@@ -1,6 +1,6 @@
 # @hopwalk/adapter-express
 
-This package connects [hopwalk](https://github.com/Gamote/hopwalk#readme) to Express, so your routes can ask for the real IP address of a visitor behind proxies, load balancers or CDNs.
+This package connects [hopwalk](https://github.com/Gamote/hopwalk#readme) to Express, so your routes can ask for the real IP address of a visitor behind proxies, load balancers or CDNs. It works with Express 4 and 5, from 4.6 on.
 
 ```sh
 pnpm add hopwalk @hopwalk/adapter-express
