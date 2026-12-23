@@ -86,7 +86,7 @@ Some things stay open:
 - Files outside that folder that answer under `/admin` as well, such as `src/pages/[...slug].astro` or `src/pages/[section]/things.astro`.
 - [Actions](https://docs.astro.build/en/guides/actions/) and [server islands](https://docs.astro.build/en/guides/server-islands/), also those of a page under `/admin`. Each has an address of its own, `/_actions/...` and `/_server-islands/...`. Ask for the visitor inside.
 - Pages that Astro makes while building, and the files in `public/`. Astro sends them without asking the middleware. To close them too, put the list into nginx.
-- Answers that Astro stores, with `routeRules` or `Astro.cache.set()`. It sends them without asking the middleware, so everyone gets what the first allowed visitor got. Don't store what a list protects.
+- Answers that Astro stores, with `routeRules` or `Astro.cache.set()`. It sends them without asking the middleware, so everyone gets the page that the first allowed visitor got. With `routeRules`, Astro stores a refusal too, and everyone gets that one if a stranger came first. Don't store what a list protects.
 
 To close the first two, leave `routePattern` out of the condition, so that the list covers the whole app.
 

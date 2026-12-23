@@ -106,7 +106,7 @@ export default defineHandler({
 
 In Nitro 2, `onRequest: officeOnly` takes the place of `middleware`.
 
-To protect the whole app, write `app.use(officeOnly)` in h3, in front of every other `app.use`. Behind h3's [route rules](https://h3.dev/guide/rules), it isn't asked for a cached answer, nor for a path that a rule with `proxy` passes on. In Nitro, a file in [`server/middleware/`](https://nitro.build/docs/routing#middleware) does it:
+To protect the whole app, write `app.use(officeOnly)` in h3, in front of every other `app.use`, also in front of h3's [route rules](https://h3.dev/guide/rules). Behind them, it isn't asked for what a rule with `cache`, `swr` or `proxy` answers, so everybody gets in there. In Nitro, a file in [`server/middleware/`](https://nitro.build/docs/routing#middleware) does it:
 
 ```ts
 // server/middleware/office.ts
@@ -116,7 +116,7 @@ import { officeOnly } from "../utils/visitor";
 export default defineHandler((event) => officeOnly(event));
 ```
 
-If the file isn't in the folder that Nitro looks in, the list does nothing, and you get no error. So try it once as a stranger.
+If the file isn't in the folder that Nitro looks in, the list does nothing, and you get no error. So try it once as a stranger, on the built app. In development, Nitro [refuses requests with `X-Forwarded-For`](https://nitro.build/config/dev#devserveraccesscontrol) by itself.
 
 Nitro answers some requests before it asks a list:
 
