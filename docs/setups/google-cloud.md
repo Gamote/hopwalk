@@ -77,7 +77,7 @@ The address is `STRONG`. A visitor can't send the header themselves, because the
 
 Whoever learns the secret can make up any address. So let the load balancer connect to your app [over `https`](https://docs.cloud.google.com/load-balancing/docs/negs/internet-neg-concepts#backend-service), and [keep the secret out of your log](nginx.md#send-a-secret).
 
-Without a secret, trust the addresses that the load balancer connects from, and the address is `WEAK`. A global one uses the ranges [in Google's DNS record](https://docs.cloud.google.com/load-balancing/docs/firewall-rules) `_cloud-eoips.googleusercontent.com`, and a regional one the addresses that you reserved for your Cloud NAT gateway.
+Without a secret, trust the addresses that the load balancer connects from, and add `minimumAssurance: Assurance.WEAK`, because the address is then `WEAK`. A global one uses the ranges [in Google's DNS record](https://docs.cloud.google.com/load-balancing/docs/firewall-rules) `_cloud-eoips.googleusercontent.com`, and a regional one the addresses that you reserved for your Cloud NAT gateway.
 
 ## Health checks
 

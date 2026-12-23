@@ -22,7 +22,7 @@ const hopwalk = new Hopwalk({
 });
 ```
 
-The address is `STRONG` because of `exclusive`. If you pass the list of subnets alone, it is `WEAK`.
+The address is `STRONG` because of `exclusive`. If you pass the list of subnets alone, it is `WEAK`, and you need `minimumAssurance: Assurance.WEAK` to get it.
 
 For `exclusive` to be true, the app's security group must let in only the load balancer. AWS shows [how to set that up](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-update-security-groups.html). The load balancer must also append to `X-Forwarded-For`, which is [what it does by default](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/x-forwarded-headers.html). In `preserve` mode it passes on what the visitor wrote, and hopwalk would read that. If you turned on client port preservation, set `allowPort: true`.
 
