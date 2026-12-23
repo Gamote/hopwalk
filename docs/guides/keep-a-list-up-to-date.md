@@ -45,7 +45,11 @@ setInterval(refresh, 24 * 60 * 60 * 1000).unref();
 
 Your app starts with the list from the package, so it never waits for Cloudflare. After `replace`, the next request is checked against the new list.
 
-A download can go wrong, so `replace` looks at the new list first. If it is empty, an error page, another vendor's list or has lost more than a quarter of its addresses, the old list stays and `message` says why. A smaller loss is taken, since vendors do give up ranges. If a line was only cut off, the visitors who come through it get no address until the next download. Look out for these two lines in your log, because nothing else tells you that the list is getting old. If the vendor really did give up a large part of its addresses, update the package.
+A download can go wrong, so `replace` looks at the new list first. If it is empty, an error page, another vendor's list or has lost more than a quarter of its addresses or of its ranges, the old list stays and `message` says why. A smaller loss is taken, since vendors do give up ranges. If a line was only cut off, the visitors who come through it get no address until the next download.
+
+hopwalk only returns this `message` and doesn't log it, so your app has to, as `refresh` does here. Look out for both lines that `refresh` writes to your log, because nothing else tells you that the list is getting old.
+
+A vendor may really change that much at once. `replace` then refuses the new list every time, until you start your app with it. So look at the vendor's page first, to see whether the change is real. If it is, write the new list into your code, as `replaceableRanges(newList)` in place of the list from the package, or update the package once it has the new list. Later downloads work again after that. Don't let your app download this first list when it starts, because hopwalk has nothing to compare it with.
 
 For CloudFront, give `awsCloudfrontRanges` to `replaceableRanges`, change the name in the two log lines, and use this `download`:
 

@@ -335,6 +335,7 @@ console.log(result); // { replaced: true, added: ["198.51.100.0/24"], removed: [
 
 - `ipRanges` would refuse the new one too, for example because it is empty or has something else than ranges in it.
 - The new one has less than three quarters of the old IPv4 addresses, or of the old IPv6 addresses.
+- It has less than three quarters of the old ranges. An old range counts when the new list has all of its addresses, even if it is split now or part of a larger one.
 - It adds private or local addresses, such as `10.0.0.0/8` or `100.64.0.0/10`, and the old one had none.
 
 `describeSettings()` shows the list of that moment. Like any list that others share, the set alone makes an address `WEAK`, and there is no `exclusive` for it. You can give it to `trust`, `allowOnly` and `allowAllExcept`, but not to `ipRanges`, which would keep the first list for good.

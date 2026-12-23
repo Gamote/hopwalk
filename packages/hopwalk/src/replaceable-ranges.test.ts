@@ -21,6 +21,11 @@ const LIST = [
   "2001:db8:8000::/33",
 ];
 const [FIRST = "", ...REST] = LIST;
+const LARGE = "198.51.100.0/24";
+/** Ranges of four addresses, no two of them beside each other. */
+const small = (count: number) =>
+  Array.from({ length: count }, (_, i) => `192.0.${2 + (i >> 5)}.${(i & 31) * 8}/30`);
+const [LOST = "", ...KEPT] = small(3);
 
 const through = (edge: string): HopwalkInput => ({
   connection: tcp(edge),
@@ -78,9 +83,29 @@ describe("replaceableRanges", () => {
   it.each<[string, readonly string[], readonly string[]]>([
     ["exactly three quarters of the addresses", LIST, REST],
     ["the same addresses, cut differently", LIST, ["198.51.100.0/24", "2001:db8::/32"]],
-    ["the same addresses, cut finer", ["198.51.100.0/24"], LIST],
+    ["the same addresses, cut finer", [LARGE, "2001:db8::/32"], LIST],
+    [
+      "64 ranges merged into one",
+      Array.from({ length: 64 }, (_, i) => `198.51.100.${i * 4}/30`),
+      [LARGE],
+    ],
     ["more addresses", LIST, [...LIST, "192.0.2.0/24", "2001:db9::/32"]],
     ["a range twice, which counts once", [FIRST, FIRST, ...REST], [...REST, ...REST]],
+    [
+      "exactly three quarters of the ranges, IPv4 and IPv6 together",
+      [LARGE, "192.0.2.0/30", "192.0.2.8/30", "2001:db8::/32"],
+      [LARGE, "192.0.2.0/30", "2001:db8::/32"],
+    ],
+    [
+      "one range less, which the old list had three times",
+      [LARGE, LOST, LOST, LOST, ...KEPT],
+      [LARGE, ...KEPT],
+    ],
+    [
+      "one range less, which the old list had with two others inside it",
+      [LARGE, "203.0.113.0/29", "203.0.113.0/30", "203.0.113.4/30", ...KEPT],
+      [LARGE, ...KEPT],
+    ],
     ["the first IPv6 ranges", [FIRST], LIST],
     ["another private network, when the old list had one", ["10.0.0.0/16"], ["10.0.0.0/8"]],
     [
@@ -102,8 +127,9 @@ describe("replaceableRanges", () => {
     });
   });
 
-  const less = (kept: number, version: 4 | 6) =>
-    `hopwalk: the new list covers only ${kept}% of the IPv${version} addresses of the old one, and less than 75% looks like a part of a list or a different one`;
+  const covers = (kept: number, what: string) =>
+    `hopwalk: the new list covers only ${kept}% of the ${what} of the old one, and less than 75% looks like a part of a list or a different one`;
+  const less = (kept: number, version: 4 | 6) => covers(kept, `IPv${version} addresses`);
   const refused = (code: string, problem: string) =>
     `hopwalk: ${problem}. See ${DOCS}#${code.toLowerCase()}`;
   const page = `<!DOCTYPE html><html><body>${"down for maintenance ".repeat(500)}</body></html>`;
@@ -210,6 +236,39 @@ describe("replaceableRanges", () => {
     expect(set.has("198.51.100.1")).toBe(true);
   });
 
+  const mostly = ["198.18.0.0/16", "198.19.0.0/16", "2001:db8::/32"];
+  it.each<[string, readonly string[], readonly string[], string]>([
+    [
+      "3 of 249 ranges, which have nearly all addresses",
+      [...mostly, ...small(246)],
+      mostly,
+      covers(1, "ranges"),
+    ],
+    [
+      "one range less than three quarters",
+      [LARGE, ...small(70)],
+      [LARGE, ...small(52)],
+      covers(74, "ranges"),
+    ],
+    [
+      "half of two small ranges gone",
+      [LARGE, "2001:db8::/32", "192.0.2.0/30", "192.0.2.8/30"],
+      [LARGE, "2001:db8::/32", "192.0.2.0/31", "192.0.2.8/31"],
+      covers(50, "ranges"),
+    ],
+    [
+      "one range left, which had five others inside it",
+      [LARGE, ...[25, 26, 27, 28, 29].map((prefix) => `198.51.100.0/${prefix}`), ...KEPT],
+      [LARGE],
+      covers(33, "ranges"),
+    ],
+    ["only the largest range gone", [LARGE, ...small(9)], small(9), less(12, 4)],
+  ])("keeps the old list for one with %s", (_, old, next, message) => {
+    const set = replaceableRanges(old);
+    expect(set.replace(next)).toEqual({ replaced: false, message });
+    expect(old.every((range) => set.has(range.replace(/\/.*/, "")))).toBe(true);
+  });
+
   it("measures against the last list it took, not the first", () => {
     const set = replaceableRanges(LIST.slice(0, 4));
     expect(set.replace(LIST.slice(1, 4)).replaced).toBe(true);
@@ -234,7 +293,7 @@ describe("replaceableRanges", () => {
     expect(() => replaceableRanges([])).toThrow(expect.objectContaining({ code: "EMPTY_RANGES" }));
   });
 
-  it("covers what counting the addresses one by one says, for random lists", () => {
+  it("does what counting the addresses and the ranges one by one says, for random lists", () => {
     let state = 7;
     const below = (limit: number) => {
       state = (state * 48271) % 2147483647;
@@ -256,13 +315,27 @@ describe("replaceableRanges", () => {
       const before = addresses(old);
       const after = addresses(next);
       const kept = [...before].filter((address) => after.has(address)).length;
-      const { replaced } = replaceableRanges(texts(old)).replace(texts(next));
-      expect([texts(old), texts(next), replaced]).toEqual([
+      const isInside = (a: (typeof old)[number], b: (typeof old)[number]) =>
+        a.from >= b.from && a.from + a.size <= b.from + b.size;
+      const ranges = old.filter(
+        (range, i) =>
+          !old.some((other, j) => isInside(range, other) && (other.size > range.size || j < i)),
+      );
+      const whole = ranges.filter((range) => [...addresses([range])].every((a) => after.has(a)));
+      const percent = (part: number, all: number) => Math.floor((part * 100) / all);
+      let message: string | undefined;
+      if (kept * 4 < before.size * 3) message = less(percent(kept, before.size), 4);
+      else if (whole.length * 4 < ranges.length * 3)
+        message = covers(percent(whole.length, ranges.length), "ranges");
+      const result = replaceableRanges(texts(old)).replace(texts(next));
+      expect([texts(old), texts(next), result]).toEqual([
         texts(old),
         texts(next),
-        kept * 4 >= before.size * 3,
+        message === undefined
+          ? expect.objectContaining({ replaced: true })
+          : { replaced: false, message },
       ]);
-      taken[`${replaced}`]++;
+      taken[`${result.replaced}`]++;
     }
     expect(Math.min(taken.true, taken.false)).toBeGreaterThan(300);
   });

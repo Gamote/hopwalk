@@ -160,7 +160,8 @@ export function isWithin(inner: IpRanges, outer: readonly IpRanges[]): boolean {
   return readRangesData(inner).cidrs.every((cidr) => isCovered(cidr, cidrs));
 }
 
-function isCovered(cidr: Cidr, by: readonly Cidr[]): boolean {
+/** Whether `by` has every address of `cidr`, if need be in several ranges together. */
+export function isCovered(cidr: Cidr, by: readonly Cidr[]): boolean {
   if (by.some((outer) => cidrWithin(cidr, outer))) return true;
   const parts = by.filter((part) => cidrWithin(part, cidr));
   return parts.length > 0 && halves(cidr).every((half) => isCovered(half, parts));
