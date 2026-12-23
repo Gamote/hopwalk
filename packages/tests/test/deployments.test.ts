@@ -759,6 +759,31 @@ describe("a host that runs the app", () => {
     });
     expect([visitor?.ip, protocol]).toEqual([VISITOR, "https"]);
   });
+
+  it("Clever Cloud, which passes on a visitor's own X-Forwarded-Proto: the protocol that it wrote last in Forwarded", () => {
+    const cleverCloud = weakly(
+      defineProxy({
+        name: "clever-cloud",
+        trust: ["198.51.100.10"],
+        reads: { forwardedFor: 1, values: ["forwarded"] },
+        edge: true,
+        read: (at) => at.forwardedFor(1),
+        protocol: (at) => {
+          const last = at.value("forwarded")?.split(",").at(-1) ?? "";
+          return /(?:^|;)\s*proto=(https?)\s*(?:;|$)/i.exec(last)?.[1];
+        },
+      }),
+    );
+    const { visitor, protocol } = cleverCloud.resolve({
+      connection: tcp("198.51.100.10"),
+      headers: new Headers({
+        "x-forwarded-for": `${FAKED}, ${VISITOR}`,
+        "x-forwarded-proto": "https",
+        forwarded: `proto=https;for="${FAKED}:1", proto=http;for="${VISITOR}:62560";by=198.51.100.10`,
+      }),
+    });
+    expect([visitor?.ip, protocol]).toEqual([VISITOR, "http"]);
+  });
 });
 
 describe("an optional proxy that the request didn't come through, with others after it", () => {
