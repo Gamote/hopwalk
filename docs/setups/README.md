@@ -131,15 +131,17 @@ TypeScript needs `AnyProxy[]` there, because the lists hold proxies with differe
 
 A mistake shows itself in one of these ways:
 
-| Mistake                                         | What happens                                                                                                                     |
-| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `APP_ENVIRONMENT` is missing or misspelt        | The app doesn't start                                                                                                            |
-| `PROXY_RANGES` is missing or empty              | The app doesn't start, with [`EMPTY_TRUST`](../reference/codes.md#empty_trust)                                                   |
-| `PROXY_RANGES` holds something that is no range | The app doesn't start, with [`INVALID_RANGE`](../reference/codes.md#invalid_range)                                               |
-| `PREVIEW_SECRET` is missing                     | Nobody has a `visitor`, and hopwalk warns with [`SECRET_MISSING`](../reference/codes.md#secret_missing)                          |
-| `local` on a server behind a proxy              | Everybody has the proxy's address, and hopwalk warns with [`PROXY_NOT_IN_SETTINGS`](../reference/codes.md#proxy_not_in_settings) |
+| Mistake                                         | What happens                                                                                                                                                      |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_ENVIRONMENT` is missing or misspelt        | The app doesn't start                                                                                                                                             |
+| `PROXY_RANGES` is missing or empty              | The app doesn't start, with [`EMPTY_TRUST`](../reference/codes.md#empty_trust)                                                                                    |
+| `PROXY_RANGES` holds something that is no range | The app doesn't start, with [`INVALID_RANGE`](../reference/codes.md#invalid_range)                                                                                |
+| `PREVIEW_SECRET` is missing                     | Nobody has a `visitor`, and hopwalk warns with [`SECRET_MISSING`](../reference/codes.md#secret_missing)                                                           |
+| `local` on a server behind a proxy              | Everybody has the proxy's address. hopwalk warns with [`PROXY_NOT_IN_SETTINGS`](../reference/codes.md#proxy_not_in_settings), but only if that address is private |
 
 Only the last of these gives your app a wrong address. So let the app stop when the variable is missing, as here, and never fall back to `local`.
+
+Next.js, Nuxt and Astro start all the same, and answer with an error wherever they need the settings. A build can need these variables too, as [Check a secret](../guides/write-a-proxy.md#check-a-secret) explains.
 
 ## No proxy
 

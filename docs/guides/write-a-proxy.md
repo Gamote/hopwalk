@@ -98,11 +98,11 @@ const app = Fastify({
 await app.register(hopwalkFastify);
 ```
 
-In Express, the socket is `request.socket`, and [`https.createServer`](https://nodejs.org/api/https.html#httpscreateserveroptions-requestlistener) takes the four options. In nginx, [`proxy_ssl_certificate`](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_ssl_certificate) and `proxy_ssl_certificate_key` name the certificate that it shows your app.
+In Express, the socket is `request.socket`, and [`https.createServer`](https://nodejs.org/api/https.html#httpscreateserveroptions-requestlistener) takes the four options. In nginx, [`proxy_ssl_certificate`](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_ssl_certificate) and `proxy_ssl_certificate_key` name the certificate that it shows your app, and `proxy_pass` has to begin with `https://`.
 
-With `requestCert`, your server [refuses every connection](https://nodejs.org/api/tls.html#tlscreateserveroptions-secureconnectionlistener) without a certificate from the authority in `ca`. That alone isn't enough for an address. If your billing service has a certificate from the same authority, it gets in as well, and could send your app any address it likes. So the check asks for the name too. It still needs `authorized`, because with `rejectUnauthorized: false` your server also lets in certificates that people made themselves, and anyone can write `gateway` into one.
+With `requestCert`, your server [refuses every connection](https://nodejs.org/api/tls.html#tlscreateserveroptions-secureconnectionlistener) without a certificate from the authority in `ca`. That includes the health check of your platform, so give it a port of its own if it has no certificate. For an address, this alone isn't enough. If your billing service has a certificate from the same authority, it gets in as well, and could send your app any address it likes. So the check asks for the name too. It still needs `authorized`, because with `rejectUnauthorized: false` your server also lets in certificates that people made themselves, and anyone can write `gateway` into one.
 
-Some certificates have no common name, which is what `CN` stands for. Compare `getPeerCertificate().subjectaltname` with `"DNS:gateway"` then.
+Some certificates have no common name, which is what `CN` stands for. Compare `getPeerCertificate().subjectaltname` with `"DNS:gateway"` then. If the certificate has several names, write all of them, as in `"DNS:gateway, DNS:gateway.internal"`.
 
 Node knows the certificate only while the connection is open. If you need the address later, for a line in your log when the request is over, call `resolve` once in an `onRequest` hook. hopwalk keeps the result for the request.
 

@@ -68,7 +68,6 @@ interface GoogleList {
   prefixes: { ipv4Prefix?: string; ipv6Prefix?: string }[];
 }
 
-// from https://developers.google.com/static/crawling/ipranges/common-crawlers.json
 const list: GoogleList = JSON.parse(readFileSync("common-crawlers.json", "utf8"));
 const googleCrawlers = ipRanges(
   list.prefixes.flatMap(({ ipv4Prefix, ipv6Prefix }) => ipv4Prefix ?? ipv6Prefix ?? []),
@@ -79,11 +78,17 @@ export function isGoogleCrawler({ visitor }: ClientAddress) {
 }
 ```
 
-Give it to your limiter. In `@fastify/rate-limit` that is `allowList: (request) => isGoogleCrawler(hopwalkFastify.resolve(request))`, and in `express-rate-limit` it is `skip: (req) => isGoogleCrawler(hopwalkExpress.resolve(req))`.
+Download the list into the folder that your app starts in:
+
+```sh
+curl -fsS -o common-crawlers.json https://developers.google.com/static/crawling/ipranges/common-crawlers.json
+```
+
+Then give the function to your limiter. In `@fastify/rate-limit` that is `allowList: (request) => isGoogleCrawler(hopwalkFastify.resolve(request))`, and in `express-rate-limit` it is `skip: (req) => isGoogleCrawler(hopwalkExpress.resolve(req))`.
 
 Google changes this list, so download it again whenever you build your app. [Keep a CDN's list up to date](keep-a-list-up-to-date.md) shows how to do that while the app runs, and `replaceableRanges` takes this list as well.
 
-Google has other lists beside this one. Don't leave out those with `user-triggered` in their name, because anyone can make Google send such a request. The same page describes a check by host name, where you should accept only `googlebot.com` and `google.com`. It also names `googleusercontent.com`, but a server that anyone can rent from Google has a name like that too.
+Google has other lists beside this one. Don't use those with `user-triggered` in their name, because anyone can make Google send such a request, and it would then pass without a limit. If you check by host name, as the same page describes, accept only `googlebot.com`. Requests that anyone can cause come from `google.com` and `googleusercontent.com` too.
 
 Bing publishes [a list](https://www.bing.com/toolbox/bingbot.json) of the same form.
 

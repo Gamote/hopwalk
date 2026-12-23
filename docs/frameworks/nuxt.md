@@ -109,6 +109,10 @@ Three things stay open even then, because Nuxt answers them before it asks a mid
 
 ## Limit requests with nuxt-security
 
+```sh
+pnpm add nuxt-security
+```
+
 [nuxt-security](https://nuxt-security.vercel.app/middleware/rate-limiter) limits how many requests one address can send. By itself it takes the first address in `X-Forwarded-For`, so a visitor who makes up a new one for each request never reaches the limit. Write the key that hopwalk counts by into a header of your own:
 
 ```ts
