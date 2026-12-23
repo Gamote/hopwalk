@@ -62,6 +62,7 @@
   "devDependencies": {
     "@types/express": "catalog:",
     "express": "catalog:",
+    "express-4": "npm:express@^4.22.3",
     "fastify": "catalog:",
     "hopwalk": "workspace:*",
     "typescript": "catalog:",

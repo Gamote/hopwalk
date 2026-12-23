@@ -1,5 +1,6 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
+import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import { type NodeRequestLike, nodeInput } from "@hopwalk/adapter-node";
 import express from "express";
@@ -15,6 +16,13 @@ import {
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { rawRequests } from "../test/sockets.js";
 import { expressAdapter } from "./index.js";
+
+// Its types are those of `express`.
+const express4: typeof express = createRequire(import.meta.url)("express-4");
+const versions = [
+  ["Express 5", express],
+  ["Express 4", express4],
+] as const;
 
 const loadBalancer = proxy({
   name: "load-balancer",
@@ -52,7 +60,7 @@ async function listen(app: express.Express): Promise<{ port: number; close: () =
   });
 }
 
-describe("expressAdapter on a real server", () => {
+describe.each(versions)("expressAdapter on a real server with %s", (_, express) => {
   const onWarning = vi.fn();
   const app = express();
   const adapter = expressAdapter(chain(onWarning), { input: fromLoadBalancer });
@@ -141,7 +149,7 @@ describe("expressAdapter on a real server", () => {
   });
 });
 
-describe("req.protocol", () => {
+describe.each(versions)("req.protocol with %s", (_, express) => {
   const front = (protocol?: string) =>
     new Hopwalk({
       proxies: [
@@ -240,7 +248,7 @@ it("leaves req.protocol open to the app, which can put its own there", async () 
   expect(body).toBe("true");
 });
 
-describe("allowOnly and allowAllExcept", () => {
+describe.each(versions)("allowOnly and allowAllExcept with %s", (version, express) => {
   const settings = (onWarning?: () => void) =>
     expressAdapter(new Hopwalk({ proxies: [loadBalancer], onWarning }), {
       input: fromLoadBalancer,
@@ -285,10 +293,14 @@ describe("allowOnly and allowAllExcept", () => {
       for (const [index, reason] of ["NOT_IN_LIST", "BLOCKED"].entries())
         expect(refused[index]?.[1]).toContain(`<pre>${page(reason)}</pre>`);
       expect(refused.join()).not.toMatch(/192\.0\.2\.1|203\.0\.113\.7/);
-      expect(errors).toMatchObject([
-        { reason: "NOT_IN_LIST", clientIp: "192.0.2.1" },
-        { reason: "BLOCKED", clientIp: "203.0.113.7" },
-      ]);
+      expect(errors).toMatchObject(
+        version === "Express 4" // which prints only the text of an error
+          ? [expect.stringContaining("(NOT_IN_LIST)"), expect.stringContaining("(BLOCKED)")]
+          : [
+              { reason: "NOT_IN_LIST", clientIp: "192.0.2.1" },
+              { reason: "BLOCKED", clientIp: "203.0.113.7" },
+            ],
+      );
       expect(onWarning).not.toHaveBeenCalled();
     },
   );
@@ -344,7 +356,7 @@ describe("expressAdapter registered after the routes", () => {
   });
 });
 
-describe("the adapter's warnings and options", () => {
+describe.each(versions)("the adapter's warnings and options with %s", (_, express) => {
   it("warns on the first request when Express trusts every proxy", async () => {
     const onWarning = vi.fn();
     const app = express();
