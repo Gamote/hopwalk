@@ -42,6 +42,6 @@ Something else:
 
 - [Another framework](another-framework.md)
 
-## AWS Lambda, Vercel and Cloudflare Workers
+## AWS Lambda, Netlify, Vercel and Cloudflare Workers
 
-These platforms call your code with a request, so there is nothing to register. Choose your setup has a complete example for each: [AWS Lambda](../setups/aws-lambda.md), [Vercel](../setups/vercel.md) and [Cloudflare Workers](../setups/cloudflare-workers.md).
+These platforms call your code with a request, so there is nothing to register. Choose your setup has a complete example for each: [AWS Lambda](../setups/aws-lambda.md), [Netlify](../setups/netlify.md), [Vercel](../setups/vercel.md) and [Cloudflare Workers](../setups/cloudflare-workers.md).

@@ -19,7 +19,7 @@ Find what stands in front of your app, copy the settings, and go through the poi
 | CloudFront                                    | [CloudFront](cloudfront.md)                                                                                                        |
 | Azure Front Door                              | [Azure Front Door](azure-front-door.md)                                                                                            |
 | another CDN                                   | [Akamai, Bunny, Imperva](another-proxy.md#a-cdn)                                                                                   |
-| a platform that runs your code                | [AWS Lambda](aws-lambda.md), [Vercel](vercel.md), [Cloudflare Workers](cloudflare-workers.md)                                      |
+| a platform that runs your code                | [AWS Lambda](aws-lambda.md), [Netlify](netlify.md), [Vercel](vercel.md), [Cloudflare Workers](cloudflare-workers.md)               |
 | another host that runs your app               | [Azure Container Apps, DigitalOcean App Platform, Fly.io, Heroku, Northflank, Railway](another-proxy.md#a-host-that-runs-your-app) |
 | ngrok                                         | [ngrok](another-proxy.md#a-tunnel)                                                                                                 |
 | your own server, which calls your API         | [A frontend server that calls your API](../guides/call-another-service.md#a-frontend-server-that-calls-your-api)                   |

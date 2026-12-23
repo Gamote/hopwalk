@@ -636,6 +636,44 @@ describe("every way visitors arrive", () => {
   });
 });
 
+describe("a host that runs the app", () => {
+  const VISITOR = "203.0.113.7";
+  const FAKED = "1.1.1.1";
+
+  it("Netlify: the address that it hands over, WEAK and with https on its server, and nobody when it is empty", async () => {
+    const netlify = new Hopwalk({ minimumAssurance: Assurance.WEAK });
+    const headers = { "x-forwarded-for": FAKED, "x-forwarded-proto": "http" };
+    const from = (address: string | undefined) =>
+      ({ kind: ConnectionKind.PLATFORM, name: "netlify", address }) as const;
+    const inFunction = (ip: string) =>
+      netlify.resolve({ connection: from(ip), headers: new Headers(headers) });
+    expect(inFunction(VISITOR).visitor).toMatchObject({ ip: VISITOR, assurance: Assurance.WEAK });
+    expect(inFunction("").visitor).toBeUndefined();
+    expect(inFunction("").stoppedAt?.reason).toBe("NO_CONNECTION");
+
+    const hopwalkFastify = fastifyAdapter(netlify, {
+      input: (request) => ({
+        ...nodeInput(request),
+        connection: from(request.socket.remoteAddress),
+        protocol: "https",
+      }),
+    });
+    const app = Fastify();
+    await app.register(hopwalkFastify);
+    app.get("/", (request) => ({
+      ...hopwalkFastify.resolve(request).visitor,
+      protocol: request.protocol,
+    }));
+    const response = await app.inject({ url: "/", remoteAddress: VISITOR, headers });
+    await app.close();
+    expect(response.json()).toMatchObject({
+      ip: VISITOR,
+      assurance: Assurance.WEAK,
+      protocol: "https",
+    });
+  });
+});
+
 describe("an optional proxy that the request didn't come through, with others after it", () => {
   const VISITOR = "203.0.113.7";
   const AROUND = "198.51.100.4";
