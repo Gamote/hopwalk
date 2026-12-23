@@ -115,7 +115,7 @@ export function proxy(request: NextRequest) {
 
 An app has one `proxy.ts`. If yours has a list as well, put both into the same function, the list first.
 
-If your own code calls another service, send it [`headersForNextService()`](../guides/call-another-service.md) without an argument. That gives it the address and the protocol. With the headers of the request as its argument, the secret goes along.
+If your own code calls another service, send it [`headersForNextService()`](../guides/call-another-service.md) without an argument. That gives it the address and the protocol. With the headers of the request as its argument, it gets those too, without the secret.
 
 ## Without a secret
 

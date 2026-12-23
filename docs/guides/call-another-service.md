@@ -58,7 +58,7 @@ If the API wants the address of the frontend server itself, as for an allow-list
 
 ## Pass a whole request on
 
-An app that hands requests on to another service is a proxy itself, and the service behind it needs the settings above. Give `headersForNextService` the headers of the request. It takes out `Connection` and those that say who the visitor is, whoever wrote them, and leaves the rest as it is. In Fastify, [`@fastify/http-proxy`](https://github.com/fastify/fastify-http-proxy) has a place for it:
+An app that hands requests on to another service is a proxy itself, and the service behind it needs the settings above. Give `headersForNextService` the headers of the request. It takes out `Connection`, those that say who the visitor is, whoever wrote them, and those that your settings read, with the secrets of [`secretHeader`](../reference/settings.md#secretheader). The rest stays as it is. In Fastify, [`@fastify/http-proxy`](https://github.com/fastify/fastify-http-proxy) has a place for it:
 
 ```sh
 pnpm add @fastify/http-proxy
@@ -124,4 +124,4 @@ app.use(
 
 For WebSockets, which you turn on with `ws: true`, the package calls `proxyReqWs` in place of `proxyReq`, with the same two arguments. Give it the same function, but let it end with `outgoing.setHeader("connection", "Upgrade")`, because a WebSocket can't start without that header. If you leave `proxyReqWs` out, the next service gets every address that the visitor made up. These requests never reach `app.use`, so hopwalk warns once with `ADAPTER_REGISTERED_LATE`, which you can ignore here.
 
-[The reference](../reference/result.md#headersfornextservice) says which headers go and which stay. A secret that your own proxy sends stays, for example.
+[The reference](../reference/result.md#headersfornextservice) says which headers go and which stay. A secret that your own [`credential`](../reference/settings.md#credential) checks stays, for example.

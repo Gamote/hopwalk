@@ -145,9 +145,10 @@ export type ClientAddress<
   /**
    * The headers for a request to another service of yours: `X-Forwarded-For` with the address that
    * `visitor` has, and `X-Forwarded-Proto` with `protocol`, each left out when there is none. To pass a
-   * request on, give it that request's headers: they stay, except `Connection` and those that name a visitor
-   * or that these settings read, whoever wrote them. A header that only a `credential` checks stays too, so take a
-   * secret out yourself. Never for another company's service, which would learn your visitor's address.
+   * request on, give it that request's headers: they stay, except `Connection` and those that name a
+   * visitor or that these settings read, whoever wrote them, those of `secretHeader` included. hopwalk
+   * can't see what a `credential` of your own reads, so take a secret that it checks out yourself. Never
+   * for another company's service, which would learn your visitor's address.
    */
   headersForNextService(headers?: HeadersLike): Record<string, string>;
   /**
@@ -209,7 +210,7 @@ export interface ResultHooks {
   readonly weakProxies: ReadonlySet<string>;
   /** The address headers that no proxy of these settings reads. */
   readonly unreadHeaders: readonly string[];
-  /** The headers that a proxy of these settings reads, by their `comparableName`. */
+  /** The headers that these settings read, those with a secret too, by their `comparableName`. */
   readonly readHeaders: ReadonlySet<string>;
 }
 

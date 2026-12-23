@@ -28,6 +28,7 @@ import {
   weakProxies,
 } from "./reachability.js";
 import { RequestState } from "./request-state.js";
+import { secretHeaderNames } from "./secret-header.js";
 import { proxyDefs, type Settings } from "./settings.js";
 import { StopReason } from "./stop-reason.js";
 import { walk } from "./walk.js";
@@ -96,9 +97,12 @@ export class Engine {
       weakProxies: weakProxies(settings.positions),
       unreadHeaders: unreadHeaders(settings.positions),
       readHeaders: new Set(
-        proxyDefs(settings.positions).flatMap(({ reads }) =>
-          [...reads.headers, ...reads.values, reads.protocol ?? []].flat().map(comparableName),
-        ),
+        proxyDefs(settings.positions)
+          .flatMap((proxy) => {
+            const { headers, values, protocol } = proxy.reads;
+            return [...headers, ...values, ...secretHeaderNames(proxy), protocol ?? []].flat();
+          })
+          .map(comparableName),
       ),
     };
     if (settings.minimumAssurance === Assurance.STRONG)

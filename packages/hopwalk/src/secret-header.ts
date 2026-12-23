@@ -7,8 +7,8 @@ import { WarningCode, type Warnings } from "./warnings.js";
 /** Low enough for CDNs that limit the length of the secret: KeyCDN allows 15 letters and digits. */
 const SHORT_BELOW = 12;
 
-/** What is wrong with the secrets of a credential. Kept here until a request needs them, because a build has no secrets and must not fail. */
-const problems = new WeakMap<AnyCredential, "SECRET_MISSING" | "SECRET_TOO_SHORT">();
+/** Every credential made here, with what is wrong with its secrets. Kept until a request needs them, because a build has no secrets and must not fail. */
+const problems = new WeakMap<AnyCredential, "SECRET_MISSING" | "SECRET_TOO_SHORT" | undefined>();
 
 /**
  * For `trust`: the proxy proves itself with a secret that it sends in this header on every request. Only
@@ -44,10 +44,16 @@ export function secretHeader<const H extends string>(
     const sent = (headers.get(header) ?? "").trim();
     return secrets.map((known) => isSame(sent, known)).includes(true);
   });
-  if (secrets.length === 0) problems.set(made, WarningCode.SECRET_MISSING);
-  else if (secrets.some(({ length }) => length < SHORT_BELOW))
-    problems.set(made, WarningCode.SECRET_TOO_SHORT);
+  const hasShort = secrets.some(({ length }) => length < SHORT_BELOW);
+  const problem = hasShort ? WarningCode.SECRET_TOO_SHORT : undefined;
+  problems.set(made, secrets.length === 0 ? WarningCode.SECRET_MISSING : problem);
   return made;
+}
+
+/** The names of the headers in which this proxy sends a secret. */
+export function secretHeaderNames({ trust }: ProxyDef): readonly string[] {
+  if (trust?.kind !== "parts") return [];
+  return trust.credentials.filter((part) => problems.has(part)).map(({ name }) => name);
 }
 
 /** Compares two texts in a time that depends only on `sent`, so that it tells nothing about the secret. */

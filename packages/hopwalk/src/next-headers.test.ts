@@ -9,7 +9,9 @@ import {
   type HeadersLike,
   Hopwalk,
   ipRanges,
+  oneOf,
   proxy,
+  secretHeader,
 } from "./index.js";
 
 const VISITOR = "203.0.113.7";
@@ -178,10 +180,60 @@ describe("the headers for the next service", () => {
     ).toEqual({ "x-other": "4", "x-forwarded-for": VISITOR, "x-forwarded-proto": "http" });
   });
 
+  const secret = secretHeader("X-Nginx_Secret", "3f9c1b7e5d2a4086");
+  const reads = { forwardedFor: 1 } as const;
+  const other = proxy({ name: "other", trust: ["192.0.2.0/24"], reads });
+  it.each<[string, AnyProxy]>([
+    ["alone", proxy({ name: "nginx", trust: secret, reads })],
+    ["beside ranges", proxy({ name: "nginx", trust: [only, secret], reads })],
+    [
+      "after another secret",
+      proxy({
+        name: "nginx",
+        trust: [secretHeader("x-first-secret", "0b7d1e93c5a84f26"), secret],
+        reads,
+      }),
+    ],
+    [
+      "of a proxy of their own",
+      defineProxy({ name: "nginx", trust: secret, reads, read: (at) => at.forwardedFor(1) }),
+    ],
+    [
+      "of a member of a oneOf",
+      oneOf({ name: "ways", members: [other, proxy({ name: "nginx", trust: secret, reads })] }),
+    ],
+    [
+      "further out in a member of a oneOf, on a way that wasn't taken",
+      oneOf({
+        name: "ways",
+        members: [
+          proxy({ name: "inner", trust: only, reads }),
+          [other, proxy({ name: "nginx", trust: secret, reads })],
+        ],
+      }),
+    ],
+    [
+      "that is missing",
+      proxy({
+        name: "nginx",
+        trust: secretHeader("x-nginx-secret", undefined),
+        reads,
+        required: () => false,
+      }),
+    ],
+  ])("never hold a header that secretHeader checks, however it is written: %s", (_, position) => {
+    const sent = { proxies: [position], headers: { "x-nginx_secret": "3f9c1b7e5d2a4086" } };
+    for (const spelling of ["X-Nginx-Secret", "x-nginx_secret", "X_NGINX_SECRET"])
+      expect(handedOn(sent, { [spelling]: "3f9c1b7e5d2a4086", "x-other": "4" })).toEqual({
+        ...handedOn(sent),
+        "x-other": "4",
+      });
+  });
+
   it("hold every other header, and a secret that a credential checks as well", () => {
     const withSecret = proxy({
       name: "nginx",
-      trust: credential("secret", ({ headers }) => headers.get("x-secret") === "s3cret"),
+      trust: credential("x-secret", ({ headers }) => headers.get("x-secret") === "s3cret"),
       reads: { forwardedFor: 1 },
     });
     const given = {

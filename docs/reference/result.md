@@ -76,7 +76,7 @@ To pass a whole request on, call it with the headers of that request, as an obje
 - the headers in which other proxies, CDNs and hosts name a visitor, such as `X-Real-IP` and `CF-Connecting-IP`
 - the headers that your settings read
 
-They go even when your own proxy wrote them, because the two headers above take their place. `Connection` goes as well, because a proxy on the way drops every header that it names, and a visitor could name these two. All others stay, and two of them may be ones that you don't want to pass on. One is a secret from your proxy, which a [`secretHeader`](settings.md#secretheader) or a [`credential`](settings.md#credential) checks. The other is a header with a name of your own, such as `X-Visitor-Ip`, unless your settings read it. Remove them yourself if the other service shouldn't get them.
+They go even when your own proxy wrote them, because the two headers above take their place. A header with a secret for [`secretHeader`](settings.md#secretheader) goes as well, because whoever knows the secret can make up addresses in your app. So does `Connection`, because a proxy on the way drops every header that it names, and a visitor could name these two. All others stay, and two of them may be ones that you don't want to pass on. One is a secret that a [`credential`](settings.md#credential) of your own checks, since hopwalk can't see which header your code reads. The other is a header with a name of your own, such as `X-Visitor-Ip`, unless your settings read it. Remove them yourself if the other service shouldn't get them.
 
 [A frontend server that calls your API](../guides/call-another-service.md#a-frontend-server-that-calls-your-api) has examples for both.
 
