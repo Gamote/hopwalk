@@ -29,6 +29,7 @@ Copy the settings for what stands in front of your app:
 
 ## Guides
 
+- [Switch to hopwalk](guides/switch-to-hopwalk.md): from `trustProxy`, `trust proxy` or a package such as `request-ip`
 - [Limit requests](guides/limit-requests.md): count each visitor, also over IPv6
 - [Allow or block addresses](guides/allow-or-block-addresses.md): let only some addresses in, or keep some out
 - [Log addresses](guides/log-addresses.md): what to log, and how to keep less of an address

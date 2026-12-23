@@ -28,4 +28,4 @@ app.get("/", (req, res) => {
 app.listen(3000);
 ```
 
-Don't use `req.ip`. hopwalk warns you if `trust proxy` trusts every proxy, or a number of them, because Express then never checks who connects.
+Don't use `req.ip`. hopwalk warns you if `trust proxy` trusts every proxy, or a number of them, because Express then never checks who connects. If your app uses `trust proxy` today, [Switch to hopwalk](../guides/switch-to-hopwalk.md) shows how to replace it step by step.

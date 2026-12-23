@@ -1,5 +1,6 @@
 # Guides
 
+- [Switch to hopwalk](switch-to-hopwalk.md): from `trustProxy`, `trust proxy` or a package such as `request-ip`
 - [Limit requests](limit-requests.md): count each visitor, also over IPv6
 - [Allow or block addresses](allow-or-block-addresses.md): let only some addresses in, or keep some out
 - [Log addresses](log-addresses.md): what to log, and how to keep less of an address

@@ -66,7 +66,7 @@ void bootstrap();
 
 `visitor` is `undefined` when a check failed, or when hopwalk isn't as sure of the address as [`minimumAssurance`](../reference/settings.md#minimumassurance) asks for. So decide what your route does without an address. NestJS doesn't compare the type that you write behind `@Visitor()` with what the decorator gives, so copy it from here.
 
-Don't use `@Ip()`, and leave `trust proxy` and `trustProxy` off. The pages on [Fastify](fastify.md) and [Express](express.md) say why.
+Don't use `@Ip()`, and leave `trust proxy` and `trustProxy` off. The pages on [Fastify](fastify.md) and [Express](express.md) say why, and [Switch to hopwalk](../guides/switch-to-hopwalk.md) shows how to replace them.
 
 If you forget to register the adapter, routes still get the visitor, but not for someone who left early. hopwalk then logs the warning `ADAPTER_REGISTERED_LATE` once.
 
