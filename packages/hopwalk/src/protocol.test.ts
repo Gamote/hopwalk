@@ -247,7 +247,7 @@ describe("the protocol of a request", () => {
       [forwards("nginx", "10.10.0.0/16")],
       {
         headers: {
-          forwarded: `for=${VISITOR};proto=http, for=${VISITOR};proto=https`,
+          forwarded: `for=${VISITOR};proto=http, for=${VISITOR};proto=HTTPS`,
           [PROTO]: "http",
         },
       },

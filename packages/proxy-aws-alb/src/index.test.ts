@@ -1,4 +1,11 @@
-import { ConfigErrorCode, ConnectionKind, Hopwalk, HopwalkConfigError, ipRanges } from "hopwalk";
+import {
+  ConfigErrorCode,
+  ConnectionKind,
+  Hopwalk,
+  HopwalkConfigError,
+  ipRanges,
+  proxy,
+} from "hopwalk";
 import { describe, expect, it } from "vitest";
 import { awsAlb } from "./index.js";
 
@@ -34,6 +41,15 @@ describe("awsAlb", () => {
         through(awsAlb({ trust: LB }), { ...headers, "x-forwarded-proto": protocol }).protocol,
     );
     expect(protocols).toEqual(["https", "http"]);
+  });
+
+  it("adds no entry to Forwarded, so the one of a proxy in front of it counts", () => {
+    const haproxy = proxy({ name: "haproxy", trust: ["10.20.0.9"], reads: { forwarded: 1 } });
+    const { client } = new Hopwalk({ proxies: [awsAlb({ trust: LB }), haproxy] }).resolve({
+      connection: { kind: ConnectionKind.TCP, address: "10.10.3.21" },
+      headers: new Headers({ "x-forwarded-for": "10.20.0.9", forwarded: "for=203.0.113.7" }),
+    });
+    expect(client).toMatchObject({ ip: "203.0.113.7", via: "haproxy" });
   });
 
   it("takes the appended client port when declared", () => {

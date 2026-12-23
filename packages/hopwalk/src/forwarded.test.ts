@@ -43,6 +43,7 @@ describe("the address in a Forwarded header", () => {
     ["another name twice", `for=${VISITOR};proto=http;proto=https`, "invalid"],
     ["no name", `=${VISITOR}`, "invalid"],
     ["a plain address", VISITOR, "invalid"],
+    ["too many digits for a port", `for="${VISITOR}:123456"`, "invalid"],
     ["IPv6 with no brackets", `for="2001:db8::1"`, "invalid"],
     ["IPv4 in brackets", `for="[${VISITOR}]"`, "invalid"],
     ["a zone", `for="[fe80::1%eth0]"`, "invalid"],
@@ -95,6 +96,7 @@ describe("the address in a Forwarded header", () => {
     ["a second for", `a;for=${FAKED}`],
     ["an entry of its own", `evil.example,for=${FAKED}`],
     ["half of a pair of quotes", `a";b=.example.com`],
+    ["a quote and nothing else", 'a"'],
     ["an escape", "a\\"],
   ])(
     "is refused when the visitor's Host could end the entry of a proxy that copies it: %s",
