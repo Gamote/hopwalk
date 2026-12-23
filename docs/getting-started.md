@@ -139,4 +139,6 @@ const hopwalk = new Hopwalk({
 });
 ```
 
+If your app runs in more places than these two, use [different settings for each environment](setups/README.md#different-settings-for-each-environment).
+
 Print `hopwalk.describeSettings()` once. It puts your settings into words, so that you can check that they match what you meant.

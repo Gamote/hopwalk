@@ -90,6 +90,57 @@ If a CDN stands in front of your proxy, it goes second in the list, and `edge: t
 
 The addresses of a CDN come with its list, so update that package regularly. And if your proxy moves to a network that you don't trust yet, there is no visitor until you add it. [Troubleshooting](../guides/troubleshooting.md#not_trusted) shows how to find the address.
 
+## Different settings for each environment
+
+Your app may run in several places with something else in front of it each time: nothing on your own computer, a host that sends a secret in a preview, a load balancer in production. Write one function that returns the proxies for each place:
+
+```ts
+import { type AnyProxy, Assurance, Hopwalk, proxy, secretHeader } from "hopwalk";
+
+function proxies(): AnyProxy[] {
+  switch (process.env.APP_ENVIRONMENT) {
+    case "local":
+      return [];
+    case "preview":
+      return [
+        proxy({
+          name: "preview-host",
+          trust: secretHeader("x-preview-secret", process.env.PREVIEW_SECRET),
+          reads: { forwardedFor: 1 },
+        }),
+      ];
+    case "production":
+      return [
+        proxy({
+          name: "load-balancer",
+          trust: (process.env.PROXY_RANGES ?? "").split(",").filter(Boolean),
+          reads: { forwardedFor: 1 },
+        }),
+      ];
+    default:
+      throw new Error("Set APP_ENVIRONMENT to local, preview or production");
+  }
+}
+
+const hopwalk = new Hopwalk({ proxies: proxies(), minimumAssurance: Assurance.WEAK });
+```
+
+`PROXY_RANGES` holds the addresses of the load balancer, such as `10.10.0.0/16,10.11.0.0/16`. A variable like this helps when another team looks after the network.
+
+TypeScript needs `AnyProxy[]` there, because the lists hold proxies with different names. It no longer knows the names then, so a misspelt one in [`result.at("load-balancer")`](../reference/result.md#atname) compiles.
+
+A mistake shows itself in one of these ways:
+
+| Mistake                                         | What happens                                                                                                                     |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_ENVIRONMENT` is missing or misspelt        | The app doesn't start                                                                                                            |
+| `PROXY_RANGES` is missing or empty              | The app doesn't start, with [`EMPTY_TRUST`](../reference/codes.md#empty_trust)                                                   |
+| `PROXY_RANGES` holds something that is no range | The app doesn't start, with [`INVALID_RANGE`](../reference/codes.md#invalid_range)                                               |
+| `PREVIEW_SECRET` is missing                     | Nobody has a `visitor`, and hopwalk warns with [`SECRET_MISSING`](../reference/codes.md#secret_missing)                          |
+| `local` on a server behind a proxy              | Everybody has the proxy's address, and hopwalk warns with [`PROXY_NOT_IN_SETTINGS`](../reference/codes.md#proxy_not_in_settings) |
+
+Only the last of these gives your app a wrong address. So let the app stop when the variable is missing, as here, and never fall back to `local`.
+
 ## No proxy
 
 ```ts
