@@ -66,7 +66,7 @@ const hopwalk = new Hopwalk({
 
 You write a list like `proxies` itself, with the proxy nearest to your app first. hopwalk sees which way a request took by the proxy that connects to your app, and from there on every proxy in that list is required, unless you mark one as `required: false`. So someone who goes around Cloudflare, straight to the load balancer, is refused. If you put `cloudflare` behind both with `required: false` instead, nobody would notice them.
 
-The address of a visitor is `WEAK` here, as with Cloudflare alone, and that of a colleague is `STRONG`.
+The address of a visitor is `WEAK` here, as with Cloudflare alone, and that of a colleague is `STRONG`, unless they send an `X-Forwarded-For` of their own with a public address in it.
 
 If Cloudflare stands on both ways, put `cloudflare` in both lists and give one of them a `name` of its own.
 
