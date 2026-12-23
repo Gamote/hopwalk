@@ -46,6 +46,6 @@ proxy_set_header X-Nginx-Secret "put your own text here";
 
 The secret says that nginx sent the request, and hopwalk then believes the other two headers. If one of their lines is missing, nginx passes on what the visitor wrote, and the visitor chooses their address or protocol. So a `location` with a `proxy_set_header` of its own needs all three again.
 
-nginx writes the secret over whatever a visitor sends under this name. `openssl rand -hex 32` makes such a text, and your app gets it as an environment variable. The pages on those frameworks show the settings, and [Check a secret](../guides/write-a-proxy.md#check-a-secret) explains the check.
+nginx writes the secret over whatever a visitor sends under this name. The pages on those frameworks show the settings, and [Check a secret](../guides/write-a-proxy.md#check-a-secret) shows how to make a good secret.
 
 The secret arrives in your app beside the other headers. Keep it out of your log, and don't pass it on to another server, because whoever knows it can make up any address.

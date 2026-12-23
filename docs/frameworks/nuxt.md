@@ -10,19 +10,13 @@ When the server renders a page that calls your API with [`useFetch`](https://nux
 
 ```ts
 // server/utils/visitor.ts
-import { timingSafeEqual } from "node:crypto";
-import { ConnectionKind, credential, Hopwalk, proxy } from "hopwalk";
-
-const secret = Buffer.from(process.env.NGINX_SECRET ?? "");
+import { ConnectionKind, Hopwalk, proxy, secretHeader } from "hopwalk";
 
 const hopwalk = new Hopwalk({
   proxies: [
     proxy({
       name: "nginx",
-      trust: credential("nginx-secret", (input) => {
-        const sent = Buffer.from(input.headers.get("x-nginx-secret") ?? "");
-        return secret.length > 0 && sent.length === secret.length && timingSafeEqual(sent, secret);
-      }),
+      trust: secretHeader("x-nginx-secret", process.env.NGINX_SECRET),
       reads: { forwardedFor: 1, protocol: "x-forwarded-proto" },
       edge: true,
     }),
@@ -55,7 +49,7 @@ export default defineEventHandler((event) => {
 });
 ```
 
-`visitor` is `undefined` for everyone who comes around nginx, also on your own computer, so decide what your route does without an address. It is `undefined` for all requests when `NGINX_SECRET` is missing where the app runs.
+`visitor` is `undefined` for everyone who comes around nginx, also on your own computer, so decide what your route does without an address. It is `undefined` for all requests when `NGINX_SECRET` is missing where the app runs, and hopwalk then warns with [`SECRET_MISSING`](../reference/codes.md#warnings).
 
 The address is `STRONG`, thanks to the secret. `treatAsStrong` says so, because hopwalk can't see the connection. [`edge: true`](../how-it-works.md#a-proxy-missing-from-your-settings) refuses private addresses, which would come from a proxy that you forgot. Leave it out only if your visitors have private addresses themselves, as in an office network.
 

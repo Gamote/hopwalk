@@ -4,23 +4,14 @@ If your proxy isn't in [Choose your setup](../setups/README.md), `proxy` is usua
 
 ## Check a secret
 
-Some proxies can send a secret with every request. Check it with `credential`:
+Some proxies can send a secret with every request. Check it with `secretHeader`:
 
 ```ts
-import { createHash, timingSafeEqual } from "node:crypto";
-import { credential, Hopwalk, proxy } from "hopwalk";
-
-const secret = process.env.GATEWAY_SECRET;
-if (!secret) throw new Error("GATEWAY_SECRET is missing");
-
-const hash = (text: string) => createHash("sha256").update(text).digest();
-const expected = hash(secret);
+import { Hopwalk, proxy, secretHeader } from "hopwalk";
 
 const gateway = proxy({
   name: "gateway",
-  trust: credential("gateway-secret", (input) =>
-    timingSafeEqual(hash(input.headers.get("x-gateway-secret") ?? ""), expected),
-  ),
+  trust: secretHeader("x-gateway-secret", process.env.GATEWAY_SECRET),
   reads: { header: "x-gateway-client" },
 });
 const hopwalk = new Hopwalk({ proxies: [gateway] });
@@ -28,11 +19,45 @@ const hopwalk = new Hopwalk({ proxies: [gateway] });
 
 The address is `STRONG`, because nobody without the secret can send one. The gateway must write `X-Gateway-Client` itself on every request, or a visitor could send that header through it.
 
-[`timingSafeEqual`](https://nodejs.org/api/crypto.html#cryptotimingsafeequala-b) compares without revealing how much of a guess was right. It needs two values of the same length, which is why the example compares hashes.
+`openssl rand -hex 32` makes a good secret. If your proxy allows fewer characters, use as many as it takes. hopwalk warns about a secret with fewer than 12, because others can guess it. A guess that is almost right takes hopwalk as long as any other, so nobody can find the secret piece by piece. While you change the secret, [your app can accept the new one and the old one](../reference/settings.md#secretheader).
 
-You can check the proxy's addresses as well, with `trust: [ipRanges(["10.20.0.0/16"]), credential(...)]`. Both then have to pass.
+If the secret is missing where your app runs, nobody gets an address, and hopwalk warns at the first request that needs it. It doesn't stop your app, because some frameworks load your settings while they build, when the secret often isn't there. If your app runs on a server such as Fastify, you may want it to stop at once. Then put this line before the settings:
 
-A credential must be something that only your own proxy can send, like a secret that only the two of you know, or a client certificate made for your app. Your customer or profile ID at a CDN is no secret, and neither is a certificate that all customers of a CDN share.
+```ts
+if (!process.env.GATEWAY_SECRET) throw new Error("GATEWAY_SECRET is missing");
+```
+
+In Next.js and SvelteKit this line can also stop a build without the secret. And in Next.js, Nuxt and Astro the app starts all the same, and answers with an error wherever it needs the settings.
+
+You can check the proxy's addresses as well, with `trust: [ipRanges(["10.20.0.0/16"]), secretHeader(...)]`. Both then have to pass.
+
+For every other check there is `credential`. It takes a name and a function of yours, which returns `true` when the request comes from your proxy. This gateway doesn't send its secret, but signs the address with it:
+
+```ts
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { credential, Hopwalk, type HopwalkInput, proxy } from "hopwalk";
+
+const key = process.env.GATEWAY_KEY;
+if (!key) throw new Error("GATEWAY_KEY is missing");
+
+const isSigned = ({ headers }: HopwalkInput) => {
+  const address = headers.get("x-gateway-client") ?? "";
+  const expected = createHmac("sha256", key).update(address).digest();
+  const sent = Buffer.from(headers.get("x-gateway-signature") ?? "", "hex");
+  return sent.length === expected.length && timingSafeEqual(sent, expected);
+};
+
+const gateway = proxy({
+  name: "gateway",
+  trust: credential("gateway-signature", isSigned),
+  reads: { header: "x-gateway-client" },
+});
+const hopwalk = new Hopwalk({ proxies: [gateway] });
+```
+
+[`timingSafeEqual`](https://nodejs.org/api/crypto.html#cryptotimingsafeequala-b) compares without revealing how much of a guess was right. It throws when the two have different lengths, so the example compares those first. Always check that your key is there, because anyone can sign with an empty one.
+
+Whatever you check must be something that only your own proxy can send, like a secret that only the two of you know, or a client certificate made for your app. Your customer or profile ID at a CDN is no secret, and neither is a certificate that all customers of a CDN share.
 
 ## Read the address with your own code
 
@@ -92,19 +117,19 @@ To look at more than the address, use `at.value(name)`, which is the text of a h
 
 ## Decide who to trust with your own code
 
-When a list can't say what you need, `trust` can be a function. Here a gateway is trusted by its address or by its secret:
+When a list can't say what you need, `trust` can be a function. Here a gateway is trusted by its address or by its signature:
 
 ```ts
 import { defineProxy, Hopwalk, type HopwalkInput, ipRanges } from "hopwalk";
 
-declare function hasSecret(input: HopwalkInput): boolean; // as in the first example
+declare function isSigned(input: HopwalkInput): boolean; // as in "Check a secret"
 
 const gatewayRanges = ipRanges(["10.20.0.0/16"], { exclusive: "only the gateway's subnet" });
 
 const gateway = defineProxy({
   name: "gateway",
-  credentials: ["secret"],
-  trust: (at) => at.inRanges(gatewayRanges) ?? at.credential("secret", hasSecret),
+  credentials: ["signature"],
+  trust: (at) => at.inRanges(gatewayRanges) ?? at.credential("signature", isSigned),
   reads: { headers: ["x-gateway-client"] },
   read: (at) => at.header("x-gateway-client"),
 });
@@ -114,7 +139,7 @@ const hopwalk = new Hopwalk({ proxies: [gateway] });
 Return one of these checks, or `undefined` to refuse:
 
 - `at.inRanges(set)` passes when the address is in an `ipRanges` set, and is `STRONG` only for a set with `exclusive`
-- `at.credential(name, check)` passes when `check` returns `true`, and is `STRONG`
+- `at.credential(name, check)` passes when `check` returns `true`, and is `STRONG`. It takes a function of yours, not a `secretHeader`. Compare a secret there with `timingSafeEqual`, as in [the example with a signature](#check-a-secret), and return `false` when your own secret is missing
 - `at.exclusiveConnection()` passes on a Unix socket or a platform, and works only while `at.isFirst` is `true`
 - `at.all(a, b)` passes when all of them pass
 - `at.treatAsStrong(reason, a)` makes a passed check `STRONG`

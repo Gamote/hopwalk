@@ -20,7 +20,7 @@ Google [adds two addresses](https://docs.cloud.google.com/load-balancing/docs/ht
 
 These settings are for a global load balancer, which connects from [these ranges](https://docs.cloud.google.com/load-balancing/docs/firewall-rules). The last one is for an app that it reaches over IPv6. Every Google Cloud customer shares them, so the address is `WEAK`. Let your firewall admit only these ranges and those of [Google's health checks](#health-checks).
 
-To make the address `STRONG`, let the load balancer send a secret, as in the example for [an app outside Google Cloud](#an-app-outside-google-cloud). If you keep the ranges beside it, as in `trust: [ipRanges([...]), credential(...)]`, a request needs both.
+To make the address `STRONG`, let the load balancer send a secret, as in the example for [an app outside Google Cloud](#an-app-outside-google-cloud). If you keep the ranges beside it, as in `trust: [ipRanges([...]), secretHeader(...)]`, a request needs both.
 
 ## A regional or an internal load balancer
 
@@ -59,22 +59,13 @@ hopwalk accepts `exclusive` only for private ranges. If your subnet has another 
 A load balancer can reach an app somewhere else through an [internet network endpoint group](https://docs.cloud.google.com/load-balancing/docs/negs/internet-neg-concepts). Google suggests [a secret](https://docs.cloud.google.com/load-balancing/docs/negs/internet-neg-concepts#authenticate-requests) for this, which the load balancer sends in a custom header:
 
 ```ts
-import { createHash, timingSafeEqual } from "node:crypto";
-import { credential, Hopwalk, proxy } from "hopwalk";
-
-const secret = process.env.GOOGLE_SECRET;
-if (!secret) throw new Error("GOOGLE_SECRET is missing");
-
-const hash = (text: string) => createHash("sha256").update(text).digest();
-const expected = hash(secret);
+import { Hopwalk, proxy, secretHeader } from "hopwalk";
 
 const hopwalk = new Hopwalk({
   proxies: [
     proxy({
       name: "google-cloud",
-      trust: credential("google-secret", (input) =>
-        timingSafeEqual(hash(input.headers.get("x-origin-secret") ?? ""), expected),
-      ),
+      trust: secretHeader("x-origin-secret", process.env.GOOGLE_SECRET),
       reads: { forwardedFor: 2, protocol: "x-forwarded-proto" },
       edge: true,
     }),
@@ -82,7 +73,7 @@ const hopwalk = new Hopwalk({
 });
 ```
 
-The address is `STRONG`. A visitor can't send the header themselves, because the load balancer overwrites it, [a global one](https://docs.cloud.google.com/load-balancing/docs/https/custom-headers-global#variables) always and a regional one unless you turn off [`replace`](https://docs.cloud.google.com/compute/docs/reference/rest/v1/regionUrlMaps). `openssl rand -hex 32` makes such a secret, and your app gets it as an environment variable. [Check a secret](../guides/write-a-proxy.md#check-a-secret) explains the comparison.
+The address is `STRONG`. A visitor can't send the header themselves, because the load balancer overwrites it, [a global one](https://docs.cloud.google.com/load-balancing/docs/https/custom-headers-global#variables) always and a regional one unless you turn off [`replace`](https://docs.cloud.google.com/compute/docs/reference/rest/v1/regionUrlMaps). [Check a secret](../guides/write-a-proxy.md#check-a-secret) shows how to make a good one, and what happens when your app doesn't have it.
 
 Whoever learns the secret can make up any address. So let the load balancer connect to your app [over `https`](https://docs.cloud.google.com/load-balancing/docs/negs/internet-neg-concepts#backend-service), and [keep the secret out of your log](nginx.md#send-a-secret).
 

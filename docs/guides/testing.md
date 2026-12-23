@@ -167,7 +167,7 @@ The adapter for Koa takes the same option `input` as [the one for Express](#with
 
 ## With a secret
 
-If your settings check a secret, give the app a different one in the tests, such as `GATEWAY_SECRET=test`, and send it in the header. Test a wrong one too.
+If your settings check a secret, give the app a different one in the tests, such as `GATEWAY_SECRET=only-for-the-tests`, and send it in the header. Test a wrong one too.
 
 ## After you deploy
 

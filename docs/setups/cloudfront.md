@@ -62,15 +62,8 @@ Turn on `CloudFront-Forwarded-Proto` for this as well, or leave `protocol` out. 
 For a `STRONG` address, let CloudFront send a secret in [a custom header](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/add-origin-custom-headers.html), and check it in your app:
 
 ```ts
-import { createHash, timingSafeEqual } from "node:crypto";
-import { credential, Hopwalk, ipRanges, proxy } from "hopwalk";
+import { Hopwalk, ipRanges, proxy, secretHeader } from "hopwalk";
 import { awsCloudfrontRanges } from "@hopwalk/ranges-aws-cloudfront";
-
-const secret = process.env.CLOUDFRONT_SECRET;
-if (!secret) throw new Error("CLOUDFRONT_SECRET is missing");
-
-const hash = (text: string) => createHash("sha256").update(text).digest();
-const expected = hash(secret);
 
 const hopwalk = new Hopwalk({
   proxies: [
@@ -78,9 +71,7 @@ const hopwalk = new Hopwalk({
       name: "cloudfront",
       trust: [
         ipRanges(awsCloudfrontRanges),
-        credential("cloudfront-secret", (input) =>
-          timingSafeEqual(hash(input.headers.get("x-origin-secret") ?? ""), expected),
-        ),
+        secretHeader("x-origin-secret", process.env.CLOUDFRONT_SECRET),
       ],
       reads: { forwardedFor: 1, protocol: "cloudfront-forwarded-proto" },
       edge: true,
@@ -89,7 +80,7 @@ const hopwalk = new Hopwalk({
 });
 ```
 
-A visitor can't send the header themselves, because CloudFront overwrites it. `openssl rand -hex 32` makes such a secret, and your app gets it as an environment variable. [Check a secret](../guides/write-a-proxy.md#check-a-secret) explains the comparison.
+A visitor can't send the header themselves, because CloudFront overwrites it. [Check a secret](../guides/write-a-proxy.md#check-a-secret) shows how to make a good one, and what happens when your app doesn't have it.
 
 The secret alone is enough for `STRONG`. With the list as well, hopwalk refuses requests from a range that your copy of the list doesn't have yet. If you don't want to keep the list up to date, leave `ipRanges(awsCloudfrontRanges)` out.
 

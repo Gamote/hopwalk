@@ -24,8 +24,8 @@ const PROFILE_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
  * visitor's request has no client and the stop reason `OTHER_PROFILE`. The ID is no secret, and every Front Door
  * customer's traffic leaves from the ranges of `azureFrontDoorRanges` in
  * `@hopwalk/ranges-azure-front-door`, so `WEAK` on them. The way to `STRONG` is
- * `[ipRanges(azureFrontDoorRanges), credential("secret", fn)]` with a header that a rule of your profile
- * overwrites. When it is the first proxy, its health checks (`User-Agent: Edge Health Probe` with
+ * `[ipRanges(azureFrontDoorRanges), secretHeader("x-...", secret)]` with a header that a rule of your
+ * profile overwrites. When it is the first proxy, its health checks (`User-Agent: Edge Health Probe` with
  * neither X-Forwarded-For nor X-Azure-SocketIP) give the address of Front Door, tagged as infrastructure.
  */
 export function azureFrontDoor<

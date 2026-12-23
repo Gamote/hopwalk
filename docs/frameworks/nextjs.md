@@ -10,20 +10,14 @@ Next.js gives your code the headers of a request, and nothing about who connecte
 
 ```ts
 // lib/visitor.ts
-import { timingSafeEqual } from "node:crypto";
-import { ConnectionKind, credential, Hopwalk, proxy } from "hopwalk";
+import { ConnectionKind, Hopwalk, proxy, secretHeader } from "hopwalk";
 import { headers } from "next/headers";
-
-const secret = Buffer.from(process.env.NGINX_SECRET ?? "");
 
 const hopwalk = new Hopwalk({
   proxies: [
     proxy({
       name: "nginx",
-      trust: credential("nginx-secret", (input) => {
-        const sent = Buffer.from(input.headers.get("x-nginx-secret") ?? "");
-        return secret.length > 0 && sent.length === secret.length && timingSafeEqual(sent, secret);
-      }),
+      trust: secretHeader("x-nginx-secret", process.env.NGINX_SECRET),
       reads: { forwardedFor: 1, protocol: "x-forwarded-proto" },
       edge: true,
     }),
@@ -57,7 +51,7 @@ export async function GET() {
 
 Server components, server actions and `proxy.ts` ask in the same way. A page that asks is made anew for each request, because [`headers()`](https://nextjs.org/docs/app/api-reference/functions/headers) needs one.
 
-`visitor` is `undefined` for everyone who comes around nginx, so decide what your route does without an address. It is `undefined` for all requests when `NGINX_SECRET` is missing where the app runs. The build doesn't need it.
+`visitor` is `undefined` for everyone who comes around nginx, so decide what your route does without an address. It is `undefined` for all requests when `NGINX_SECRET` is missing where the app runs, and hopwalk then warns with [`SECRET_MISSING`](../reference/codes.md#warnings). The build doesn't need it.
 
 The address is `STRONG`, thanks to the secret. Two lines in the settings belong to that:
 

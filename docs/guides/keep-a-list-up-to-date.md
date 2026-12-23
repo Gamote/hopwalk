@@ -124,6 +124,6 @@ The timeout is longer than in the other examples, because Microsoft lets a progr
 
 AWS Lambda [freezes your app between requests](https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtime-environment.html), and a timer with it, so update the package there.
 
-A new list doesn't make the address stronger. It stays `WEAK`, because all customers of the CDN share its ranges. If your CDN can send a secret with every request, [a `credential`](../reference/settings.md#credential) needs no list at all.
+A new list doesn't make the address stronger. It stays `WEAK`, because all customers of the CDN share its ranges. If your CDN can send a secret with every request, [`secretHeader`](../reference/settings.md#secretheader) needs no list at all.
 
 This is made for a vendor's list. For proxies of your own, trust their network, which stays the same when a machine is replaced.

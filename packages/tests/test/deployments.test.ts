@@ -32,6 +32,7 @@ import {
   proxy,
   type ReplaceableRanges,
   replaceableRanges,
+  secretHeader,
   specialRanges,
   unreadableInput,
 } from "hopwalk";
@@ -63,6 +64,7 @@ describe("every way visitors arrive", () => {
   const VISITOR_OVER_IPV6 = "2001:db8:85a3::8a2e:370:7334";
   /** The public address of Google's load balancer, which it adds after the visitor's. */
   const GOOGLE_RULE = "198.51.100.5";
+  const ORIGIN_SECRET = "3f9c1b7e5a2d4860";
 
   const straight = new Hopwalk();
   const balancer = new Hopwalk({ proxies: [awsAlb({ trust: LB })] });
@@ -105,17 +107,14 @@ describe("every way visitors arrive", () => {
   const cloudFrontStraight = cloudFrontToServer(awsCloudfrontRanges);
   const cloudFrontStraightWithSecret = cloudFrontToServer([
     ipRanges(awsCloudfrontRanges),
-    credential("cloudfront-secret", (input) => input.headers.get("x-origin-secret") === "secret"),
+    secretHeader("x-origin-secret", ORIGIN_SECRET),
   ]);
   const cloudFrontWithSecret = new Hopwalk({
     proxies: [
       awsAlb({ trust: LB }),
       proxy({
         name: "cloudfront",
-        trust: [
-          ipRanges(["130.176.0.0/17"]),
-          credential("origin-secret", (input) => input.headers.get("x-origin-secret") === "secret"),
-        ],
+        trust: [ipRanges(["130.176.0.0/17"]), secretHeader("x-origin-secret", ORIGIN_SECRET)],
         reads: { forwardedFor: 1 },
       }),
     ],
@@ -142,11 +141,7 @@ describe("every way visitors arrive", () => {
   });
   const googleRegional = new Hopwalk({ proxies: [google(proxyOnlySubnet)] });
   const googleWithSecret = new Hopwalk({
-    proxies: [
-      google(
-        credential("google-secret", (input) => input.headers.get("x-origin-secret") === "secret"),
-      ),
-    ],
+    proxies: [google(secretHeader("x-origin-secret", ORIGIN_SECRET))],
   });
   const vercel = new Hopwalk({
     proxies: [
@@ -307,7 +302,7 @@ describe("every way visitors arrive", () => {
       cloudFrontWithSecret.resolve(
         server("10.10.3.21", {
           "x-forwarded-for": `${FAKED}, ${VISITOR}, ${CLOUDFRONT}`,
-          "x-origin-secret": "secret",
+          "x-origin-secret": ORIGIN_SECRET,
         }),
       ),
       "cloudfront",
@@ -328,7 +323,7 @@ describe("every way visitors arrive", () => {
     [
       "through CloudFront, which sends the secret straight to the server",
       cloudFrontStraightWithSecret.resolve(
-        server(CLOUDFRONT, { ...viaCloudFront, "x-origin-secret": "secret" }),
+        server(CLOUDFRONT, { ...viaCloudFront, "x-origin-secret": ORIGIN_SECRET }),
       ),
       "cloudfront",
       Assurance.STRONG,
@@ -371,7 +366,7 @@ describe("every way visitors arrive", () => {
     [
       "through Google's load balancer, which sends the secret, to a server elsewhere",
       googleWithSecret.resolve(
-        server("34.127.193.4", { ...viaGoogle, "x-origin-secret": "secret" }),
+        server("34.127.193.4", { ...viaGoogle, "x-origin-secret": ORIGIN_SECRET }),
       ),
       "google-cloud",
       Assurance.STRONG,
@@ -421,7 +416,7 @@ describe("every way visitors arrive", () => {
         server(VISITOR, {
           ...viaCloudFront,
           "x-forwarded-for": FAKED,
-          "x-origin-secret": "secret",
+          "x-origin-secret": ORIGIN_SECRET,
         }),
       ),
     ],
@@ -515,7 +510,7 @@ describe("every way visitors arrive", () => {
     ],
     [
       "CloudFront with a secret, straight to the server",
-      { ...viaCloudFront, "x-origin-secret": "secret" },
+      { ...viaCloudFront, "x-origin-secret": ORIGIN_SECRET },
       VISITOR_OVER_IPV6,
       (sent) => cloudFrontStraightWithSecret.resolve(server(CLOUDFRONT, sent)),
     ],
@@ -533,7 +528,7 @@ describe("every way visitors arrive", () => {
     ],
     [
       "Google's load balancer with a secret",
-      { ...viaGoogle, "x-origin-secret": "secret" },
+      { ...viaGoogle, "x-origin-secret": ORIGIN_SECRET },
       `${VISITOR_OVER_IPV6},${GOOGLE_RULE}`,
       (sent) => googleWithSecret.resolve(server("34.127.193.4", sent)),
     ],

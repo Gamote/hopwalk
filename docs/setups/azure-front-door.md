@@ -39,25 +39,16 @@ Front Door also sends a header called `X-Azure-ClientIP`. Don't read it in your 
 An allow-list needs a `STRONG` address. For that, let Front Door send a secret that only you know. Make a rule for all your routes with the action [Modify request header](https://learn.microsoft.com/en-us/azure/frontdoor/front-door-rules-engine-actions?pivots=front-door-standard-premium#ModifyRequestHeader), and choose "Overwrite", so that a visitor can't send the header themselves. Your app then checks the secret as well:
 
 ```ts
-import { createHash, timingSafeEqual } from "node:crypto";
-import { credential, Hopwalk, ipRanges } from "hopwalk";
+import { Hopwalk, ipRanges, secretHeader } from "hopwalk";
 import { azureFrontDoor } from "@hopwalk/proxy-azure-front-door";
 import { azureFrontDoorRanges } from "@hopwalk/ranges-azure-front-door";
-
-const secret = process.env.FRONT_DOOR_SECRET;
-if (!secret) throw new Error("FRONT_DOOR_SECRET is missing");
-
-const hash = (text: string) => createHash("sha256").update(text).digest();
-const expected = hash(secret);
 
 const hopwalk = new Hopwalk({
   proxies: [
     azureFrontDoor({
       trust: [
         ipRanges(azureFrontDoorRanges),
-        credential("front-door-secret", (input) =>
-          timingSafeEqual(hash(input.headers.get("x-front-door-secret") ?? ""), expected),
-        ),
+        secretHeader("x-front-door-secret", process.env.FRONT_DOOR_SECRET),
       ],
       profileId: "a0a0a0a0-bbbb-cccc-dddd-e1e1e1e1e1e1",
     }),
@@ -65,7 +56,7 @@ const hopwalk = new Hopwalk({
 });
 ```
 
-`openssl rand -hex 32` makes such a secret. Your app gets it as an environment variable, and [Check a secret](../guides/write-a-proxy.md#check-a-secret) explains the comparison.
+[Check a secret](../guides/write-a-proxy.md#check-a-secret) shows how to make a good one, and what happens when your app doesn't have it.
 
 With the Premium tier there is another way. Front Door can reach your app through [Private Link](https://learn.microsoft.com/en-us/azure/frontdoor/private-link), so the app needs no public address. When it goes to a Private Link service of your own, the requests come from [the subnet that you chose for that service](https://learn.microsoft.com/en-us/azure/private-link/private-link-service-overview). If nothing else is in this subnet, and only your Front Door has an approved connection to the service, trust the subnet instead of the list, as in `ipRanges(["10.40.0.0/28"], { exclusive: "only our Front Door has an approved connection" })`, and the address is `STRONG` without a secret.
 
