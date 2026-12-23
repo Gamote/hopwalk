@@ -56,6 +56,7 @@ A visitor at 203.0.113.7 gets `203.0.113.7` back, even when they send a made-up 
 
 - [Getting started](https://github.com/Gamote/hopwalk/blob/main/docs/getting-started.md) sets up a small app, sends it a made-up address and shows what happens
 - [Choose your setup](https://github.com/Gamote/hopwalk/blob/main/docs/setups/README.md) has the settings for your own proxies, from nginx to Cloudflare
+- [Comparison](https://github.com/Gamote/hopwalk/blob/main/docs/comparison.md) puts hopwalk beside Fastify, Express, Koa, h3 and other packages
 - [All documentation](https://github.com/Gamote/hopwalk/blob/main/docs/README.md) lists the guides, the API reference and every package
 
 Every app needs `hopwalk`, and most need the adapter for their framework. Cloudflare and a few others have extra packages, which the guides name where you need them. All packages run on Node 22.13 or later. None of them depends on a package from outside this project, except that the adapter for Hono needs Hono.
