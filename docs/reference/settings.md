@@ -98,7 +98,7 @@ That can't happen to visitors from outside the ranges when `trust` is a list wit
 
 With a function you decide for each request, which is safer when you know the hostnames that skip the proxy: it gets the request's `headers` and `connection`, as in `(input) => input.headers.get("host") !== "direct.example.com"`, and only `false` lets a request skip the proxy.
 
-Use `treatAsStrong` when you have proof that hopwalk can't see, such as a client certificate that was checked before the request reached your app. The text is your reason, which `describeSettings()` prints so that a colleague can check whether it still holds. On a platform such as AWS Lambda it has no effect here, because hopwalk can't see who calls your code. There, give it to the connection, as in [`awsLambdaInput(event, { treatAsStrong })`](../setups/aws-lambda.md).
+Use `treatAsStrong` when you have proof that hopwalk can't see, such as a client certificate that only this proxy has and that was checked before the request reached your app. The text is your reason, which `describeSettings()` prints so that a colleague can check whether it still holds. On a platform such as AWS Lambda it has no effect here, because hopwalk can't see who calls your code. There, give it to the connection, as in [`awsLambdaInput(event, { treatAsStrong })`](../setups/aws-lambda.md).
 
 ## `proxy`
 
@@ -403,18 +403,24 @@ import type { TLSSocket } from "node:tls";
 import type { FastifyRequest } from "fastify";
 import { credential, Hopwalk, type HopwalkInput, proxy, requestType } from "hopwalk";
 
-const clientCertificate = credential(
-  "client-certificate",
-  (input: HopwalkInput<FastifyRequest>) => (input.request.raw.socket as TLSSocket).authorized,
-);
+const isGateway = ({ request }: HopwalkInput<FastifyRequest>) => {
+  const socket = request.raw.socket as TLSSocket;
+  return socket.authorized && socket.getPeerCertificate().subject.CN === "gateway";
+};
 
 const hopwalk = new Hopwalk({
   requestType: requestType<FastifyRequest>(),
   proxies: [
-    proxy({ name: "gateway", trust: clientCertificate, reads: { header: "x-gateway-client" } }),
+    proxy({
+      name: "gateway",
+      trust: credential("client-certificate", isGateway),
+      reads: { header: "x-gateway-client" },
+    }),
   ],
 });
 ```
+
+Check whose certificate it is, and not only that it is valid. [`authorized`](https://nodejs.org/api/tls.html#tlssocketauthorized) is `true` for every certificate from an authority that your server accepts, so another service with one from there could make up addresses as well.
 
 ### `exclusiveConnection`
 
