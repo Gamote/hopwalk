@@ -73,7 +73,7 @@ const nlb = new Hopwalk({
 test("the middleware is Express's, and resolve() gives the instance's result", () => {
   const forExpress = expressAdapter(hopwalk);
   expressApp.use(forExpress);
-  expressApp.get("/orders", (req) => {
+  expressApp.get("/reports", (req) => {
     const whoHere = forExpress.resolve(req);
     expectTypeOf<typeof whoHere>().toEqualTypeOf<ResultOf<typeof hopwalk>>();
     expectTypeOf<

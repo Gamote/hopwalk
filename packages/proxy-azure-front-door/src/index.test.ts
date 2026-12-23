@@ -25,7 +25,7 @@ const HEADERS = {
   "x-forwarded-proto": "https",
   // The app behind it is called by the name of the origin.
   host: "app.azurewebsites.net",
-  "x-forwarded-host": "shop.example",
+  "x-forwarded-host": "app.example",
 };
 const HEALTH_CHECK = {
   "user-agent": "Edge Health Probe",
@@ -69,7 +69,7 @@ describe("azureFrontDoor", () => {
       stoppedAt: undefined,
       fullyTrusted: true,
       protocol: "https",
-      host: "shop.example",
+      host: "app.example",
       codes: [],
     });
   });

@@ -80,13 +80,13 @@ describe("nodeInput on a real socket", () => {
   });
 
   it.each([
-    ["HTTP/2", { ":authority": "shop.example" }, "shop.example"],
-    ["HTTP/2, with Host in its place", { host: "shop.example" }, "shop.example"],
-    ["both, the same", { ":authority": "shop.example", host: "shop.example" }, "shop.example"],
+    ["HTTP/2", { ":authority": "app.example" }, "app.example"],
+    ["HTTP/2, with Host in its place", { host: "app.example" }, "app.example"],
+    ["both, the same", { ":authority": "app.example", host: "app.example" }, "app.example"],
     [
       "both, and they disagree",
-      { ":authority": "shop.example", host: "evil.example" },
-      "shop.example, evil.example",
+      { ":authority": "app.example", host: "evil.example" },
+      "app.example, evil.example",
     ],
   ])("gives the name of the site as Host: %s", async (_, sent, expected) => {
     const server = http2.createServer((req, res) => {

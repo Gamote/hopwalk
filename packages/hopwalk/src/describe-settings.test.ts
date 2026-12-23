@@ -155,12 +155,12 @@ describe("describeSettings()", () => {
     ["nothing without hosts", undefined, []],
     [
       "the names in the form in which they are compared",
-      ["Shop.example:443", "*.shops.example"],
-      ["host is one of: shop.example, *.shops.example"],
+      ["App.example:443", "*.teams.example"],
+      ["host is one of: app.example, *.teams.example"],
     ],
     [
       "that * takes any name",
-      ["shop.example", "*"],
+      ["app.example", "*"],
       ["host may be any name, because hosts has *, so your app has to check it"],
     ],
   ])("says about the host: %s", (_, hosts, expected) => {

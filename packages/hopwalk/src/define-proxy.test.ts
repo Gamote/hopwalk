@@ -83,7 +83,7 @@ describe("defineProxy checks its declarations when it is called", () => {
     ],
     [
       "a host header that is not a token",
-      { reads: { headers: ["x-gateway-client"], host: "https://shop.example" } },
+      { reads: { headers: ["x-gateway-client"], host: "https://app.example" } },
       ConfigErrorCode.INVALID_NAME,
     ],
     [

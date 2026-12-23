@@ -5,7 +5,7 @@ import { formatAddress } from "./ip-parse.js";
 const VISITOR = "203.0.113.7";
 const FAKED = "192.0.2.1";
 const OWN = `for=${VISITOR};proto=https`;
-const HOST = "shop.example";
+const HOST = "app.example";
 
 /** The address of an entry, or what is there instead. */
 function addressIn(raw: string | null, index = 0, host: string | null = HOST): string {
@@ -116,8 +116,8 @@ describe("the other values of an entry", () => {
     new Forwarded(raw, host).value(index, name);
 
   it("gives them as text, without their quotes", () => {
-    const raw = `for=${FAKED};host=evil.example;proto=http, for=${VISITOR};HOST="shop.example:8443";proto=https`;
-    expect(read(raw, "host")).toBe("shop.example:8443");
+    const raw = `for=${FAKED};host=evil.example;proto=http, for=${VISITOR};HOST="app.example:8443";proto=https`;
+    expect(read(raw, "host")).toBe("app.example:8443");
     expect(read(raw, "proto")).toBe("https");
     expect(read(raw, "host", 1)).toBe("evil.example");
   });

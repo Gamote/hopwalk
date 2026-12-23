@@ -78,12 +78,12 @@ describe("the headers for the next service", () => {
     ],
     [
       "the host that the settings name",
-      { hosts: ["*.shops.example", "*"], headers: { host: "Anna.shops.example" } },
-      { ...found, "x-forwarded-host": "anna.shops.example" },
+      { hosts: ["*.teams.example", "*"], headers: { host: "Design.teams.example" } },
+      { ...found, "x-forwarded-host": "design.teams.example" },
     ],
     [
       "no host that only * let through",
-      { hosts: ["shop.example", "*"], headers: { host: "evil.example" } },
+      { hosts: ["app.example", "*"], headers: { host: "evil.example" } },
       found,
     ],
     [
@@ -257,7 +257,7 @@ describe("the headers for the next service", () => {
       reads: { forwardedFor: 1 },
     });
     const given = {
-      Host: "shop.example.com",
+      Host: "app.example.com",
       cookie: "a=1; b=2",
       "x-secret": "s3cret",
       "x-forwarder": "1",
@@ -265,7 +265,7 @@ describe("the headers for the next service", () => {
       upgrade: "websocket",
     };
     expect(handedOn({ proxies: [withSecret], headers: { "x-secret": "s3cret" } }, given)).toEqual({
-      host: "shop.example.com",
+      host: "app.example.com",
       cookie: "a=1; b=2",
       "x-secret": "s3cret",
       "x-forwarder": "1",
@@ -296,7 +296,7 @@ describe("the headers for the next service", () => {
     ["values that are missing", { accept: undefined, te: null }, {}],
     [
       "an HTTP/2 request, whose method and path no other request takes",
-      { ":method": "GET", ":path": "/", ":authority": "shop.example.com", accept: "*/*" },
+      { ":method": "GET", ":path": "/", ":authority": "app.example.com", accept: "*/*" },
       { accept: "*/*" },
     ],
     ["nothing", undefined, {}],

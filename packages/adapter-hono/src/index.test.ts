@@ -97,11 +97,7 @@ describe("the connection on each runtime", () => {
 
   it.each([
     ["the header", { host: "app.test:8443" }, "app.test:8443"],
-    [
-      "both, when a visitor sent two names",
-      { host: "shop.example" },
-      "app.test:8443, shop.example",
-    ],
+    ["both, when a visitor sent two names", { host: "app.example" }, "app.test:8443, app.example"],
     ["the address of the request over HTTP/2, where Deno gives no header", {}, "app.test:8443"],
   ])("has the name of the site on Deno from %s", async (_, sent, expected) => {
     const read: unknown[] = [];

@@ -134,13 +134,13 @@ const UNSAFE_HOSTS = [
   `a, for=${FAKED}`,
   "a\\",
   'a"',
-  "x,shop.de",
+  "x,second.example",
 ];
 /** What a visitor asks for, and what hopwalk makes of it with these names in its settings. */
-const OWN_NAMES = ["shop.example", "*.shops.example", "shop.de"];
+const OWN_NAMES = ["app.example", "*.teams.example", "second.example"];
 const SAFE_HOSTS: readonly (readonly [string, string | undefined])[] = [
-  ["shop.example", "shop.example"],
-  ["Anna.shops.example.:443", "anna.shops.example"],
+  ["app.example", "app.example"],
+  ["Design.teams.example.:443", "design.teams.example"],
   ["evil.example", undefined],
 ];
 
@@ -157,11 +157,11 @@ function send(places: readonly Place[], random: ReturnType<typeof numbers>) {
   const headers = new Headers({
     "x-forwarded-for": entries.join(", "),
     forwarded: pieces.join(""),
-    "x-forwarded-host": random.chance(0.5) ? "shop.de" : "shop.de, evil.example",
+    "x-forwarded-host": random.chance(0.5) ? "second.example" : "second.example, evil.example",
   });
   for (const { header, names } of places.flatMap(({ members }) => members.flat())) {
     if (header !== undefined) headers.set(header, FAKED);
-    if (names !== undefined && names !== "x-forwarded-host") headers.set(names, "shop.de");
+    if (names !== undefined && names !== "x-forwarded-host") headers.set(names, "second.example");
   }
   // Some proxies add their name after the visitor's, and others write it in its place.
   const addsName = random.chance(0.3);
