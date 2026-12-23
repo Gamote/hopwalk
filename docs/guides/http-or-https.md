@@ -51,4 +51,6 @@ If your visitors use `https`, let the proxy write that down as well. Then name t
 
 Without that line, nginx and HAProxy pass on what the visitor wrote, so visitors can choose the protocol of their own request. For everyone else there is no header, and hopwalk warns with [`PROTOCOL_MISSING`](troubleshooting.md#i-see-a-warning).
 
+A proxy that you read with [`forwarded: 1`](../reference/settings.md#the-standard-forwarded-header) needs no `protocol`, because the same header says it.
+
 When another proxy stands in front, it is the one that visitors connect to. So write `protocol` in its entry and not in this one, and let this proxy pass the header on, as the last column says. `awsAlb`, `azureFrontDoor` and `cloudflare` have `protocol` built in.

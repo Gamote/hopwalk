@@ -32,23 +32,18 @@ These settings follow Clever Cloud's documentation, and haven't been tried on Cl
 
 Don't read `X-Forwarded-Proto` here. The load balancer [passes on the one that a visitor sends](https://www.clever.cloud/developers/doc/network/load-balancers/#get-the-protocol). As long as "Force HTTPS" is on, which is the default, every visitor uses `https` and your app needs no redirect.
 
-If you turned it off, or a package asks for [`request.protocol`](../guides/http-or-https.md), take the protocol from the last part of the header `Forwarded`, which the load balancer always adds:
+If you turned it off, or a package asks for [`request.protocol`](../guides/http-or-https.md), read the standard header [`Forwarded`](../reference/settings.md#the-standard-forwarded-header) instead. The load balancer [adds the address and the protocol](https://www.clever.cloud/developers/doc/network/load-balancers/#get-the-protocol) at its end:
 
 ```ts
-import { Assurance, defineProxy, Hopwalk } from "hopwalk";
+import { Assurance, Hopwalk, proxy } from "hopwalk";
 
 const hopwalk = new Hopwalk({
   proxies: [
-    defineProxy({
+    proxy({
       name: "clever-cloud",
       trust: (process.env.CC_REVERSE_PROXY_IPS ?? "").split(",").filter(Boolean),
-      reads: { forwardedFor: 1, values: ["forwarded"] },
+      reads: { forwarded: 1 },
       edge: true,
-      read: (at) => at.forwardedFor(1),
-      protocol: (at) => {
-        const last = at.value("forwarded")?.split(",").at(-1) ?? "";
-        return /(?:^|;)\s*proto=(https?)\s*(?:;|$)/i.exec(last)?.[1];
-      },
     }),
   ],
   minimumAssurance: Assurance.WEAK,

@@ -10,29 +10,51 @@ import type {
   Trust,
 } from "./trust.js";
 
-/** The three forms of `reads` on `proxy`, which exclude each other, and what goes with each of them. */
+/** The forms of `reads` on `proxy`, which exclude each other, and what goes with each of them. */
 export type ProxyReads = (
   | {
       /** The proxy appended this many X-Forwarded-For entries; the leftmost of them is the address it saw. */
       readonly forwardedFor: number;
+      /** Declared when the proxy adds nothing to `Forwarded` and a proxy further out is read from it. */
+      readonly appendsForwarded?: false | undefined;
+      readonly forwarded?: undefined;
       readonly header?: undefined;
       readonly appendsForwardedFor?: undefined;
       readonly proxyProtocol?: undefined;
     }
   | {
-      /** The proxy overwrites this header on every request. */
+      /**
+       * The proxy added this many entries to the standard `Forwarded` header, such as
+       * `for=203.0.113.7;proto=https`; the leftmost of them has the address it saw. The protocol comes
+       * from the same entry, unless `protocol` names a header.
+       */
+      readonly forwarded: number;
+      /** Declared when the proxy adds nothing to X-Forwarded-For and a proxy further out is read from it. */
+      readonly appendsForwardedFor?: false | undefined;
+      readonly forwardedFor?: undefined;
+      readonly header?: undefined;
+      readonly appendsForwarded?: undefined;
+      readonly proxyProtocol?: undefined;
+    }
+  | {
+      /** The proxy overwrites this header on every request, with a single address and nothing else. */
       readonly header: string;
       /** Declared when the proxy appends nothing to X-Forwarded-For and a proxy further out reads it by position. */
       readonly appendsForwardedFor?: false | undefined;
+      /** Declared when the proxy adds nothing to `Forwarded` and a proxy further out is read from it. */
+      readonly appendsForwarded?: false | undefined;
       readonly forwardedFor?: undefined;
+      readonly forwarded?: undefined;
       readonly proxyProtocol?: undefined;
     }
   | {
       /** The PROXY protocol source the app passed in the connection; first proxy only. */
       readonly proxyProtocol: true;
       readonly forwardedFor?: undefined;
+      readonly forwarded?: undefined;
       readonly header?: undefined;
       readonly appendsForwardedFor?: undefined;
+      readonly appendsForwarded?: undefined;
     }
 ) & {
   /**
@@ -51,10 +73,10 @@ export interface ProxyExtra<C, N extends string> {
 /**
  * A proxy in front of the app: nginx, an ingress, a load balancer. `reads` has no default: `header` for
  * a header the proxy overwrites on every request, `forwardedFor` for a proxy that appends to
- * X-Forwarded-For. One that does not append passes the client's X-Forwarded-For through, so
- * `forwardedFor` there would read an entry the client wrote. One that does both can be read either way,
- * unless a proxy further out is read with `forwardedFor`: then it is too, since reading its header
- * leaves its own entry in place and shifts every read further out.
+ * X-Forwarded-For, `forwarded` for one that appends to the standard `Forwarded`. One that does not append
+ * passes on what the client wrote in that header, and hopwalk would read it there. One that does several of
+ * these can be read either way, unless a proxy further out is read with `forwardedFor` or `forwarded`: then
+ * it is too, since its own entry stays in place otherwise and shifts every read further out.
  */
 export function proxy<
   const C extends Trust,
@@ -72,6 +94,7 @@ export function proxy<
     /**
      * Accept a port after the address it reports, as `203.0.113.7:443` or `[2001:db8::1]:443`, and drop it.
      * Only for a proxy that sends one: an IPv6 address without brackets that could end in a port is refused.
+     * `forwarded` needs no such setting.
      */
     readonly allowPort?: boolean | undefined;
     /** The proxy's own health check, by its exact `User-Agent`: its client is infrastructure, never a visitor. First proxy only. */
@@ -120,19 +143,23 @@ export function proxy<
     );
   const forms =
     typeof reads === "object" && reads !== null
-      ? [reads.forwardedFor, reads.header, reads.proxyProtocol].filter((form) => form !== undefined)
+      ? [reads.forwardedFor, reads.forwarded, reads.header, reads.proxyProtocol].filter(
+          (form) => form !== undefined,
+        )
       : [];
   if (
     forms.length !== 1 ||
     (reads.proxyProtocol !== undefined &&
-      (reads.proxyProtocol !== true || reads.appendsForwardedFor !== undefined))
+      (reads.proxyProtocol !== true ||
+        reads.appendsForwardedFor !== undefined ||
+        reads.appendsForwarded !== undefined))
   ) {
     throw new HopwalkConfigError(
       ConfigErrorCode.INVALID_OPTION,
-      `reads of ${String(name)} is one of { forwardedFor: n }, { header, appendsForwardedFor? } or { proxyProtocol: true }`,
+      `reads of ${String(name)} is one of { forwardedFor: n }, { forwarded: n }, { header: name } or { proxyProtocol: true }`,
     );
   }
-  const { header, forwardedFor, proxyProtocol, appendsForwardedFor } = reads;
+  const { header, forwardedFor, forwarded, proxyProtocol } = reads;
   return defineProxy({
     name: name as N,
     trust,
@@ -144,8 +171,10 @@ export function proxy<
     reads: {
       headers: header === undefined ? [] : [header],
       forwardedFor,
+      forwarded,
       proxyProtocol,
-      appendsForwardedFor,
+      appendsForwardedFor: reads.appendsForwardedFor,
+      appendsForwarded: reads.appendsForwarded,
       protocol: reads.protocol,
     },
     read: (at) =>
@@ -153,6 +182,8 @@ export function proxy<
         ? at.proxySource()
         : forwardedFor !== undefined
           ? at.forwardedFor(forwardedFor, { allowPort })
-          : at.header(header, { allowPort }),
+          : forwarded !== undefined
+            ? at.forwarded(forwarded)
+            : at.header(header, { allowPort }),
   });
 }

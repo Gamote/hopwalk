@@ -143,8 +143,14 @@ test("reads takes one form, and each option its own type", () => {
     // @ts-expect-error appendsForwardedFor can only be false
     reads: { header: "x-real-ip", appendsForwardedFor: true },
   });
-  // @ts-expect-error appendsForwardedFor goes with a header
+  // @ts-expect-error appendsForwardedFor goes with another header
   proxy({ name: "x", trust: ranges2, reads: { forwardedFor: 1, appendsForwardedFor: false } });
+  proxy({ name: "x", trust: ranges2, reads: { forwarded: 1, appendsForwardedFor: false } });
+  proxy({ name: "x", trust: ranges2, reads: { forwardedFor: 1, appendsForwarded: false } });
+  // @ts-expect-error appendsForwarded goes with another header
+  proxy({ name: "x", trust: ranges2, reads: { forwarded: 1, appendsForwarded: false } });
+  // @ts-expect-error one form of reads
+  proxy({ name: "x", trust: ranges2, reads: { forwarded: 1, forwardedFor: 1 } });
   // @ts-expect-error edge is true or { allowPrivate: true }
   proxy({ name: "x", trust: ranges2, reads: { forwardedFor: 1 }, edge: false });
   // @ts-expect-error an empty reason

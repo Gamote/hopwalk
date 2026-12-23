@@ -280,6 +280,22 @@ describe("the three ways a walk stops", () => {
       ).toBe("REPORT_MISSING");
     });
 
+    it("on a proxy that is read from Forwarded, needs that header to be absent", () => {
+      const gateway = proxy({
+        name: "gateway",
+        trust: ["10.20.0.0/16"],
+        reads: { forwarded: 1 },
+        healthCheck: { userAgent: "Health-Check/1" },
+      });
+      const from = (headers: Record<string, string>) =>
+        walkThrough([gateway], {
+          connection: tcp("10.20.0.5"),
+          headers: { ...healthCheck, ...headers },
+        }).stoppedAt?.reason;
+      expect(from({ "x-forwarded-for": "198.51.100.1" })).toBe("STARTED_AT_PROXY");
+      expect(from({ forwarded: "for=unknown" })).toBe("REPORT_MISSING");
+    });
+
     it("applies only after the check passed", () => {
       const result = walkThrough([alb], { connection: tcp("198.51.100.9"), headers: healthCheck });
       expect(result.stoppedAt).toEqual({ proxy: "load-balancer", reason: "NOT_TRUSTED" });
@@ -1754,6 +1770,7 @@ describe("a proxy that the settings don't name", () => {
     trust: LB,
     reads: { header: "x-real-ip", appendsForwardedFor: false },
   });
+  const forwards = proxy({ name: "forwards", trust: LB, reads: { forwarded: 1 } });
   const inner = proxy({
     name: "inner",
     trust: ipRanges(["10.20.0.0/16"], { exclusive: "only it has these addresses" }),
@@ -1906,6 +1923,20 @@ describe("a proxy that the settings don't name", () => {
     },
   );
 
+  it.each([
+    ["no proxy, and a visitor", [], "10.0.0.5", "for=203.0.113.7", "WEAK"],
+    ["no proxy, and two in a row", [], "10.0.0.5", "for=203.0.113.7, for=10.1.0.1:80", "WEAK"],
+    ["no proxy, and the office", [], "10.0.0.5", "for=10.50.1.1", "STRONG"],
+    ["no proxy, and a hidden name", [], "10.0.0.5", "for=203.0.113.7, for=_a1", "STRONG"],
+    ["no proxy, and a visitor who writes one", [], "198.51.100.4", "for=203.0.113.7", "STRONG"],
+    ["one more behind it", [forwards], "10.10.3.21", "for=203.0.113.7, for=10.30.0.9", "WEAK"],
+    ["the visitor alone", [forwards], "10.10.3.21", "for=10.30.0.9", "STRONG"],
+  ])("is noticed from Forwarded too: %s", (_, proxies, address, forwarded, expected) => {
+    const result = walkThrough(proxies, { connection: tcp(address), headers: { forwarded } });
+    expect(result.caller?.assurance).toBe(expected);
+    expect(result.warned).toEqual(expected === "WEAK" ? ["PROXY_NOT_IN_SETTINGS"] : []);
+  });
+
   it("leaves the address of a machine that the read recognised as it is", () => {
     const monitored = defineProxy({
       name: "lb",
@@ -1979,6 +2010,26 @@ describe("the X-Forwarded-For cursor", () => {
     });
     expect(result.caller).toMatchObject({ ip: "198.51.100.200", via: "next" });
     expect(result.cursor).toBe(2);
+  });
+
+  it("is a cursor of its own for Forwarded", () => {
+    const at = (name: string, trust: string, reads: object) =>
+      proxy({ name, trust: [trust], reads } as never);
+    const proxies = [
+      at("nearest", "10.1.0.0/16", { forwarded: 1, appendsForwardedFor: false }),
+      at("second", "10.2.0.0/16", { forwardedFor: 1, appendsForwarded: false }),
+      at("third", "10.3.0.0/16", { forwarded: 2, appendsForwardedFor: false }),
+      at("last", "10.4.0.0/16", { forwardedFor: 1 }),
+    ];
+    const result = walkThrough(proxies, {
+      connection: tcp("10.1.0.1"),
+      headers: {
+        forwarded: "for=192.0.2.1, for=10.4.0.4, for=10.9.9.9, for=10.2.0.2",
+        "x-forwarded-for": "192.0.2.1, 203.0.113.7, 10.3.0.3",
+      },
+    });
+    expect(result.caller).toMatchObject({ ip: "203.0.113.7", via: "last" });
+    expect(result.warned).toEqual([]);
   });
 
   it("reads the leftmost of the entries a proxy appended", () => {

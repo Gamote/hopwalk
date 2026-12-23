@@ -33,3 +33,15 @@ option forwardfor
 Write it without `if-none` and `except`. With `if-none`, HAProxy [adds nothing when the header is already there](https://docs.haproxy.org/3.2/configuration.html#4-option%20forwardfor), and with `except` it adds nothing for the networks you name. Either way, hopwalk would read what the visitor wrote.
 
 If your visitors use `https`, let HAProxy [pass that on](../guides/http-or-https.md#pass-on-https) as well.
+
+## The standard `Forwarded` header
+
+HAProxy can also write the address and `http` or `https` into [one standard header](../reference/settings.md#the-standard-forwarded-header). [This line](https://docs.haproxy.org/3.2/configuration.html#4-option%20forwarded) does both, and goes in the place of `option forwardfor`:
+
+```haproxy
+option forwarded
+```
+
+HAProxy ignores it in a `frontend`, so write it into the `backend`, or into `defaults`. In the settings above, `reads` then becomes `{ forwarded: 1 }`, and `request.protocol` is right without another line.
+
+When another proxy stands in front of HAProxy, HAProxy adds its entry after what is there. If your settings read the other one with `forwardedFor`, write `{ forwarded: 1, appendsForwardedFor: false }` for HAProxy, because it no longer adds anything to `X-Forwarded-For`.

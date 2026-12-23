@@ -21,7 +21,7 @@ export function runView(
   const { state, def } = env;
   if (def.view === undefined) return { value: undefined };
   const call = new Call(env, "view");
-  const cursorAfter = state.cursor;
+  const cursorAfter = state.cursors.forwardedFor;
   const context: ViewContext<string, string> = {
     report: formatAddress(reported),
     value(name: string): string | undefined {

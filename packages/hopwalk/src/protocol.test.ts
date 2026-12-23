@@ -38,6 +38,8 @@ const pods = proxy({
   reads: { forwardedFor: 1, protocol: PROTO },
   repeats: true,
 });
+const forwards = (name: string, trust: string, reads: object = { forwarded: 1 }) =>
+  proxy({ name, trust: [trust], reads } as never);
 type Spec = Parameters<typeof defineProxy>[0];
 /** A proxy that is asked for its protocol by a function. */
 const asked = (protocol: unknown, extra: Record<string, unknown> = {}) =>
@@ -241,6 +243,33 @@ describe("the protocol of a request", () => {
       "http",
     ],
     [
+      "the entry of a proxy that is read from Forwarded, and no other header",
+      [forwards("nginx", "10.10.0.0/16")],
+      {
+        headers: {
+          forwarded: `for=${VISITOR};proto=http, for=${VISITOR};proto=https`,
+          [PROTO]: "http",
+        },
+      },
+      "https",
+    ],
+    [
+      "the entry of the outermost of two",
+      [forwards("nginx", "10.10.0.0/16"), forwards("cdn", "172.64.0.0/13", { forwarded: 2 })],
+      {
+        headers: {
+          forwarded: `for=192.0.2.1;proto=http, for=${VISITOR};proto=https, for=10.9.9.9;proto=http, for=${CDN};proto=http`,
+        },
+      },
+      "https",
+    ],
+    [
+      "a header that is named beside Forwarded",
+      [forwards("nginx", "10.10.0.0/16", { forwarded: 1, protocol: PROTO })],
+      { headers: { forwarded: `for=${VISITOR};proto=http`, [PROTO]: "https" } },
+      "https",
+    ],
+    [
       "a function",
       [asked((at: { value(name: string): string }) => at.value("x-context").slice(6))],
       { headers: { "x-context": "proto=https" } },
@@ -286,6 +315,15 @@ describe("the protocol of a request", () => {
         `${should("nginx")} ${PROTO} says neither, ${undefinedSo}. ${write("nginx")}`,
       ],
     ),
+    ...[
+      ["no proto in Forwarded", "", "its entry in Forwarded has no proto"],
+      ["another proto in Forwarded", ";proto=ftp", "proto in Forwarded says neither"],
+    ].map(([name = "", more, cause]): [string, readonly AnyProxy[], Sent, string] => [
+      name,
+      [forwards("nginx", "10.10.0.0/16")],
+      { headers: { forwarded: `for=${VISITOR}${more}`, [PROTO]: "https" } },
+      `${should("nginx")} ${cause}, ${undefinedSo}. Let "nginx" write it there, or name the header that it writes as protocol`,
+    ]),
     [
       "two proxies that write the same header",
       [nginx, cdnWith(PROTO)],
@@ -453,6 +491,12 @@ describe("the protocol of a request", () => {
 
   it.each([
     ["the header", nginx, PROTO, `${PROTO} can't be read`],
+    [
+      "Forwarded, from which it doesn't take the address,",
+      asked(undefined, { reads: { forwardedFor: 1, forwarded: 1 } }),
+      "forwarded",
+      "Forwarded can't be read",
+    ],
     [
       "the second header of a function",
       asked((at: { value(name: string): string }) => at.value("x-context") ?? at.value("x-port")),

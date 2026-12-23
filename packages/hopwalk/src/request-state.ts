@@ -4,7 +4,16 @@ import {
   type ConcernData,
   CoreAnomalyClasses,
 } from "./anomalies.js";
-import { FORWARDED_FOR, ForwardedFor, RequestHeaders, type SingleRead } from "./headers.js";
+import { Forwarded } from "./forwarded.js";
+import {
+  type EntryHeader,
+  type EntryList,
+  FORWARDED,
+  FORWARDED_FOR,
+  ForwardedFor,
+  RequestHeaders,
+  type SingleRead,
+} from "./headers.js";
 import {
   type Connection,
   ConnectionKind,
@@ -40,11 +49,12 @@ export class RequestState {
   readonly requiredInput: HopwalkInput;
   readonly anomalies = new AnomalySink();
   readonly reads: ReadLog[] = [];
-  /** X-Forwarded-For entries passed so far, from the right: those a platform appended, then each proxy's. */
-  cursor: number;
+  /** The entries passed so far, from the right: those a platform appended, then each proxy's. */
+  readonly cursors: Record<EntryHeader, number>;
   /** Where a mistake in the settings and an error of a user function are reported. */
   readonly warnings: Warnings;
-  private forwarded: ForwardedFor | undefined;
+  private forwardedForEntries: ForwardedFor | undefined;
+  private forwardedEntries: Forwarded | undefined;
 
   constructor(input: unknown, warnings: Warnings) {
     this.warnings = warnings;
@@ -58,7 +68,10 @@ export class RequestState {
     };
     this.protocol = protocol === "http" || protocol === "https" ? protocol : undefined;
     this.start = startConnection(connection);
-    this.cursor = this.start.kind === ConnectionKind.PLATFORM ? this.start.forwardedFor : 0;
+    this.cursors = {
+      forwardedFor: this.start.kind === ConnectionKind.PLATFORM ? this.start.forwardedFor : 0,
+      forwarded: 0,
+    };
     this.headers = new RequestHeaders(headers);
     this.publicConnection = Object.freeze(publicConnection(this.start));
     this.checkConnection =
@@ -80,8 +93,17 @@ export class RequestState {
   }
 
   forwardedFor(): ForwardedFor {
-    this.forwarded ??= new ForwardedFor(this.headers.get(FORWARDED_FOR));
-    return this.forwarded;
+    this.forwardedForEntries ??= new ForwardedFor(this.headers.get(FORWARDED_FOR));
+    return this.forwardedForEntries;
+  }
+
+  forwarded(): Forwarded {
+    this.forwardedEntries ??= new Forwarded(this.headers.get(FORWARDED), this.headers.get("host"));
+    return this.forwardedEntries;
+  }
+
+  entries(key: EntryHeader): EntryList {
+    return key === "forwarded" ? this.forwarded() : this.forwardedFor();
   }
 
   /** Raises a core anomaly. */

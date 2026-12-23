@@ -134,7 +134,7 @@ To use your proxy in several apps, make it a function that takes what differs be
 
 `defineProxy` takes `name`, `trust`, `required`, `treatAsStrong`, `edge`, `healthCheck` and `repeats`, [as `proxy` does](../reference/settings.md#options-of-every-proxy). The other options are its own:
 
-- `reads` declares everything your code reads: `headers` that hold an address, `values` with other text, `forwardedFor: n`, or `proxyProtocol: true`. Reading anything else is a compile error.
+- `reads` declares everything your code reads: `headers` that hold an address, `values` with other text, `forwardedFor: n`, `forwarded: n`, or `proxyProtocol: true`. Reading anything else is a compile error.
 - `read` returns the visitor's address.
 - `reasons` are your own names for `at.stop`.
 - `anomalies` are your own codes for `at.anomaly`, each with its class, as in `{ PORT_CHANGED: "SUSPICIOUS" }`.
@@ -146,18 +146,19 @@ Inside `read`, you get the address with one of these, and return what it gives y
 
 - `at.header(name)` reads a header that holds one address
 - `at.forwardedFor(n)` reads the first of the `n` addresses that the proxy added
+- `at.forwarded(n)` does the same with the standard [`Forwarded`](../reference/settings.md#the-standard-forwarded-header) header
 - `at.report(text)` takes an address that your code found in the text of a header
 - `at.proxySource()` reads the address from the PROXY protocol
 - `at.stop(reason)` ends without an address
 - `at.infrastructure(address)` marks the address as that of a machine, so there is no visitor
 
-The first three take `{ allowPort: true }` when a port follows the address.
+`at.header`, `at.forwardedFor` and `at.report` take `{ allowPort: true }` when a port follows the address.
 
 `at.report` is for a header with a form of its own, such as JSON or a signed token. Read the header with `at.value`, and hand over what you find in it, or `undefined` when there is nothing. The [Lambda Web Adapter](../setups/aws-lambda.md#with-the-lambda-web-adapter) is an example. hopwalk checks the text like any other address, but it can't see where you took it from:
 
 - Take a field that your proxy writes itself. In a list that a visitor can begin, the first entry is theirs.
 - Name the header in `headers`, although it holds more than an address. If the proxy is optional and the header comes without it, the result then has the anomaly [`HEADER_WITHOUT_ITS_PROXY`](../reference/codes.md#header_without_its_proxy).
-- For `X-Forwarded-For`, use `at.forwardedFor(n)`. hopwalk refuses that header in `headers` and in `values`, because a visitor can write its first entries.
+- For `X-Forwarded-For`, use `at.forwardedFor(n)`. hopwalk refuses that header in `headers` and in `values`, because a visitor can write its first entries. They can write those of `Forwarded` too, so use `at.forwarded(n)` for it, and don't split it yourself.
 - In a proxy with [`repeats`](../reference/settings.md#repeats), `at.report` counts as an error of your code, because that proxy reads one more address for each time it repeats.
 
 To look at more than the address, use `at.value(name)`, which is the text of a header or `undefined`. `at.parsed(name)` and `at.parsedForwardedFor(n)` give you addresses as text, so that you can compare them. When something looks wrong, `at.anomaly(code)` adds one of your `anomalies` to the result. `at.notFullyTrusted(code)` adds one of class `INTEGRITY`, and there is no visitor then.

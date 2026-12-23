@@ -762,16 +762,11 @@ describe("a host that runs the app", () => {
 
   it("Clever Cloud, which passes on a visitor's own X-Forwarded-Proto: the protocol that it wrote last in Forwarded", () => {
     const cleverCloud = weakly(
-      defineProxy({
+      proxy({
         name: "clever-cloud",
         trust: ["198.51.100.10"],
-        reads: { forwardedFor: 1, values: ["forwarded"] },
+        reads: { forwarded: 1 },
         edge: true,
-        read: (at) => at.forwardedFor(1),
-        protocol: (at) => {
-          const last = at.value("forwarded")?.split(",").at(-1) ?? "";
-          return /(?:^|;)\s*proto=(https?)\s*(?:;|$)/i.exec(last)?.[1];
-        },
       }),
     );
     const { visitor, protocol } = cleverCloud.resolve({

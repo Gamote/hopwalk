@@ -41,6 +41,23 @@ describe("proxy", () => {
     });
   });
 
+  it("reads the entry that the proxy added to Forwarded, whatever stands before it", () => {
+    const nginx = proxy({ name: "nginx", trust: nginxRanges, reads: { forwarded: 1 } });
+    const result = walkThrough([nginx], {
+      connection: tcp("127.0.0.1"),
+      headers: {
+        forwarded: [`for=198.51.100.66;by="`, `for="203.0.113.7:4711";proto=https`],
+        "x-forwarded-for": "198.51.100.66",
+      },
+    });
+    expect(result.caller).toEqual({
+      ip: "203.0.113.7",
+      via: "nginx",
+      assurance: "STRONG",
+      infrastructure: false,
+    });
+  });
+
   it("does not fall through to another header when its own is missing (advisory class: a missing header)", () => {
     const nginx = proxy({
       name: "nginx",

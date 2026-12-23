@@ -1,6 +1,7 @@
 import type { Anomaly, AnomalyClass, AnomalyData } from "./anomalies.js";
 import { Assurance, isAtLeast } from "./assurance.js";
 import { stopReasonLink } from "./docs-links.js";
+import { FORWARDED } from "./headers.js";
 import { ConnectionKind, type HeaderSource } from "./input.js";
 import { ipNetwork, type NetworkSizes } from "./ip-network.js";
 import { formatAddress, type IpBytes } from "./ip-parse.js";
@@ -470,11 +471,14 @@ function present(names: readonly string[], headers: HeaderSource | undefined): r
 }
 
 function describeRead({ what, read }: ReadLog): string {
+  const because = "because" in read ? `, because ${read.because}` : "";
   if (read.kind === "missing")
     return read.entries === undefined
-      ? "missing"
+      ? `missing${because}`
       : `${read.entries.found} of ${read.entries.needed} addresses`;
-  const text = `${read.kind}, ${read.length} characters`;
+  const text = `${read.kind}, ${read.length} characters${because}`;
   if (read.kind === "address") return `${text}, ${formatAddress(read.ip)}`;
-  return what === "forwarded" ? `${text}. hopwalk reads a single address there, not for=...` : text;
+  return what === FORWARDED && because === ""
+    ? `${text}. With header, hopwalk reads a single address there. For entries such as for=203.0.113.7, write reads: { forwarded: 1 }`
+    : text;
 }

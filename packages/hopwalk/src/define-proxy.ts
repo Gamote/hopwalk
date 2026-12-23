@@ -1,6 +1,12 @@
 import { type AnomalyClass, CoreAnomalyClasses } from "./anomalies.js";
 import { ConfigErrorCode, HopwalkConfigError } from "./config-error.js";
-import { FORWARDED_FOR, isToken } from "./headers.js";
+import {
+  ENTRY_HEADER_KEYS,
+  ENTRY_HEADERS,
+  type EntryHeader,
+  FORWARDED_FOR,
+  isToken,
+} from "./headers.js";
 import type { CONNECTION } from "./input.js";
 import { type IpRanges, optionalReason } from "./ip-ranges.js";
 import type { Problem, Simplify, UnionToIntersection } from "./literal-checks.js";
@@ -108,6 +114,12 @@ export type UniqueProxies<Proxies extends readonly unknown[]> =
 
 const POSITION_DATA = Symbol("hopwalk.proxy");
 
+/** The declaration that a proxy adds nothing to a header of entries. */
+export const APPENDS = {
+  forwardedFor: "appendsForwardedFor",
+  forwarded: "appendsForwarded",
+} as const satisfies Record<EntryHeader, string>;
+
 /** A proxy as the library holds it. */
 export interface ProxyDef {
   readonly kind: "proxy";
@@ -116,8 +128,9 @@ export interface ProxyDef {
     readonly headers: readonly string[];
     readonly values: readonly string[];
     readonly forwardedFor: number;
+    readonly forwarded: number;
     readonly proxyProtocol: boolean;
-    readonly appendsNothing: boolean;
+    readonly appendsNothing: Readonly<Record<EntryHeader, boolean>>;
     readonly protocol: string | undefined;
   };
   readonly anomalies: ReadonlyMap<string, AnomalyClass>;
@@ -134,7 +147,9 @@ export interface ProxyDef {
   readonly trust: TrustPlan | undefined;
   readonly treatAsStrong: string | undefined;
   readonly check: (at: TrustContext<string, string, string>) => unknown;
-  readonly read: (at: ReadContext<string, string, string, string, number, boolean>) => unknown;
+  readonly read: (
+    at: ReadContext<string, string, string, string, number, boolean, string, number>,
+  ) => unknown;
   readonly view: ((at: ViewContext<string, string>) => unknown) | undefined;
   readonly protocol:
     | ((
@@ -174,8 +189,9 @@ export function defineProxy<
   const CL extends readonly string[] = readonly [],
   Req = unknown,
   View = undefined,
+  const E extends number = never,
 >(
-  spec: CheckedProxySpec<N, H, V, F, P, C, R, CL, Req, View>,
+  spec: CheckedProxySpec<N, H, V, F, P, C, R, CL, Req, View, E>,
 ): ProxyOf<
   { readonly [Name in N]: View },
   Req,
@@ -197,8 +213,9 @@ export function defineProxy<
   View = undefined,
   const K extends Trust = never,
   const W extends string = never,
+  const E extends number = never,
 >(
-  spec: TrustedProxySpec<N, H, V, F, P, C, R, CL, View, K, W> & TrustGrammar<K>,
+  spec: TrustedProxySpec<N, H, V, F, P, C, R, CL, View, K, W, E> & TrustGrammar<K>,
 ): ProxyOf<
   { readonly [Name in N]: View },
   RequestOfTrust<K>,
@@ -225,23 +242,33 @@ export function defineProxy(spec: CheckedProxySpec | TrustedProxySpec): unknown 
     "reads.protocol",
     name,
   );
-  const { forwardedFor = 0, proxyProtocol = false, appendsForwardedFor } = reads;
-  if (reads.forwardedFor !== undefined && !(Number.isInteger(forwardedFor) && forwardedFor >= 1)) {
-    throw new HopwalkConfigError(
-      ConfigErrorCode.INVALID_OPTION,
-      `reads.forwardedFor of ${name} is the number of entries it appends, 1 or more`,
-    );
-  }
+  const { forwardedFor = 0, forwarded = 0, proxyProtocol = false } = reads;
   if (typeof proxyProtocol !== "boolean")
     throw new HopwalkConfigError(
       ConfigErrorCode.INVALID_OPTION,
       `reads.proxyProtocol of ${name} is a boolean`,
     );
-  if (appendsForwardedFor !== undefined && appendsForwardedFor !== false) {
-    throw new HopwalkConfigError(
-      ConfigErrorCode.INVALID_OPTION,
-      `reads.appendsForwardedFor of ${name} can only be declared false`,
-    );
+  for (const key of ENTRY_HEADER_KEYS) {
+    const entries: unknown = reads[key];
+    const flag = APPENDS[key];
+    if (entries !== undefined && !(Number.isInteger(entries) && Number(entries) >= 1)) {
+      throw new HopwalkConfigError(
+        ConfigErrorCode.INVALID_OPTION,
+        `reads.${key} of ${name} is the number of entries it adds to ${ENTRY_HEADERS[key]}, 1 or more`,
+      );
+    }
+    if (reads[flag] !== undefined && reads[flag] !== false) {
+      throw new HopwalkConfigError(
+        ConfigErrorCode.INVALID_OPTION,
+        `reads.${flag} of ${name} can only be declared false`,
+      );
+    }
+    if (reads[flag] === false && entries !== undefined) {
+      throw new HopwalkConfigError(
+        ConfigErrorCode.CONTRADICTORY_READS,
+        `${name} declares ${key} and ${flag}: false`,
+      );
+    }
   }
   if (headers.includes(FORWARDED_FOR)) {
     throw new HopwalkConfigError(
@@ -253,12 +280,6 @@ export function defineProxy(spec: CheckedProxySpec | TrustedProxySpec): unknown 
     throw new HopwalkConfigError(
       ConfigErrorCode.FORWARDED_FOR_AS_SINGLE_HEADER,
       `${name} reads x-forwarded-for as text, and a visitor can write its first entries; declare forwardedFor with the number of entries it appends, and compare them with at.parsedForwardedFor`,
-    );
-  }
-  if (appendsForwardedFor === false && forwardedFor > 0) {
-    throw new HopwalkConfigError(
-      ConfigErrorCode.CONTRADICTORY_READS,
-      `${name} declares forwardedFor and appendsForwardedFor: false`,
     );
   }
 
@@ -328,7 +349,7 @@ export function defineProxy(spec: CheckedProxySpec | TrustedProxySpec): unknown 
       `${name} declares healthCheck and proxyProtocol: a request without a PROXY header already stops the walk`,
     );
   }
-  if (healthCheck !== undefined && headers.length === 0 && forwardedFor === 0) {
+  if (healthCheck !== undefined && headers.length + forwardedFor + forwarded === 0) {
     throw new HopwalkConfigError(
       ConfigErrorCode.INVALID_HEALTH_CHECK,
       `${name} declares healthCheck but reads no forwarding header, so any request with that User-Agent would match`,
@@ -358,8 +379,12 @@ export function defineProxy(spec: CheckedProxySpec | TrustedProxySpec): unknown 
       headers,
       values,
       forwardedFor,
+      forwarded,
       proxyProtocol,
-      appendsNothing: appendsForwardedFor === false,
+      appendsNothing: {
+        forwardedFor: reads.appendsForwardedFor === false,
+        forwarded: reads.appendsForwarded === false,
+      },
       protocol: protocolHeader?.toLowerCase(),
     }),
     anomalies,
@@ -368,7 +393,12 @@ export function defineProxy(spec: CheckedProxySpec | TrustedProxySpec): unknown 
     healthCheck,
     edge: checkEdge(spec.edge, name),
     required: checkRequired(spec.required, name),
-    repeats: checkRepeats(spec.repeats, name, plan, { headers, forwardedFor, proxyProtocol }),
+    repeats: checkRepeats(spec.repeats, name, plan, {
+      headers,
+      forwardedFor,
+      forwarded,
+      proxyProtocol,
+    }),
     trust: plan,
     treatAsStrong,
     check: typeof trust === "function" ? trust : trustCheck(trust, treatAsStrong),

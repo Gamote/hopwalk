@@ -70,7 +70,7 @@ export function walkThrough(proxies: readonly unknown[], input: WalkInput) {
     fullyTrusted: outcome.fullyTrusted,
     codes: state.anomalies.all().map((anomaly) => anomaly.code),
     anomalies: state.anomalies.all(),
-    cursor: state.cursor,
+    cursor: state.cursors.forwardedFor,
     warned,
   };
 }

@@ -9,7 +9,7 @@ import {
 import { ConfigErrorCode, HopwalkConfigError } from "./config-error.js";
 import type { Position } from "./define-proxy.js";
 import { describeSettings } from "./describe-settings.js";
-import { ADDRESS_HEADERS, FORWARDED_FOR } from "./headers.js";
+import { ADDRESS_HEADERS, ENTRY_HEADER_KEYS, ENTRY_HEADERS } from "./headers.js";
 import {
   CONNECTION,
   ConnectionKind,
@@ -191,7 +191,8 @@ function strongly(headers: HeaderSource): () => HeaderSource {
 function unreadHeaders(positions: readonly Position[]): readonly string[] {
   const read = new Set<string>();
   for (const { reads } of proxyDefs(positions)) {
-    if (reads.forwardedFor > 0) read.add(FORWARDED_FOR);
+    for (const key of ENTRY_HEADER_KEYS)
+      if (reads[key] > 0) read.add(ENTRY_HEADERS[key].toLowerCase());
     for (const header of [...reads.headers, ...reads.values]) read.add(header);
   }
   return ADDRESS_HEADERS.filter((header) => !read.has(header));

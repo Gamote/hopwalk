@@ -56,6 +56,21 @@ describe("defineProxy checks its declarations when it is called", () => {
       { reads: { headers: ["x-gateway-client"], values: ["X-Forwarded-For"] } },
       ConfigErrorCode.FORWARDED_FOR_AS_SINGLE_HEADER,
     ],
+    ...[0, 1.5, "1"].map((forwarded): [string, Record<string, unknown>, string] => [
+      `forwarded: ${JSON.stringify(forwarded)}`,
+      { reads: { forwarded } },
+      ConfigErrorCode.INVALID_OPTION,
+    ]),
+    [
+      "appendsForwarded: true",
+      { reads: { forwardedFor: 1, appendsForwarded: true } },
+      ConfigErrorCode.INVALID_OPTION,
+    ],
+    [
+      "forwarded beside appendsForwarded: false",
+      { reads: { forwarded: 1, appendsForwarded: false } },
+      ConfigErrorCode.CONTRADICTORY_READS,
+    ],
     [
       "a protocol header that is not a token",
       { reads: { headers: ["x-gateway-client"], protocol: "x-forwarded-proto: https" } },
@@ -236,6 +251,8 @@ describe("defineProxy checks its declarations when it is called", () => {
       ["a trust function", { trust: base.trust }, RANGES_ALONE],
       ["two addresses for each", { reads: { forwardedFor: 2 } }, ONE_EACH],
       ["a header", { reads: { headers: ["x-real-ip"] } }, ONE_EACH],
+      ["Forwarded", { reads: { forwarded: 1 } }, ONE_EACH],
+      ["Forwarded as well", { reads: { forwarded: 1, forwardedFor: 1 } }, ONE_EACH],
       ["a header as well", { reads: { headers: ["x-real-ip"], forwardedFor: 1 } }, ONE_EACH],
       ["the PROXY protocol", { reads: { proxyProtocol: true } }, ONE_EACH],
       ["the PROXY protocol as well", { reads: { proxyProtocol: true, forwardedFor: 1 } }, ONE_EACH],

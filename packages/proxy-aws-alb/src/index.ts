@@ -88,7 +88,7 @@ export function awsAlb<
     );
   return defineProxy({
     name: name as N,
-    reads: { forwardedFor: 1, protocol: "x-forwarded-proto" },
+    reads: { forwardedFor: 1, protocol: "x-forwarded-proto", appendsForwarded: false },
     trust,
     treatAsStrong,
     healthCheck: { userAgent: HEALTH_CHECKER, whenNotFirst: WhenNotFirst.IGNORE },

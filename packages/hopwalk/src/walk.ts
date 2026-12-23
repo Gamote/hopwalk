@@ -2,7 +2,7 @@ import { type AnomalyClass, AnomalyCode } from "./anomalies.js";
 import { Assurance, weakest } from "./assurance.js";
 import { callUser } from "./call-user.js";
 import type { Position, ProxyDef } from "./define-proxy.js";
-import { FORWARDED_FOR, SHARED_ADDRESS_HEADERS } from "./headers.js";
+import { ENTRY_HEADER_KEYS, ENTRY_HEADERS, SHARED_ADDRESS_HEADERS } from "./headers.js";
 import { CONNECTION, ConnectionKind } from "./input.js";
 import type { IpBytes } from "./ip-parse.js";
 import type { RequiredOption } from "./proxy-spec.js";
@@ -16,9 +16,9 @@ import { runView } from "./view-context.js";
 import { WarningCode } from "./warnings.js";
 import {
   addressesSentShort,
-  forwardedForTooHighMessage,
+  entriesTooHighMessage,
+  missingProxyHeader,
   missingProxyMessage,
-  proxyIsMissing,
 } from "./wrong-settings.js";
 
 /** What happened at one proxy of the walk. */
@@ -97,7 +97,9 @@ function readsProxyProtocol(position: Position): boolean {
 /** Whether every header this proxy forwards is absent, as on a request the proxy started itself. */
 function forwardsNothing(proxy: ProxyDef, state: RequestState): boolean {
   if (proxy.reads.headers.some((header) => state.headers.get(header) !== null)) return false;
-  return proxy.reads.forwardedFor === 0 || state.headers.get(FORWARDED_FOR) === null;
+  return ENTRY_HEADER_KEYS.every(
+    (key) => proxy.reads[key] === 0 || state.headers.get(ENTRY_HEADERS[key].toLowerCase()) === null,
+  );
 }
 
 /** Whether an address header came that this proxy reads, and that neither the others nor many products write. */
@@ -192,12 +194,13 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
     const callerNow = (): CallerData | undefined => {
       const { ip, via, infrastructure } = current;
       if (ip === undefined) return undefined;
-      const isProxy = !infrastructure && !notFullyTrusted && proxyIsMissing(ip, known, state);
-      if (isProxy)
-        state.warnings.warnAt(via, WarningCode.PROXY_NOT_IN_SETTINGS, () =>
-          missingProxyMessage(ip, reporter),
-        );
-      return { ip, via, assurance: isProxy ? Assurance.WEAK : path, infrastructure };
+      const shownBy =
+        infrastructure || notFullyTrusted ? undefined : missingProxyHeader(ip, known, state);
+      if (shownBy === undefined) return { ip, via, assurance: path, infrastructure };
+      state.warnings.warnAt(via, WarningCode.PROXY_NOT_IN_SETTINGS, () =>
+        missingProxyMessage(ip, reporter, shownBy),
+      );
+      return { ip, via, assurance: Assurance.WEAK, infrastructure };
     };
     /**
      * The end of the walk, or undefined when it goes on because the proxy isn't required. `hasAnswer` is
@@ -333,7 +336,7 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
       }
 
       const env = { state, def: proxy, address: current.ip, isFirst };
-      const cursorBefore = state.cursor;
+      const cursorBefore = state.cursors.forwardedFor;
       const readNext = (): ProxyReading => {
         const next = runRead(env);
         for (const anomaly of next.pending)
@@ -343,7 +346,7 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
           notFullyTrusted = true;
           objected = true;
         }
-        state.cursor += proxy.reads.forwardedFor;
+        for (const key of ENTRY_HEADER_KEYS) state.cursors[key] += proxy.reads[key];
         known.push(next.ip);
         used.push(proxy);
         return next;
@@ -368,7 +371,7 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
           reason === StopReason.REPORT_MISSING ? addressesSentShort(proxy, state) : undefined;
         if (sent !== undefined)
           state.warnings.warnAt(proxy.name, WarningCode.FORWARDED_FOR_TOO_HIGH, () =>
-            forwardedForTooHighMessage(proxy, sent),
+            entriesTooHighMessage(proxy, sent),
           );
         setRecord({ status: ProxyStatus.REPORT_FAILED, assurance, reason, times });
         return result(undefined, { proxy: proxy.name, reason });

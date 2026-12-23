@@ -80,6 +80,7 @@ If the result has the anomaly `TRUST_CHECK_ERROR` as well, a check that you wrot
 The request came from the proxy, but the address in `reads` wasn't there. The `read` lines at the end of `explain()` tell you why:
 
 - `missing` means that the proxy didn't send the header, and [Choose your setup](../setups/README.md) shows how to make it (if it sends another one instead, the last line may name it)
+- `missing, because its entry has a hidden name in place of an address` means that the proxy writes [`Forwarded`](../reference/settings.md#the-standard-forwarded-header) without the address, so tell it to write the address
 - `1 of 2 addresses` means that `X-Forwarded-For` is shorter than your settings say, as when you wrote `forwardedFor: 2` and the proxy adds only one (correct this soon, because [a visitor can fill the gap](../reference/settings.md#reads); hopwalk also warns you once, with `FORWARDED_FOR_TOO_HIGH`)
 - the same from a proxy with `repeats: true` means that every address was in its own `trust`, so one of your own machines made the request, or [a node or gateway took the visitor's place](../reference/settings.md#repeats)
 

@@ -459,8 +459,32 @@ describe("explain()", () => {
     expect(who.explain().split("\n").at(-1)).toBe(
       read === undefined
         ? "read forwarded: address, 11 characters, 203.0.113.7"
-        : `read forwarded: ${read}. hopwalk reads a single address there, not for=...`,
+        : `read forwarded: ${read}. With header, hopwalk reads a single address there. For entries such as for=203.0.113.7, write reads: { forwarded: 1 }`,
     );
+  });
+
+  it.each([
+    ["for=203.0.113.7;proto=https", undefined, "address, 27 characters, 203.0.113.7"],
+    [
+      "for=203.0.113.7",
+      "a;b",
+      "invalid, 15 characters, because Host has a character that no host name has",
+    ],
+    ["proto=https", undefined, "missing, because its entry has no for"],
+    ["for=_a1b2", undefined, "missing, because its entry has a hidden name in place of an address"],
+    [
+      "203.0.113.7",
+      undefined,
+      "invalid, 11 characters, because it isn't an entry such as for=203.0.113.7",
+    ],
+    ["for=example", undefined, "invalid, 11 characters, because its for is no address"],
+  ])("says what an entry of Forwarded holds: %s", (forwarded, host, read) => {
+    const nginx = proxy({ name: "nginx", trust: LB, reads: { forwarded: 1 } });
+    const who = new Hopwalk({ proxies: [nginx] }).resolve({
+      connection: tcp("10.10.3.21"),
+      headers: headersOf({ forwarded, ...(host === undefined ? {} : { host }) }),
+    });
+    expect(who.explain().split("\n").at(-1)).toBe(`read forwarded: ${read}`);
   });
 
   it("counts the addresses that nearer proxies read", () => {

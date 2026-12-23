@@ -1,6 +1,14 @@
 import { AnomalyClass, AnomalyCode } from "./anomalies.js";
 import { Call, callUser, type Pending, type ProxyEnv } from "./call-user.js";
-import { FORWARDED_FOR, readAddress, readSingle, type SingleRead } from "./headers.js";
+import {
+  ENTRY_HEADERS,
+  type EntryHeader,
+  FORWARDED,
+  FORWARDED_FOR,
+  readAddress,
+  readSingle,
+  type SingleRead,
+} from "./headers.js";
 import { ConnectionKind } from "./input.js";
 import { formatAddress, type IpBytes, parseAddress } from "./ip-parse.js";
 import { setContains } from "./ip-ranges.js";
@@ -33,11 +41,14 @@ export interface ReadContext<
   F extends number,
   P extends boolean,
   Integrity extends string = Codes,
+  E extends number = never,
 > {
   /** The declared header as one address; a missing, repeated or invalid value gives a report that stops the walk. */
   header(name: H, options?: { readonly allowPort?: boolean }): ShownReport;
   /** The leftmost of the next `entries` X-Forwarded-For entries this proxy appended; moves the cursor by `entries`. */
   forwardedFor(entries: F, options?: { readonly allowPort?: boolean }): ShownReport;
+  /** The same for the entries that this proxy added to the standard `Forwarded` header. A port is dropped. */
+  forwarded(entries: E): ShownReport;
   /**
    * An address that your own code found in a declared header, such as one inside a JSON text. Text that is
    * not exactly one address, or `undefined`, gives a report that stops the walk. Not for a proxy that repeats.
@@ -84,12 +95,12 @@ export type ProxyReading =
   | { readonly kind: "stopped"; readonly reason: string; readonly pending: readonly Pending[] }
   | { readonly kind: "failed"; readonly pending: readonly Pending[] };
 
-/** Runs a proxy's read. The walk moves the cursor by the declared `forwardedFor` afterwards. */
+/** Runs a proxy's read. The walk moves the cursors by the declared entries afterwards. */
 export function runRead(env: ProxyEnv): ProxyReading {
   const call: Call = new Call(env, "read");
   const reports = new WeakMap<object, ReportInfo>();
   const { state, def } = env;
-  let consumed = 0;
+  const consumed: Record<EntryHeader, number> = { forwardedFor: 0, forwarded: 0 };
   let notFullyTrusted = false;
   const source =
     def.edge !== undefined && !def.edge.allowPrivate ? AddressSource.EDGE : AddressSource.PROXY;
@@ -121,20 +132,20 @@ export function runRead(env: ProxyEnv): ProxyReading {
         return addressReport(read.ip);
     }
   };
-  const take = (entries: unknown): number => {
+  const take = (key: EntryHeader, entries: unknown): number => {
     if (
       typeof entries !== "number" ||
       !Number.isInteger(entries) ||
       entries < 1 ||
-      consumed + entries > def.reads.forwardedFor
+      consumed[key] + entries > def.reads[key]
     ) {
-      call.violate(`X-Forwarded-For read past the ${def.reads.forwardedFor} entries declared`);
+      call.violate(`${ENTRY_HEADERS[key]} read past the ${def.reads[key]} entries declared`);
     }
-    const index = state.cursor + consumed + entries - 1;
-    consumed += entries;
+    const index = state.cursors[key] + consumed[key] + entries - 1;
+    consumed[key] += entries;
     return index;
   };
-  const context: ReadContext<string, string, string, string, number, boolean> = {
+  const context: ReadContext<string, string, string, string, number, boolean, string, number> = {
     header(name: string, options?: { readonly allowPort?: boolean }): ShownReport {
       const header = call.header(name, false);
       return fromRead(
@@ -143,11 +154,14 @@ export function runRead(env: ProxyEnv): ProxyReading {
       );
     },
     forwardedFor(entries: number, options?: { readonly allowPort?: boolean }): ShownReport {
-      const index = take(entries);
+      const index = take("forwardedFor", entries);
       return fromRead(
         state.forwardedFor().read(index, { allowPort: options?.allowPort === true }),
         FORWARDED_FOR,
       );
+    },
+    forwarded(entries: number): ShownReport {
+      return fromRead(state.forwarded().read(take("forwarded", entries)), FORWARDED);
     },
     report(address: string | undefined, options?: { readonly allowPort?: boolean }): ShownReport {
       // The code would find the same address for each of them, so the walk would never get past the first.
@@ -172,7 +186,7 @@ export function runRead(env: ProxyEnv): ProxyReading {
       return read.kind === "address" ? formatAddress(read.ip) : undefined;
     },
     parsedForwardedFor(entries: number): string | undefined {
-      const read = state.forwardedFor().read(take(entries));
+      const read = state.forwardedFor().read(take("forwardedFor", entries));
       state.logRead(FORWARDED_FOR, read);
       return read.kind === "address" ? formatAddress(read.ip) : undefined;
     },

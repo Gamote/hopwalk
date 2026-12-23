@@ -59,6 +59,10 @@ describe("the read context", () => {
       (at: Record<"forwardedFor", (...args: unknown[]) => unknown>) => at.forwardedFor(2),
     ],
     [
+      "Forwarded past the declaration",
+      (at: Record<"forwarded", (...args: unknown[]) => unknown>) => at.forwarded(2),
+    ],
+    [
       "the PROXY source without proxyProtocol",
       (at: Record<"proxySource", (...args: unknown[]) => unknown>) => at.proxySource(),
     ],

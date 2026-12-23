@@ -1,7 +1,7 @@
 import { AnomalyClass, type CoreAnomalies } from "./anomalies.js";
 import { ConfigErrorCode, HopwalkConfigError } from "./config-error.js";
 import type { ProxyDef } from "./define-proxy.js";
-import { isToken } from "./headers.js";
+import { type EntryHeader, isToken } from "./headers.js";
 import { CONNECTION, type HopwalkInput } from "./input.js";
 import { type IpRanges, readRangesData } from "./ip-ranges.js";
 import type { NonEmptyReason, Problem, UniqueList } from "./literal-checks.js";
@@ -70,6 +70,7 @@ interface ProxySpecBase<
   R extends string,
   CL extends readonly string[],
   View,
+  E extends number,
 > {
   readonly name: N;
   readonly reads: {
@@ -77,12 +78,16 @@ interface ProxySpecBase<
     readonly headers?: readonly H[] | undefined;
     /** X-Forwarded-For entries this proxy appends, read by position. */
     readonly forwardedFor?: F | undefined;
+    /** Entries that this proxy adds to the standard `Forwarded` header, read by position. */
+    readonly forwarded?: E | undefined;
     /** Headers read as text (`value`). */
     readonly values?: readonly V[] | undefined;
     /** The PROXY protocol source; first proxy only. */
     readonly proxyProtocol?: P | undefined;
     /** Declared by a proxy that reads a single header and appends nothing to X-Forwarded-For. */
     readonly appendsForwardedFor?: false | undefined;
+    /** Declared by a proxy that isn't read from `Forwarded` and adds nothing to it. */
+    readonly appendsForwarded?: false | undefined;
     /** The header in which this proxy writes `http` or `https` on every request, whatever the visitor sent. */
     readonly protocol?: string | undefined;
   };
@@ -106,7 +111,7 @@ interface ProxySpecBase<
    */
   readonly repeats?: boolean | undefined;
   /** Who handed it the request? */
-  read(at: ReadContext<H, V, keyof C & string, R, F, P, IntegrityCodes<C>>): Report;
+  read(at: ReadContext<H, V, keyof C & string, R, F, P, IntegrityCodes<C>, E>): Report;
   /**
    * The protocol, `http` or `https`, for a proxy that writes it in a form of its own, such as JSON. It
    * reads headers declared in `values`, and it wins over `reads.protocol`, which then only says which
@@ -132,7 +137,8 @@ export interface CheckedProxySpec<
   CL extends readonly string[] = readonly string[],
   Req = unknown,
   View = unknown,
-> extends ProxySpecBase<N, H, V, F, P, C, R, CL, View> {
+  E extends number = number,
+> extends ProxySpecBase<N, H, V, F, P, C, R, CL, View, E> {
   readonly trust: TrustFunction<keyof C & string, R, CL[number], Req>;
   readonly treatAsStrong?: undefined;
   readonly repeats?: false | undefined;
@@ -151,7 +157,8 @@ export interface TrustedProxySpec<
   View = unknown,
   K extends Trust = Trust,
   W extends string = string,
-> extends ProxySpecBase<N, H, V, F, P, C, R, CL, View> {
+  E extends number = number,
+> extends ProxySpecBase<N, H, V, F, P, C, R, CL, View, E> {
   /** How the proxy is trusted: ranges, a credential, a list, or `exclusiveConnection(reason)`. */
   readonly trust: K;
   /** The app's declaration that the proxy is `STRONG`, with the reason `describeSettings()` prints. */
@@ -269,14 +276,15 @@ export function repeatRanges(
   {
     headers,
     forwardedFor,
+    forwarded,
     proxyProtocol,
-  }: Pick<ProxyDef["reads"], "headers" | "forwardedFor" | "proxyProtocol">,
+  }: Pick<ProxyDef["reads"], "headers" | EntryHeader | "proxyProtocol">,
 ): IpRanges | string {
   if (plan?.kind !== "ranges")
     return "its trust has to be ranges and nothing else: any other check would take what the visitor wrote in X-Forwarded-For for one more proxy. Give a proxy that sends a secret an entry of its own";
   if (readRangesData(plan.ranges).exclusive !== undefined)
     return "exclusive isn't enough for it: that promises who connects to your app, and here every machine in the ranges can make up a visitor. If only your proxies have an address there, write treatAsStrong instead";
-  if (forwardedFor !== 1 || headers.length > 0 || proxyProtocol)
+  if (forwardedFor !== 1 || forwarded > 0 || headers.length > 0 || proxyProtocol)
     return "it has to read one address for each proxy, with reads: { forwardedFor: 1 }";
   return plan.ranges;
 }

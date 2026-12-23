@@ -88,6 +88,20 @@ describe("describeSettings()", () => {
       "X-Forwarded-For, 2 entries",
     ],
     [
+      "Forwarded, which has the protocol as well",
+      proxy({ name: "ingress", trust: ["10.0.0.0/8"], reads: { forwarded: 1 } }),
+      "Forwarded, 1 entry, with its proto",
+    ],
+    [
+      "Forwarded beside the protocol in a header",
+      proxy({
+        name: "ingress",
+        trust: ["10.0.0.0/8"],
+        reads: { forwarded: 2, protocol: "x-forwarded-proto" },
+      }),
+      "Forwarded, 2 entries; the protocol in x-forwarded-proto",
+    ],
+    [
       "the PROXY protocol source",
       proxy({ name: "nlb", trust: ["10.0.0.0/8"], reads: { proxyProtocol: true } }),
       "the PROXY protocol source",
@@ -131,7 +145,11 @@ describe("describeSettings()", () => {
   it("names the proxies that leave the protocol out, where a visitor can come through them last", () => {
     const reads = { forwardedFor: 1 } as const;
     const says = { forwardedFor: 1, protocol: "x-forwarded-proto" } as const;
-    const inner = proxy({ name: "inner", trust: ["10.1.0.0/16"], reads });
+    const inner = proxy({
+      name: "inner",
+      trust: ["10.1.0.0/16"],
+      reads: { ...reads, appendsForwarded: false },
+    });
     const outer = (name: string, trust: string, protocol: boolean) =>
       proxy({ name, trust: [trust], reads: protocol ? says : reads });
     const said = (proxies: ConstructorParameters<typeof Hopwalk>[0]) =>
@@ -144,6 +162,7 @@ describe("describeSettings()", () => {
         outer("a", "10.3.0.0/16", false),
         outer("b", "10.4.0.0/16", true),
         outer("c", "10.5.0.0/16", false),
+        proxy({ name: "e", trust: ["10.7.0.0/16"], reads: { forwarded: 1 } }),
         defineProxy({
           name: "d",
           trust: ["10.6.0.0/16"],
@@ -178,9 +197,16 @@ describe("describeSettings()", () => {
     expect(new Hopwalk({ proxies: [alb(), cdn] }).describeSettings()).toContain(
       "required is a function",
     );
-    expect(new Hopwalk({ proxies: [alb(), cdn] }).describeSettings()).not.toContain(
-      "appendsForwardedFor",
-    );
+    expect(new Hopwalk({ proxies: [alb(), cdn] }).describeSettings()).not.toContain("appends");
+    const ingress = proxy({
+      name: "ingress",
+      trust: ["10.0.0.0/8"],
+      reads: { forwardedFor: 1, appendsForwarded: false },
+    });
+    const outer = proxy({ name: "outer", trust: ["192.0.2.0/24"], reads: { forwarded: 1 } });
+    const line = "declares appendsForwarded: false: it appends nothing to Forwarded";
+    expect(lines(new Hopwalk({ proxies: [ingress, outer] }).describeSettings())).toContain(line);
+    expect(lines(new Hopwalk({ proxies: [ingress] }).describeSettings())).not.toContain(line);
     const pods = { trust: ["10.0.0.0/16"], reads: { forwardedFor: 1 } } as const;
     const described = (repeats: boolean) =>
       lines(new Hopwalk({ proxies: [proxy({ ...pods, repeats })] }).describeSettings());

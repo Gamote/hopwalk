@@ -1,12 +1,18 @@
 import type { HeaderSource } from "./input.js";
 import { type IpBytes, parseAddress } from "./ip-parse.js";
 
+export const FORWARDED = "forwarded";
 export const FORWARDED_FOR = "x-forwarded-for";
+/** The headers to which each proxy adds entries at the end, by the key in `reads` that counts its own. */
+export const ENTRY_HEADERS = { forwardedFor: "X-Forwarded-For", forwarded: "Forwarded" } as const;
+export type EntryHeader = keyof typeof ENTRY_HEADERS;
+export const ENTRY_HEADER_KEYS = Object.keys(ENTRY_HEADERS) as readonly EntryHeader[];
 export const FORWARDED_PROTO = "x-forwarded-proto";
 
 /** The headers in which proxies, CDNs and hosts send the visitor's address, and that `reads` can take. */
 export const ADDRESS_HEADERS: readonly string[] = [
   FORWARDED_FOR,
+  FORWARDED,
   "x-real-ip",
   "x-client-ip",
   "true-client-ip",
@@ -27,7 +33,6 @@ export const ADDRESS_HEADERS: readonly string[] = [
  */
 export const VISITOR_HEADERS: readonly string[] = [
   ...ADDRESS_HEADERS,
-  "forwarded",
   "forwarded-for",
   "x-original-forwarded-for",
   "x-original-for",
@@ -135,11 +140,18 @@ export class RequestHeaders {
 export type SingleRead =
   | {
       readonly kind: "missing";
-      /** Of an X-Forwarded-For that is there but too short: the entries it has, and those it needs. */
+      /** Of a list that is there but too short: the entries it has, and those it needs. */
       readonly entries?: { readonly found: number; readonly needed: number };
+      /** What came in place of an address, for `explain()`. */
+      readonly because?: string;
     }
   | { readonly kind: "duplicate"; readonly length: number }
-  | { readonly kind: "invalid"; readonly length: number }
+  | {
+      readonly kind: "invalid";
+      readonly length: number;
+      /** For `explain()`, where the text alone doesn't show it. */
+      readonly because?: string;
+    }
   | { readonly kind: "address"; readonly ip: IpBytes; readonly length: number };
 
 /**
@@ -167,13 +179,13 @@ export function readAddress(
 }
 
 /**
- * X-Forwarded-For, every line joined in order, read from the right one entry at a time. Entries left
- * of what the proxies read are never split out, let alone parsed.
+ * A header to which each proxy adds an entry at the end, every line joined in order, read from the right
+ * one entry at a time. Entries left of what the proxies read are never split out, let alone parsed.
  */
-export class ForwardedFor {
+export abstract class EntryList {
   private readonly entries: string[] = [];
   private end: number;
-  private readonly raw: string | null;
+  protected readonly raw: string | null;
 
   constructor(raw: string | null) {
     this.raw = raw;
@@ -184,7 +196,7 @@ export class ForwardedFor {
   entry(index: number): string | undefined {
     while (this.entries.length <= index && this.end >= 0 && this.raw !== null) {
       // At 0 the leftmost entry is the empty text before a leading comma, and the last one.
-      const comma = this.end === 0 ? -1 : this.raw.lastIndexOf(",", this.end - 1);
+      const comma = this.end === 0 ? -1 : this.commaBefore(this.raw, this.end);
       this.entries.push(this.raw.slice(comma + 1, this.end));
       this.end = comma;
     }
@@ -194,9 +206,24 @@ export class ForwardedFor {
   /** Reads one entry as an address. */
   read(index: number, options: { readonly allowPort?: boolean } = {}): SingleRead {
     const text = this.entry(index);
-    if (text !== undefined) return readAddress(text, options);
+    if (text !== undefined) return this.readEntry(text, options);
     return this.raw === null
       ? { kind: "missing" }
       : { kind: "missing", entries: { found: this.entries.length, needed: index + 1 } };
+  }
+
+  /** Where the entry that ends at `end` begins: its comma, or -1 for the leftmost one. */
+  protected abstract commaBefore(raw: string, end: number): number;
+  protected abstract readEntry(text: string, options: { readonly allowPort?: boolean }): SingleRead;
+}
+
+/** `X-Forwarded-For`, whose entries are addresses. */
+export class ForwardedFor extends EntryList {
+  protected commaBefore(raw: string, end: number): number {
+    return raw.lastIndexOf(",", end - 1);
+  }
+
+  protected readEntry(text: string, options: { readonly allowPort?: boolean }): SingleRead {
+    return readAddress(text, options);
   }
 }

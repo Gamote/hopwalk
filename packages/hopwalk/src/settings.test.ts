@@ -463,6 +463,88 @@ describe("the settings are checked at construction", () => {
     expect(configErrorCode(() => new Hopwalk({ proxies: [first, alb()] }))).toBe(code);
   });
 
+  describe("a proxy that is read from Forwarded", () => {
+    const at = (name: string, second: number, reads: object, extra: object = {}) =>
+      proxy({ name, trust: [`10.${second}.0.0/16`], reads, ...extra } as never) as AnyProxy;
+    const outer = at("outer", 9, { forwarded: 1 });
+    const outerFor = at("outer", 9, { forwardedFor: 1 });
+    const own = (reads: object) =>
+      defineProxy({
+        name: "inner",
+        trust: ["10.1.0.0/16"],
+        reads: reads as { forwardedFor: 1 },
+        read: (context) => context.forwardedFor(1),
+      });
+
+    it.each<[string, readonly AnyProxy[], string | undefined]>([
+      ["behind another one", [at("inner", 1, { forwarded: 2 }), outer], undefined],
+      [
+        "behind one that is read from X-Forwarded-For",
+        [at("inner", 1, { forwardedFor: 1 }), outer],
+        "HEADER_READ_BEFORE_POSITIONAL",
+      ],
+      [
+        "behind one that says it adds nothing to Forwarded",
+        [at("inner", 1, { forwardedFor: 1, appendsForwarded: false }), outer],
+        undefined,
+      ],
+      [
+        "behind one that is read from a header",
+        [at("inner", 1, { header: "x-real-ip" }), outer],
+        "HEADER_READ_BEFORE_POSITIONAL",
+      ],
+      [
+        "behind one with a header that adds nothing to X-Forwarded-For, which says nothing about Forwarded",
+        [at("inner", 1, { header: "x-real-ip", appendsForwardedFor: false }), outer],
+        "HEADER_READ_BEFORE_POSITIONAL",
+      ],
+      [
+        "behind one with a header that adds nothing to either",
+        [
+          at("inner", 1, {
+            header: "x-real-ip",
+            appendsForwardedFor: false,
+            appendsForwarded: false,
+          }),
+          outer,
+          at("last", 8, { forwarded: 1 }),
+        ],
+        undefined,
+      ],
+      ["behind the PROXY protocol", [at("inner", 1, { proxyProtocol: true }), outer], undefined],
+      [
+        "in front of one that is read from X-Forwarded-For",
+        [at("inner", 1, { forwarded: 1 }), outerFor],
+        "HEADER_READ_BEFORE_POSITIONAL",
+      ],
+      [
+        "in front of it, when it adds nothing there",
+        [at("inner", 1, { forwarded: 1, appendsForwardedFor: false }), outerFor],
+        undefined,
+      ],
+      [
+        "behind an edge",
+        [at("inner", 1, { forwarded: 1 }, { edge: true }), outer],
+        "POSITIONAL_READ_BEYOND",
+      ],
+      ["both ways, by its own code", [own({ forwardedFor: 1, forwarded: 1 }), outer], undefined],
+      [
+        "on another way",
+        [oneOf({ name: "way-in", members: [at("inner", 1, { forwardedFor: 1 }), outer] })],
+        undefined,
+      ],
+    ])("is right or refused by what stands before it: %s", (_, proxies, code) => {
+      expect(configErrorCode(() => new Hopwalk({ proxies }))).toBe(code);
+    });
+
+    it("says what to write", () => {
+      const inner = at("inner", 1, { forwardedFor: 1 });
+      expect(() => new Hopwalk({ proxies: [inner, outer] })).toThrow(
+        "inner reads X-Forwarded-For while outer, further out, reads Forwarded by position; read inner with forwarded, or declare appendsForwarded: false if it adds nothing there",
+      );
+    });
+  });
+
   it("refuses two proxies registering one code with different classes: CODE_CONFLICT, and accepts one class twice", () => {
     const a = defineProxy({
       name: "a",

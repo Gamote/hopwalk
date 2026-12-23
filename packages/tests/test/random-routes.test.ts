@@ -30,8 +30,10 @@ function numbers(seed: number) {
 interface Machine {
   readonly name: string;
   readonly address: string;
-  /** A header of its own, which it overwrites; without one it adds to X-Forwarded-For. */
+  /** A header of its own, which it overwrites; without one it adds to a list. */
   readonly header: string | undefined;
+  /** Whether that list is `Forwarded` instead of X-Forwarded-For. */
+  readonly forwards: boolean;
   /** Whether the app says that nothing else has these addresses. */
   readonly exclusive: boolean;
   /** How many of them the request passes, one behind the other; undefined for one that doesn't repeat. */
@@ -58,6 +60,7 @@ function randomPlaces(random: ReturnType<typeof numbers>): readonly Place[] {
           name,
           address: `10.${index}.${member * 10 + step}.${1 + random.below(250)}`,
           header: repeats === undefined && random.chance(0.4) ? `x-${name}` : undefined,
+          forwards: repeats === undefined && random.chance(0.5),
           exclusive: random.chance(0.5),
           repeats,
         };
@@ -73,7 +76,7 @@ function randomPlaces(random: ReturnType<typeof numbers>): readonly Place[] {
 }
 
 function settingsFor(places: readonly Place[]): readonly AnyProxy[] {
-  const options = ({ name, address, header, exclusive, repeats }: Machine) => ({
+  const options = ({ name, address, header, forwards, exclusive, repeats }: Machine) => ({
     name,
     trust: ipRanges(
       [`${address.split(".").slice(0, 3).join(".")}.0/24`],
@@ -84,9 +87,11 @@ function settingsFor(places: readonly Place[]): readonly AnyProxy[] {
       ? { treatAsStrong: "only these proxies have an address there" }
       : {}),
     reads:
-      header === undefined
-        ? { forwardedFor: 1 as const }
-        : { header, appendsForwardedFor: false as const },
+      header !== undefined
+        ? { header, appendsForwardedFor: false as const, appendsForwarded: false as const }
+        : forwards
+          ? { forwarded: 1 as const, appendsForwardedFor: false as const }
+          : { forwardedFor: 1 as const, appendsForwarded: false as const },
   });
   return places.map(({ members, required }, index) => {
     const [first, second] = members.map((machines) => machines.map(options));
@@ -101,18 +106,43 @@ function settingsFor(places: readonly Place[]): readonly AnyProxy[] {
   });
 }
 
+/** What a visitor can write to break into the entries of the proxies, each part next to any other. */
+const PIECES = [
+  `for=${FAKED}`,
+  `for="${FAKED}`,
+  ";proto=http",
+  `"`,
+  "\\",
+  ",",
+  ";",
+  "for=_x",
+  `by="`,
+  "=",
+];
+const HOSTS = ["shop.example", `a", for=${FAKED}`, `a;for=${FAKED}`, `a, for=${FAKED}`, "a\\"];
+
 /** The request as it arrives: the visitor makes up every header, then each proxy on the route writes. */
 function send(places: readonly Place[], random: ReturnType<typeof numbers>) {
   const madeUp = [FAKED, "10.0.0.7", "127.0.0.1", "::1", VISITOR, "unknown"];
   const entries = Array.from({ length: 1 + random.below(4) }, () => madeUp[random.below(6)]);
-  const headers = new Headers({ "x-forwarded-for": entries.join(", ") });
+  const pieces = Array.from({ length: random.below(6) }, () => PIECES[random.below(PIECES.length)]);
+  const host = random.chance(0.8) ? "shop.example" : (HOSTS[random.below(HOSTS.length)] as string);
+  const headers = new Headers({
+    "x-forwarded-for": entries.join(", "),
+    forwarded: pieces.join(""),
+    host,
+  });
   for (const { header } of places.flatMap(({ members }) => members.flat()))
     if (header !== undefined) headers.set(header, FAKED);
   let address = VISITOR;
   for (const machine of places.flatMap(({ used }) => used).reverse()) {
     for (let time = 0; time < (machine.repeats ?? 1); time++) {
-      if (machine.header === undefined) headers.append("x-forwarded-for", address);
-      else headers.set(machine.header, address);
+      const q = random.chance(0.5) ? `"` : "";
+      // Some proxies copy Host as it came.
+      const entry = `for=${q}${address}${q};host=${q}${host}${q};proto=${address === VISITOR ? "https" : "http"}`;
+      if (machine.header !== undefined) headers.set(machine.header, address);
+      else if (machine.forwards) headers.append("forwarded", entry);
+      else headers.append("x-forwarded-for", address);
       address = machine.address;
     }
   }
@@ -124,23 +154,36 @@ describe("random routes through random settings", () => {
     const random = numbers(20261222);
     const onWarning = vi.fn();
     let answered = 0;
-    for (let round = 0; round < 1500; round++) {
+    let blocked = 0;
+    for (let round = 0; round < 3000; round++) {
       const places = randomPlaces(random);
       const hopwalk = new Hopwalk({ proxies: settingsFor(places), onWarning });
-      const who = hopwalk.resolve(send(places, random));
+      const request = send(places, random);
+      const who = hopwalk.resolve(request);
       const client = who.clientWith({ minimumAssurance: Assurance.WEAK });
       const codes = who.anomalies.map(({ code }) => code);
       const route = JSON.stringify(places);
 
+      const machines = places.flatMap(({ used }) => used);
+      // Nobody can tell where an entry ends when Host may have ended one.
+      const isBlocked =
+        request.headers.get("host") !== "shop.example" &&
+        machines.some(({ header, forwards }) => header === undefined && forwards);
       const complete = places.every(({ isRight }) => isRight);
-      expect(client?.ip, route).toBe(complete ? VISITOR : undefined);
-      expect(codes.includes("REQUIRED_PROXY_NOT_TRUSTED"), route).toBe(!complete);
+      expect(client?.ip, route).toBe(complete && !isBlocked ? VISITOR : undefined);
       expect(who.client?.ip, route).not.toBe(FAKED);
+      if (isBlocked) {
+        blocked += 1;
+        continue;
+      }
+      expect(codes.includes("REQUIRED_PROXY_NOT_TRUSTED"), route).toBe(!complete);
       if (client === undefined) continue;
 
       answered += 1;
-      const machines = places.flatMap(({ used }) => used);
       expect(client.via, route).toBe(machines.at(-1)?.name ?? "connection");
+      const last = machines.at(-1);
+      const saysProtocol = last?.header === undefined && last?.forwards === true;
+      expect(who.protocol, route).toBe(saysProtocol ? "https" : undefined);
       const strength = machines.every(({ exclusive }) => exclusive) ? "STRONG" : "WEAK";
       expect(client.assurance, route).toBe(strength);
       const ways = hopwalk.describeSettings().split("can come via: ")[1]?.split("\n")[0];
@@ -148,6 +191,7 @@ describe("random routes through random settings", () => {
       expect(who.stoppedAt === undefined, route).toBe(places.at(-1)?.used.length !== 0);
     }
     expect(answered).toBeGreaterThan(500);
+    expect(blocked).toBeGreaterThan(100);
     // The settings are right, so nothing that a visitor makes up may say otherwise.
     expect(onWarning).not.toHaveBeenCalled();
   });

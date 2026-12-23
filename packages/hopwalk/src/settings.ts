@@ -3,6 +3,7 @@ import { ConfigErrorCode, HopwalkConfigError } from "./config-error.js";
 import {
   type AnyProxy,
   type AnyProxyExtra,
+  APPENDS,
   findPosition,
   type NamesOfProxy,
   type Position,
@@ -11,6 +12,7 @@ import {
   type RequestOfProxy,
   type UniqueProxies,
 } from "./define-proxy.js";
+import { ENTRY_HEADER_KEYS, ENTRY_HEADERS } from "./headers.js";
 import { isWithin } from "./ip-ranges.js";
 import type { Problem } from "./literal-checks.js";
 import type { OneOfView } from "./one-of.js";
@@ -185,28 +187,34 @@ export function checkSettings(raw: unknown): {
     }
   }
 
-  const positional = everywhere.filter(({ proxy }) => proxy.reads.forwardedFor > 0);
-  for (const { proxy, nearer } of positional) {
+  const positional = ENTRY_HEADER_KEYS.flatMap((key) =>
+    everywhere.filter(({ proxy }) => proxy.reads[key] > 0).map((place) => ({ ...place, key })),
+  );
+  for (const { proxy, nearer, key } of positional) {
     const edge = nearer.find((before) => before.edge !== undefined);
     if (edge !== undefined) {
       throw new HopwalkConfigError(
         ConfigErrorCode.POSITIONAL_READ_BEYOND,
-        `${proxy.name} reads X-Forwarded-For by position further out than the edge ${edge.name}; proxies are listed nearest the app first: was the list written outermost first?`,
+        `${proxy.name} reads ${ENTRY_HEADERS[key]} by position further out than the edge ${edge.name}; proxies are listed nearest the app first: was the list written outermost first?`,
       );
     }
   }
-  for (const { proxy, nearer } of positional) {
+  for (const { proxy, nearer, key } of positional) {
+    const other = key === "forwarded" ? "forwardedFor" : "forwarded";
     const single = nearer.find(
       ({ reads }) =>
-        reads.forwardedFor === 0 &&
-        !reads.appendsNothing &&
+        reads[key] === 0 &&
+        !reads.appendsNothing[key] &&
         // Beside the PROXY protocol, a text header isn't where the address comes from.
-        (reads.headers.length > 0 || (reads.values.length > 0 && !reads.proxyProtocol)),
+        (reads[other] > 0 ||
+          reads.headers.length > 0 ||
+          (reads.values.length > 0 && !reads.proxyProtocol)),
     );
     if (single !== undefined) {
+      const read = single.reads[other] > 0 ? ENTRY_HEADERS[other] : "a single header";
       throw new HopwalkConfigError(
         ConfigErrorCode.HEADER_READ_BEFORE_POSITIONAL,
-        `${single.name} reads a single header while ${proxy.name}, further out, reads X-Forwarded-For by position; read ${single.name} with forwardedFor, or declare appendsForwardedFor: false if it appends nothing`,
+        `${single.name} reads ${read} while ${proxy.name}, further out, reads ${ENTRY_HEADERS[key]} by position; read ${single.name} with ${key}, or declare ${APPENDS[key]}: false if it adds nothing there`,
       );
     }
   }

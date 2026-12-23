@@ -76,3 +76,11 @@ A CDN or an HTTP load balancer in front of the ingress goes second in the list. 
 An Envoy that you configure yourself needs its setting even when nothing stands in front of it. Without it, Envoy adds no address, and hopwalk reads what the visitor wrote. The same happens in HAProxy Ingress with `forwardfor: ignore` or `ifmissing`.
 
 Ingress NGINX is retired and [gets no more security fixes](https://github.com/kubernetes/ingress-nginx/blob/main/README.md), so choose another one for a new cluster.
+
+## OpenShift
+
+OpenShift's router [adds to `X-Forwarded-For` and to the standard `Forwarded` header](https://github.com/openshift/router/blob/master/images/router/haproxy/conf/haproxy-config.template), so the settings above work as they are. If your app has to know whether a visitor used `https`, write `reads: { forwarded: 1 }` instead, and hopwalk takes both from [that one header](../reference/settings.md#the-standard-forwarded-header). `X-Forwarded-Proto` is no help there: the router adds its value after the one that a visitor sent, and hopwalk needs a single one.
+
+The annotation `haproxy.router.openshift.io/set-forwarded-headers` on a route changes this. Leave it out, or set it to `append` or `replace`. With `if-none` and `never`, hopwalk reads what the visitor wrote.
+
+These settings were tried with the router's lines in HAProxy, and not in an OpenShift cluster. So [send a made-up address](another-proxy.md#send-a-made-up-address) once.

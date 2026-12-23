@@ -37,7 +37,7 @@ Something is wrong, and you get no visitor, apart from the three exceptions belo
 | `CLOUDFLARE_HEADERS_DISAGREE` <a name="cloudflare_headers_disagree"></a> | Cloudflare's headers don't all hold the same address.                                   |
 | `FOREIGN_WORKER` <a name="foreign_worker"></a>                           | The request comes from a Worker whose zone isn't in `workerZones`.                      |
 
-`REPORT_MISSING` means that the header isn't there, or that `X-Forwarded-For` has fewer addresses than `forwardedFor` says. `REPORT_INVALID` also appears when `azureFrontDoor` stops with `OTHER_PROFILE`, or [your own proxy](../guides/write-a-proxy.md) with one of its own reasons.
+`REPORT_MISSING` means that the header isn't there, that `X-Forwarded-For` has fewer addresses than `forwardedFor` says, or that the entry in [`Forwarded`](settings.md#the-standard-forwarded-header) names no address. `REPORT_INVALID` also appears when `azureFrontDoor` stops with `OTHER_PROFILE`, or [your own proxy](../guides/write-a-proxy.md) with one of its own reasons.
 
 After `CLOUDFLARE_HEADERS_DISAGREE` you still get the address from `CF-Connecting-IP`. Often the reason is a Worker that calls your app directly. In a test, it is usually a missing header, because Cloudflare sends the address in `X-Forwarded-For` as well. You also still get the address when the function that failed with `TRUST_CHECK_ERROR` was a `view`, when another member of the `oneOf` fitted, or when your `required` function lets the request skip the proxy.
 
@@ -96,7 +96,7 @@ A warning tells you about a mistake in your code or your settings. You get each 
 | `SECRET_MISSING` <a name="secret_missing"></a>                               | Your app has no secret to compare a header with.                   |
 | `SECRET_TOO_SHORT` <a name="secret_too_short"></a>                           | A secret has fewer than 12 characters, so others can guess it.     |
 | `RATE_LIMIT_SIZE_INVALID` <a name="rate_limit_size_invalid"></a>             | You gave `rateLimitKey` a size that no network has.                |
-| `FORWARDED_FOR_TOO_HIGH` <a name="forwarded_for_too_high"></a>               | A proxy adds fewer addresses than its `forwardedFor` says.         |
+| `FORWARDED_FOR_TOO_HIGH` <a name="forwarded_for_too_high"></a>               | A proxy adds fewer addresses than your settings say.               |
 | `MOST_REQUESTS_WITHOUT_ADDRESS` <a name="most_requests_without_address"></a> | More than half of the requests end without an address.             |
 
 `ASSURANCE_UNREACHABLE` is about every visitor, or only about those who come through the proxy that the message names. If the `trust` of that proxy is [a function of yours](../guides/write-a-proxy.md#decide-who-to-trust-with-your-own-code), it is only about those whose address your function made `WEAK`. If you want to refuse them, change nothing. Otherwise [the page on Cloudflare](../setups/cloudflare.md#make-cloudflares-address-strong) shows how a CDN's address becomes `STRONG`. For `visitor` you ask for `STRONG` until you write [`minimumAssurance: Assurance.WEAK`](settings.md#minimumassurance) in the settings.
@@ -105,9 +105,9 @@ A warning tells you about a mistake in your code or your settings. You get each 
 
 `SECRET_MISSING` is about a [`secretHeader`](settings.md#secretheader) in your settings. It comes with the first request that needs the secret, and not when your app starts, because the build of an app often runs without its secrets. Until your app has the secret, nobody who comes through that proxy gets an address. If the proxy has `required: false`, nobody who comes directly gets one either, because hopwalk could otherwise take the proxy itself for a visitor. After `SECRET_TOO_SHORT` everything works, but whoever guesses the secret can pass for your proxy.
 
-Correct the number soon after `FORWARDED_FOR_TOO_HIGH`, because a visitor can [choose their address](settings.md#reads) until then.
+`FORWARDED_FOR_TOO_HIGH` is about the number in `forwardedFor` or `forwarded`. Correct it soon, because a visitor can [choose their address](settings.md#reads) until then.
 
-`MOST_REQUESTS_WITHOUT_ADDRESS` comes at most every 10 minutes, and only once 20 requests were counted. hopwalk counts those that have `X-Forwarded-For` or a header that your settings read, because health checks usually have neither. So it doesn't notice a proxy that sends no such header at all, but each of its requests has `REPORT_MISSING`. An app without proxies in its settings never gets this warning.
+`MOST_REQUESTS_WITHOUT_ADDRESS` comes at most every 10 minutes, and only once 20 requests were counted. hopwalk counts those that have `X-Forwarded-For` or another header that your settings read, because health checks usually have neither. So it doesn't notice a proxy that sends no such header at all, but each of its requests has `REPORT_MISSING`. An app without proxies in its settings never gets this warning.
 
 ## Refused requests
 
@@ -157,8 +157,8 @@ In what a proxy reads, and the order of the proxies:
 | `FIRST_PROXY_ONLY` <a name="first_proxy_only"></a>                                 | `exclusiveConnection`, `proxyProtocol` or `healthCheck` isn't on the first proxy.   |
 | `FORWARDED_FOR_AS_SINGLE_HEADER` <a name="forwarded_for_as_single_header"></a>     | `X-Forwarded-For` is given as a `header` or as text. Use `forwardedFor`.            |
 | `CONTRADICTORY_READS` <a name="contradictory_reads"></a>                           | Two options can't go together, as `forwardedFor` with `appendsForwardedFor: false`. |
-| `POSITIONAL_READ_BEYOND` <a name="positional_read_beyond"></a>                     | A proxy that reads `X-Forwarded-For` comes after the outermost one.                 |
-| `HEADER_READ_BEFORE_POSITIONAL` <a name="header_read_before_positional"></a>       | A proxy that reads its own header comes before one that reads `X-Forwarded-For`.    |
+| `POSITIONAL_READ_BEYOND` <a name="positional_read_beyond"></a>                     | A proxy with `forwardedFor` or `forwarded` comes after the outermost one.           |
+| `HEADER_READ_BEFORE_POSITIONAL` <a name="header_read_before_positional"></a>       | A proxy may add to a header that the settings read only for one further out.        |
 | `INVALID_HEALTH_CHECK` <a name="invalid_health_check"></a>                         | The `userAgent` can never match.                                                    |
 | `HEALTH_CHECK_WITH_PROXY_PROTOCOL` <a name="health_check_with_proxy_protocol"></a> | `healthCheck` is used together with `proxyProtocol`.                                |
 
@@ -166,7 +166,7 @@ With `POSITIONAL_READ_BEYOND`, your list is probably in the wrong order, as in `
 
 `FORWARDED_FOR_AS_SINGLE_HEADER` also comes for `x-forwarded-for` in the `values` of `defineProxy`. Declare `forwardedFor` with the number of addresses that the proxy adds, and look at them with [`at.parsedForwardedFor`](../guides/write-a-proxy.md#read-the-address-with-your-own-code). Only those are certain, since a visitor can write everything before them.
 
-`HEADER_READ_BEFORE_POSITIONAL` is about the proxy with its own header, given as `header`, or in the `headers` or `values` of `defineProxy`. If it adds an address to `X-Forwarded-For` as well, use `forwardedFor` for it. If it adds none, write `appendsForwardedFor: false` next to the `header`. `azureFrontDoor` reads `X-Forwarded-For` too, and so does `cloudflare`, because hopwalk compares that header with Cloudflare's own.
+`HEADER_READ_BEFORE_POSITIONAL` is about the proxy with its own header, given as `header`, or in the `headers` or `values` of `defineProxy`. If it adds an address to `X-Forwarded-For` as well, use `forwardedFor` for it. If it adds none, write `appendsForwardedFor: false` next to the `header`. The same goes for `Forwarded`, with `forwarded` and `appendsForwarded: false`, when a proxy further out is read with `forwarded`. `azureFrontDoor` reads `X-Forwarded-For` too, and so does `cloudflare`, because hopwalk compares that header with Cloudflare's own.
 
 Everywhere else:
 

@@ -1,6 +1,6 @@
 import type { Position } from "./define-proxy.js";
 import { stopReasonLink, withCodeLink } from "./docs-links.js";
-import { FORWARDED_FOR } from "./headers.js";
+import { FORWARDED, FORWARDED_FOR } from "./headers.js";
 import { CONNECTION } from "./input.js";
 import { formatAddress, type IpBytes, sameAddress } from "./ip-parse.js";
 import { ipCategory, PRIVATE_CATEGORIES } from "./ip-special.js";
@@ -55,7 +55,9 @@ export class MostRequests {
   private readonly knownByRanges: ReadonlySet<string>;
 
   constructor(positions: readonly Position[], warnings: Warnings) {
-    const headers = proxyDefs(positions).flatMap(({ reads }) => reads.headers);
+    const headers = proxyDefs(positions).flatMap(({ reads }) =>
+      reads.forwarded > 0 ? [FORWARDED, ...reads.headers] : reads.headers,
+    );
     this.addressHeaders = [FORWARDED_FOR, ...headers];
     this.hasProxies = positions.length > 0;
     this.knownByRanges = new Set(

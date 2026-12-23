@@ -44,10 +44,38 @@ export function readProtocol(state: RequestState, { caller, used }: WalkSummary)
     const found = callProtocol(state, outermost, protocol, used.length === 1, headers);
     return reading(state, name, headers, found);
   }
+  if (saysProtocolThere(outermost)) return protocolInForwarded(state, used, name);
   if (reads.protocol === undefined) return NO_PROTOCOL;
   return (
     overwritten(state, outermost, used.slice(0, -1), reads.protocol) ??
     reading(state, name, [reads.protocol], headerText(state, reads.protocol))
+  );
+}
+
+/** Whether the protocol comes from the proxy's own entry in `Forwarded`, since nothing else names it. */
+export function saysProtocolThere({ reads, protocol }: ProxyDef): boolean {
+  return reads.forwarded > 0 && reads.protocol === undefined && protocol === undefined;
+}
+
+/** `proto` in the entry from which the client's address came. */
+function protocolInForwarded(
+  state: RequestState,
+  used: readonly ProxyDef[],
+  name: string,
+): ProtocolReading {
+  const entries = used.reduce((sum, { reads }) => sum + reads.forwarded, 0);
+  let text: string | undefined;
+  try {
+    text = state.forwarded().value(entries - 1, "proto");
+  } catch {
+    return noProtocol(name, "Forwarded can't be read");
+  }
+  const protocol = PROTOCOLS.get(text?.toLowerCase() ?? "");
+  if (protocol !== undefined) return { protocol, source: `${name}, from proto in forwarded` };
+  return noProtocol(
+    name,
+    text === undefined ? "its entry in Forwarded has no proto" : "proto in Forwarded says neither",
+    `. Let "${name}" write it there, or name the header that it writes as protocol`,
   );
 }
 
@@ -93,13 +121,8 @@ function callProtocol(
   }
 }
 
-function reading(
-  state: RequestState,
-  proxy: string,
-  headers: readonly string[],
-  found: Found,
-): ProtocolReading {
-  const missing = (cause: string, advice = ""): ProtocolReading => ({
+function noProtocol(proxy: string, cause: string, advice = ""): ProtocolReading {
+  return {
     protocol: undefined,
     missing: {
       proxy,
@@ -107,7 +130,16 @@ function reading(
       message: () =>
         `hopwalk: "${proxy}" should say whether a visitor used http or https, but ${cause}, so protocol is undefined${advice}`,
     },
-  });
+  };
+}
+
+function reading(
+  state: RequestState,
+  proxy: string,
+  headers: readonly string[],
+  found: Found,
+): ProtocolReading {
+  const missing = (cause: string, advice?: string) => noProtocol(proxy, cause, advice);
   if ("problem" in found) return missing(found.problem);
   const names = headers.join(" and ");
   const protocol = PROTOCOLS.get(found.text?.trim().toLowerCase() ?? "");

@@ -77,6 +77,14 @@ describe("MOST_REQUESTS_WITHOUT_ADDRESS", () => {
     expect(warningsOver(65, perMinute)).toHaveLength(count);
   });
 
+  it("counts the requests that name a visitor in Forwarded, when a proxy is read from it", () => {
+    const sent: Sent = { from: "10.20.0.9", headers: { forwarded: "for=203.0.113.7" } };
+    const reads = (name: "forwarded" | "forwardedFor") =>
+      proxy({ name: "lb", trust: ["10.10.0.0/16"], reads: { [name]: 1 } } as never);
+    expect(warningsOver(11, () => times(5, sent), [reads("forwarded")])).toHaveLength(1);
+    expect(warningsOver(11, () => times(5, sent), [reads("forwardedFor")])).toEqual([]);
+  });
+
   it("stops when the settings fit again, and speaks again when they don't", () => {
     const moved = (minute: number) => minute < 15 || minute >= 45;
     const perMinute = (minute: number) =>

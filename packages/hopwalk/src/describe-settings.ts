@@ -1,5 +1,7 @@
 import { Assurance } from "./assurance.js";
-import type { Position, ProxyDef } from "./define-proxy.js";
+import { APPENDS, type Position, type ProxyDef } from "./define-proxy.js";
+import { ENTRY_HEADER_KEYS, ENTRY_HEADERS, type EntryHeader } from "./headers.js";
+import { saysProtocolThere } from "./protocol.js";
 import { WhenNotFirst } from "./proxy-spec.js";
 import { type Reachability, strongIsReachable } from "./reachability.js";
 import { proxyDefs, type Settings } from "./settings.js";
@@ -9,10 +11,13 @@ function describeReads(proxy: ProxyDef): string {
   const parts: string[] = [];
   if (proxy.reads.headers.length > 0) parts.push(`headers ${proxy.reads.headers.join(", ")}`);
   if (proxy.reads.values.length > 0) parts.push(`values ${proxy.reads.values.join(", ")}`);
-  if (proxy.reads.forwardedFor > 0)
-    parts.push(
-      `X-Forwarded-For, ${proxy.reads.forwardedFor} ${proxy.reads.forwardedFor === 1 ? "entry" : "entries"}`,
-    );
+  for (const key of ENTRY_HEADER_KEYS) {
+    const entries = proxy.reads[key];
+    if (entries > 0)
+      parts.push(
+        `${ENTRY_HEADERS[key]}, ${entries} ${entries === 1 ? "entry" : "entries"}${key === "forwarded" && saysProtocolThere(proxy) ? ", with its proto" : ""}`,
+      );
+  }
   if (proxy.reads.proxyProtocol) parts.push("the PROXY protocol source");
   if (proxy.protocol !== undefined) parts.push("the protocol by its own function");
   else if (proxy.reads.protocol !== undefined)
@@ -25,6 +30,7 @@ function describeProxy(
   required: Position["required"],
   head: string,
   indent: string,
+  readByPosition: readonly EntryHeader[],
 ): string[] {
   const lines = [`${head}${proxy.name}`];
   const check =
@@ -44,10 +50,11 @@ function describeProxy(
     lines.push(
       `${indent}  edge${proxy.edge.allowPrivate ? ": { allowPrivate: true }, so its report may be private" : ""}`,
     );
-  if (proxy.reads.appendsNothing)
-    lines.push(
-      `${indent}  declares appendsForwardedFor: false: it appends nothing to X-Forwarded-For`,
-    );
+  for (const key of readByPosition)
+    if (proxy.reads.appendsNothing[key])
+      lines.push(
+        `${indent}  declares ${APPENDS[key]}: false: it appends nothing to ${ENTRY_HEADERS[key]}`,
+      );
   if (required !== undefined) lines.push(`${indent}  ${describeRequired(required)}`);
   return lines;
 }
@@ -59,14 +66,21 @@ function describeRequired(required: Position["required"]): string {
   return "required";
 }
 
-function describePosition(position: Position, head: string, indent: string): string[] {
+function describePosition(
+  position: Position,
+  head: string,
+  indent: string,
+  readByPosition: readonly EntryHeader[],
+): string[] {
   if (position.kind === "proxy")
-    return describeProxy(position, position.required ?? true, head, indent);
+    return describeProxy(position, position.required ?? true, head, indent, readByPosition);
   return [
     `${head}${position.name}, one of:`,
     ...position.members.flatMap(([first, ...further]) => [
-      ...describeProxy(first, undefined, `${indent}- `, `${indent}  `),
-      ...further.flatMap((next) => describePosition(next, `${indent}  then `, `${indent}       `)),
+      ...describeProxy(first, undefined, `${indent}- `, `${indent}  `, readByPosition),
+      ...further.flatMap((next) =>
+        describePosition(next, `${indent}  then `, `${indent}       `, readByPosition),
+      ),
     ]),
     `${indent}${describeRequired(position.required)}`,
   ];
@@ -74,12 +88,16 @@ function describePosition(position: Position, head: string, indent: string): str
 
 export function describeSettings(settings: Settings, reachability: Reachability): string {
   const lines: string[] = [];
+  const proxies = proxyDefs(settings.positions);
+  const readByPosition = ENTRY_HEADER_KEYS.filter((key) =>
+    proxies.some(({ reads }) => reads[key] > 0),
+  );
   if (settings.positions.length === 0) {
     lines.push("no proxies: the client is the connection");
   } else {
     lines.push("proxies, nearest the app first:");
     settings.positions.forEach((position, index) => {
-      lines.push(...describePosition(position, `  ${index + 1}. `, "     "));
+      lines.push(...describePosition(position, `  ${index + 1}. `, "     ", readByPosition));
     });
   }
   const vias = [...reachability].map(
@@ -90,10 +108,13 @@ export function describeSettings(settings: Settings, reachability: Reachability)
     lines.push(
       `on a platform such as AWS Lambda, no client is ${Assurance.STRONG} unless the connection says treatAsStrong`,
     );
-  const silent = proxyDefs(settings.positions)
+  const silent = proxies
     .filter(
-      ({ name, protocol, reads }) =>
-        reachability.has(name) && protocol === undefined && reads.protocol === undefined,
+      (proxy) =>
+        reachability.has(proxy.name) &&
+        proxy.protocol === undefined &&
+        proxy.reads.protocol === undefined &&
+        !saysProtocolThere(proxy),
     )
     .map(({ name }) => name);
   if (silent.length > 0)

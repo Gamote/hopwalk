@@ -138,6 +138,28 @@ describe("PROXY_NOT_IN_SETTINGS", () => {
     expect(onWarning.mock.calls).toEqual([[{ code: "PROXY_NOT_IN_SETTINGS", message }]]);
   });
 
+  it("names the header that shows it", () => {
+    const messages = [
+      [],
+      [proxy({ name: "lb", trust: ["10.10.0.0/16"], reads: { forwarded: 1 } })],
+    ].map((proxies) => {
+      const onWarning = vi.fn<(warning: HopwalkWarning) => void>();
+      new Hopwalk({ proxies, onWarning }).resolve({
+        connection: tcp("10.10.3.21"),
+        headers: headersOf({ forwarded: "for=203.0.113.7, for=10.10.0.9" }),
+      });
+      return onWarning.mock.calls.map(([{ message }]) => message);
+    });
+    expect(messages).toEqual([
+      [expect.stringContaining("came from 10.10.3.21 with a Forwarded header, but not")],
+      [
+        expect.stringMatching(
+          /10\.10\.0\.9, and Forwarded has another address before it.* add it to your settings after "lb"/,
+        ),
+      ],
+    ]);
+  });
+
   it("comes once for each place in the list", () => {
     const onWarning = vi.fn<(warning: HopwalkWarning) => void>();
     const hopwalk = new Hopwalk({ proxies: [balancer], onWarning });
@@ -221,6 +243,17 @@ describe("FORWARDED_FOR_TOO_HIGH", () => {
       );
     },
   );
+
+  it("comes for Forwarded too, and names its setting", () => {
+    const onWarning = vi.fn<(warning: HopwalkWarning) => void>();
+    const lb = proxy({ name: "lb", trust: ["10.10.0.0/16"], reads: { forwarded: 2 } });
+    const hopwalk = new Hopwalk({ proxies: [lb], onWarning });
+    for (const forwarded of ["for=_hidden", "for=203.0.113.7", "for=203.0.113.7, for=10.0.0.9"])
+      hopwalk.resolve({ connection: tcp("10.10.3.21"), headers: headersOf({ forwarded }) });
+    expect(onWarning.mock.calls.map(([{ message }]) => message)).toEqual([
+      `hopwalk: "lb" sent 1 address in Forwarded, but forwarded: 2 says that it adds 2. Write the number of addresses that your proxy adds. Until then, a visitor who sends a made-up Forwarded can choose their address. See https://github.com/Gamote/hopwalk/blob/main/docs/reference/codes.md#forwarded_for_too_high`,
+    ]);
+  });
 });
 
 describe("UNEXPECTED_ERROR", () => {
