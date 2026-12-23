@@ -23,6 +23,52 @@ Whenever your app decides something by the address, choose how strong it has to 
 
 Never fall back to `request.ip`, because that skips every check that hopwalk made.
 
+## Other headers from your proxy
+
+A proxy can tell your app more than the address, such as the country a visitor is in. hopwalk doesn't read these headers, so take them from the request yourself. Ask first whether the request came through that proxy, because otherwise the header can be one that the visitor wrote:
+
+```ts
+import Fastify from "fastify";
+import { Assurance, Hopwalk, proxy, ProxyStatus } from "hopwalk";
+import { fastifyAdapter } from "@hopwalk/adapter-fastify";
+import { cloudflare } from "@hopwalk/proxy-cloudflare";
+import { cloudflareRanges } from "@hopwalk/ranges-cloudflare";
+
+const hopwalk = new Hopwalk({
+  proxies: [
+    proxy({ name: "load-balancer", trust: ["10.10.0.0/16"], reads: { forwardedFor: 1 } }),
+    cloudflare({ trust: cloudflareRanges, required: false }), // partners skip Cloudflare
+  ],
+  minimumAssurance: Assurance.WEAK,
+});
+const hopwalkFastify = fastifyAdapter(hopwalk);
+
+const app = Fastify();
+await app.register(hopwalkFastify);
+
+app.get("/", (request) => {
+  const { status } = hopwalkFastify.resolve(request).at("cloudflare");
+  const country = status === ProxyStatus.TRUSTED ? request.headers["cf-ipcountry"] : undefined;
+  return { country: country ?? "unknown" };
+});
+```
+
+Looking for a `visitor` isn't enough here. Somebody who skips Cloudflare is a visitor too, and can write any country into the header.
+
+The same goes for every other header of this kind:
+
+| What it says                            | Header                           | Where it comes from                                                                                                                                                        |
+| --------------------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| the country                             | `CF-IPCountry`                   | Cloudflare, with [IP geolocation](https://developers.cloudflare.com/network/ip-geolocation/) on                                                                            |
+| the country                             | `CloudFront-Viewer-Country`      | CloudFront, when [a policy adds it](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/adding-cloudfront-headers.html#cloudfront-headers-viewer-location)  |
+| the country                             | a name that you choose           | Google Cloud's load balancer, with `{client_region}` in [a custom header](https://docs.cloud.google.com/load-balancing/docs/https/custom-headers-global)                   |
+| the country                             | `X-Vercel-IP-Country`            | [Vercel](https://vercel.com/docs/headers/request-headers#x-vercel-ip-country), always                                                                                      |
+| the name on a visitor's own certificate | `X-Amzn-Mtls-Clientcert-Subject` | an AWS load balancer that [verifies certificates](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/mutual-authentication.html#mtls-http-headers-verify) |
+
+Turn the header on at the proxy before your app reads it. Not every vendor says what happens when a visitor sends the same header, so try it once. Send a request through the proxy with a value that can't be right, as in `curl -H "CF-IPCountry: ZZ" https://shop.example`, and log what arrives in your app. If that is `ZZ`, don't use the header until your proxy removes or overwrites it.
+
+Such a header is never stronger than the address. When the address is [`WEAK`](../how-it-works.md#weak-and-strong), others may be able to fake the header as well. That is good enough to choose a currency, but not to decide who gets in. And a country that is worked out from an address is always [an estimate](https://developers.cloudflare.com/network/ip-geolocation/).
+
 ## Health checks
 
 Your platform calls your app to see if it is still up. Those requests have no visitor, and often they don't come through your proxies either, so leave out their route wherever you need an address. The hook on [the page for Fastify](../frameworks/fastify.md) does that for the log. Do the same with anything else that runs on every request, such as a rate limit.
