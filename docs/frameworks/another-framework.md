@@ -99,7 +99,7 @@ import { Assurance, ConnectionKind, Hopwalk, proxy } from "hopwalk";
 import { fastifyAdapter } from "@hopwalk/adapter-fastify";
 import { nodeInput } from "@hopwalk/adapter-node";
 
-declare function sourceOf(socket: unknown): string;
+declare function sourceOf(socket: Socket): string | undefined; // the visitor's address
 
 const hopwalk = new Hopwalk({
   proxies: [
@@ -109,13 +109,18 @@ const hopwalk = new Hopwalk({
 });
 
 export const hopwalkFastify = fastifyAdapter(hopwalk, {
-  input: (req) => ({
-    ...nodeInput(req),
-    connection: {
-      kind: ConnectionKind.PROXY_PROTOCOL,
-      address: (req.socket as Socket).remoteAddress,
-      source: sourceOf(req.socket),
-    },
-  }),
+  input: (req) => {
+    const socket = req.socket as Socket;
+    const source = sourceOf(socket);
+    if (source === undefined) return nodeInput(req);
+    return {
+      ...nodeInput(req),
+      connection: { kind: ConnectionKind.PROXY_PROTOCOL, address: socket.remoteAddress, source },
+    };
+  },
 });
 ```
+
+A load balancer can also connect without a visitor, for its own health check. There is no source then, and the example hands the request over as it is. It has no visitor, like [every health check](../guides/README.md#health-checks).
+
+Your code should believe a PROXY header only on a connection from your load balancer, because anyone who reaches the port can send one. And it has to leave `socket.remoteAddress` as it is, since hopwalk compares that address with `trust`. If your code puts the visitor's address there, hopwalk doesn't recognize the load balancer, and nobody has a visitor. With settings that list no proxy it is worse: the address is then `STRONG`, although nobody checked it.
