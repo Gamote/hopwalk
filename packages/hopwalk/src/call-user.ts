@@ -43,8 +43,7 @@ function settle(what: string, run: () => unknown): UserOutcome {
   try {
     const value = run();
     if (
-      typeof value === "object" &&
-      value !== null &&
+      ((typeof value === "object" && value !== null) || typeof value === "function") &&
       "then" in value &&
       typeof value.then === "function"
     ) {

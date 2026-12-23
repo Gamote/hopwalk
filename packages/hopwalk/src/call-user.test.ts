@@ -37,12 +37,21 @@ describe("a call outside the declarations fails, whatever the function returns",
     ["a promise", async () => undefined],
     ["a value that is not a check", () => true],
     ["a hand-made check", () => ({})],
-  ])("makes %s in a check not trusted, with TRUST_CHECK_ERROR", (_, check) => {
-    const result = walkThrough([gateway(check as unknown as Spec["trust"])], at10);
-    expect(result.stoppedAt).toEqual({ proxy: "gateway", reason: "NOT_TRUSTED" });
-    expect(result.codes).toEqual(["TRUST_CHECK_ERROR", "REQUIRED_PROXY_NOT_TRUSTED"]);
-    expect(result.anomalies[0]?.concern).toEqual({ proxy: "gateway" });
-  });
+  ])(
+    "makes %s in a check not trusted, with TRUST_CHECK_ERROR, also when the proxy isn't required",
+    (_, check) => {
+      for (const required of [true, false]) {
+        const result = walkThrough(
+          [gateway(check as unknown as Spec["trust"], { required })],
+          at10,
+        );
+        expect(result.stoppedAt).toEqual({ proxy: "gateway", reason: "NOT_TRUSTED" });
+        expect(result.codes).toEqual(["TRUST_CHECK_ERROR", "REQUIRED_PROXY_NOT_TRUSTED"]);
+        expect(result.anomalies[0]?.concern).toEqual({ proxy: "gateway" });
+        expect(result.fullyTrusted).toBe(false);
+      }
+    },
+  );
 
   it("catches and ignores a check's rejected promise", async () => {
     const result = walkThrough(

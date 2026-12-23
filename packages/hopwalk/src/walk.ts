@@ -112,7 +112,7 @@ function ownHeaderCame(proxy: ProxyDef, others: readonly ProxyDef[], state: Requ
 
 /**
  * Walks outward from the connection through the proxies, nearest the app first: each proxy is checked,
- * then read, and its report becomes the current address. A proxy that isn't required and fails its check
+ * then read, and its report becomes the current address. A proxy that isn't required and whose check says no
  * wasn't used, and the next one is checked with the same address. One that repeats is read again while it
  * reports an address of its own ranges. Any other failed check stops the walk with the current address as
  * the caller; a trusted proxy without a valid report leaves no caller; a request that a proxy started
@@ -199,15 +199,20 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
         );
       return { ip, via, assurance: isProxy ? Assurance.WEAK : path, infrastructure };
     };
-    /** The end of the walk, or undefined when it goes on because the proxy isn't required. */
+    /**
+     * The end of the walk, or undefined when it goes on because the proxy isn't required. `hasAnswer` is
+     * false when a check broke, so that nobody knows whether this is the proxy.
+     */
     const checkFailed = (
       position: Position,
       reason: string,
       rejected: readonly ProxyDef[],
+      hasAnswer: boolean,
     ): WalkSummary | undefined => {
       const { name } = position;
-      // Skipping it without its secret would give the proxy's own address as a visitor's.
-      const required = position.required === false ? lacksSecret(position) : position.required;
+      // Skipping a proxy that nobody could check would give its own address as a visitor's.
+      const mustCome = !hasAnswer || lacksSecret(position);
+      const required = position.required === false ? mustCome : position.required;
       records.set(name, { status: ProxyStatus.NOT_TRUSTED, reason });
       if (!isRequired(required, state, name)) {
         unused.push(...rejected);
@@ -238,6 +243,7 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
           pending: readonly { code: string; class: AnomalyClass }[];
         }[] = [];
         const rejected: ProxyDef[] = [];
+        let hasAnswer = true;
         for (const list of position.members) {
           const [member, ...further] = list;
           at = member.name;
@@ -247,9 +253,10 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
             passed.push({ member, further, assurance: found, pending });
             continue;
           }
-          if (outcome.kind === "failed")
+          if (outcome.kind === "failed") {
             state.raise(AnomalyCode.TRUST_CHECK_ERROR, { proxy: member.name });
-          else rejected.push(...proxyDefs(list));
+            hasAnswer = false;
+          } else rejected.push(...proxyDefs(list));
           records.set(member.name, {
             status: ProxyStatus.NOT_TRUSTED,
             reason: outcome.kind === "rejected" ? outcome.reason : StopReason.NOT_TRUSTED,
@@ -258,7 +265,7 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
         at = position.name;
         const [chosen] = passed;
         if (chosen === undefined) {
-          const end = checkFailed(position, StopReason.NOT_TRUSTED, rejected);
+          const end = checkFailed(position, StopReason.NOT_TRUSTED, rejected, hasAnswer);
           if (end !== undefined) return end;
           continue;
         }
@@ -286,8 +293,8 @@ export function walk(positions: readonly Position[], state: RequestState): WalkS
         if (outcome.kind !== "trusted") {
           const end =
             outcome.kind === "rejected"
-              ? checkFailed(position, outcome.reason, [position])
-              : checkFailed(position, StopReason.NOT_TRUSTED, []);
+              ? checkFailed(position, outcome.reason, [position], true)
+              : checkFailed(position, StopReason.NOT_TRUSTED, [], false);
           if (end !== undefined) return end;
           continue;
         }

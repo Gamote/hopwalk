@@ -441,6 +441,78 @@ describe("required proxies", () => {
     ]);
   });
 
+  describe("a check without an answer", () => {
+    const CDN = "198.51.100.4";
+    const checked = (check: () => unknown, options: object = {}) =>
+      proxy({
+        name: "cdn",
+        trust: [ipRanges(["198.51.100.0/24"]), credential("token", check as () => boolean)],
+        reads: { header: "x-cdn-client" },
+        ...options,
+      });
+    const throws = () => {
+      throw new Error("broken");
+    };
+    const callablePromise = Object.assign(() => true, {
+      // biome-ignore lint/suspicious/noThenProperty: some libraries return such a function as a promise
+      then: () => {},
+    });
+    const optional = { required: false };
+    const near = proxy({ name: "near", trust: LB, reads: { forwardedFor: 1 } });
+    const other = proxy({ name: "other", trust: ["192.0.2.0/24"], reads: { forwardedFor: 1 } });
+    const throughCdn = {
+      connection: tcp("10.10.3.21"),
+      headers: { "x-forwarded-for": CDN, "x-cdn-client": "203.0.113.7" },
+    };
+
+    it.each<[string, readonly unknown[]]>([
+      ["by a throw", [near, checked(throws, optional)]],
+      ["by a promise", [near, checked(async () => true, optional)]],
+      ["by a promise that is a function too", [near, checked(() => callablePromise, optional)]],
+      [
+        "in a oneOf",
+        [near, oneOf({ name: "cdns", members: [checked(throws), other], ...optional })],
+      ],
+      [
+        "further out in a member of a oneOf",
+        [
+          oneOf({
+            name: "ways",
+            members: [[near, checked(throws, optional)], other],
+          }),
+        ],
+      ],
+    ])(
+      "makes a proxy required that isn't, and never gives its own address as a visitor's: %s",
+      (_, proxies) => {
+        const result = walkThrough(proxies, throughCdn);
+        expect(result.codes).toEqual(["TRUST_CHECK_ERROR", "REQUIRED_PROXY_NOT_TRUSTED"]);
+        expect(result.fullyTrusted).toBe(false);
+        expect(result.warned).toEqual(["UNEXPECTED_ERROR"]);
+      },
+    );
+
+    it("changes nothing where a function says that the request may go around the proxy", () => {
+      const skips = { required: () => false };
+      for (const position of [
+        checked(throws, skips),
+        oneOf({ name: "cdns", members: [checked(throws), other], ...skips }),
+      ]) {
+        const result = walkThrough([near, position], throughCdn);
+        expect(result.codes).toEqual(["TRUST_CHECK_ERROR"]);
+        expect(result.fullyTrusted).toBe(true);
+      }
+    });
+
+    it("isn't one that says no", () => {
+      for (const answer of [false, undefined, "true"]) {
+        const result = walkThrough([near, checked(() => answer, optional)], throughCdn);
+        expect(result.codes).toEqual(["HEADER_WITHOUT_ITS_PROXY"]);
+        expect(result.fullyTrusted).toBe(true);
+      }
+    });
+  });
+
   it("calls the function only when the check fails at its proxy", () => {
     const fn = vi.fn(() => false);
     walkThrough([alb, edge(fn)], {
@@ -1365,13 +1437,14 @@ describe("the proxy after an optional one that the request didn't come through",
       { proxies: [group, balancer()], connection: tcp(STRANGER), headers: forwarded, ...missed },
     ],
     [
-      "is checked when the check of the first one throws",
+      "isn't reached when the check of the first one throws",
       {
         proxies: [optional({ trust: credential("own", fails) }), balancer()],
         connection: tcp(BALANCER),
         headers: forwarded,
-        caller: visitorBy("load-balancer"),
-        codes: ["TRUST_CHECK_ERROR"],
+        caller: { ip: BALANCER },
+        stoppedAt: { proxy: "inner", reason: "NOT_TRUSTED" },
+        codes: ["TRUST_CHECK_ERROR", "REQUIRED_PROXY_NOT_TRUSTED"],
       },
     ],
     [
@@ -1614,7 +1687,10 @@ describe("a header of an optional proxy that the request didn't come through", (
       headers: written,
     });
     expect(tunnelFirst.codes).toEqual(["REQUIRED_PROXY_NOT_TRUSTED"]);
-    expect(from({ trust: credential("token", fails) })).toEqual(["TRUST_CHECK_ERROR"]);
+    expect(from({ trust: credential("token", fails) })).toEqual([
+      "TRUST_CHECK_ERROR",
+      "REQUIRED_PROXY_NOT_TRUSTED",
+    ]);
   });
 });
 

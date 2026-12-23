@@ -30,7 +30,7 @@ Something is wrong, and you get no visitor, apart from the three exceptions belo
 | `REPORT_MISSING` <a name="report_missing"></a>                           | The address isn't where the proxy should have written it.                               |
 | `REPORT_INVALID` <a name="report_invalid"></a>                           | A proxy sent something that isn't one valid address.                                    |
 | `AMBIGUOUS_PROXY` <a name="ambiguous_proxy"></a>                         | Two members of a `oneOf` are trusted at the same time.                                  |
-| `TRUST_CHECK_ERROR` <a name="trust_check_error"></a>                     | A function you wrote for a proxy threw an error or returned a promise.                  |
+| `TRUST_CHECK_ERROR` <a name="trust_check_error"></a>                     | A function you wrote for a proxy threw an error, or returned something it may not.      |
 | `PROXY_HEADER_UNREAD` <a name="proxy_header_unread"></a>                 | A PROXY protocol address came, but your settings don't read one from whoever connected. |
 | `HEADER_WITHOUT_ITS_PROXY` <a name="header_without_its_proxy"></a>       | A header of an optional proxy came, but not from that proxy.                            |
 | `INTERNAL_ERROR` <a name="internal_error"></a>                           | hopwalk couldn't read the request.                                                      |
@@ -39,7 +39,7 @@ Something is wrong, and you get no visitor, apart from the three exceptions belo
 
 `REPORT_MISSING` means that the header isn't there, or that `X-Forwarded-For` has fewer addresses than `forwardedFor` says. `REPORT_INVALID` also appears when `azureFrontDoor` stops with `OTHER_PROFILE`, or [your own proxy](../guides/write-a-proxy.md) with one of its own reasons.
 
-After `CLOUDFLARE_HEADERS_DISAGREE` you still get the address from `CF-Connecting-IP`. Often the reason is a Worker that calls your app directly. In a test, it is usually a missing header, because Cloudflare sends the address in `X-Forwarded-For` as well. You also still get the address when the function that failed with `TRUST_CHECK_ERROR` was a `view`.
+After `CLOUDFLARE_HEADERS_DISAGREE` you still get the address from `CF-Connecting-IP`. Often the reason is a Worker that calls your app directly. In a test, it is usually a missing header, because Cloudflare sends the address in `X-Forwarded-For` as well. You also still get the address when the function that failed with `TRUST_CHECK_ERROR` was a `view`, when another member of the `oneOf` fitted, or when your `required` function lets the request skip the proxy.
 
 After `HEADER_WITHOUT_ITS_PROXY` you get the address of whoever sent the request. That is right for a visitor who came directly and wrote the header themselves. If one of your proxy's ranges is missing, it is the proxy's own address, and [Troubleshooting](../guides/troubleshooting.md#header_without_its_proxy) shows how to tell the two apart. The anomaly is about proxies with `required: false`. It leaves out `X-Forwarded-For`, `X-Real-IP`, `X-Client-IP` and `True-Client-IP`, because many products write those.
 

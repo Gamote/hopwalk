@@ -73,6 +73,8 @@ If it belongs to another proxy, that one is missing from your list, or the order
 
 It can also be a [health check](README.md#health-checks) of your platform, such as a Kubernetes probe.
 
+If the result has the anomaly `TRUST_CHECK_ERROR` as well, a check that you wrote yourself failed, and the address may be right. The warning [`UNEXPECTED_ERROR`](#i-see-a-warning) says which check it was.
+
 ### `REPORT_MISSING`
 
 The request came from the proxy, but the address in `reads` wasn't there. The `read` lines at the end of `explain()` tell you why:

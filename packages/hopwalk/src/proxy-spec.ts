@@ -31,7 +31,8 @@ export type WhenNotFirst = (typeof WhenNotFirst)[keyof typeof WhenNotFirst];
  * - `false`, for a proxy only some visitors come through: for a request that skips it, the walk goes on
  *   as if the proxy weren't in the list. A mistake in the proxy's `trust`, such as a mistyped range,
  *   looks the same: when no other proxy follows, the proxy's own address is then returned as the
- *   visitor's.
+ *   visitor's. When a check throws or returns a promise, or the secret of a `secretHeader` is missing, the
+ *   proxy counts as required for that request.
  * - A function decides per request, from the input without `request`. Only exactly `false` means not
  *   required.
  */
