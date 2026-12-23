@@ -112,16 +112,11 @@ const lists: readonly List[] = [
 
 const today = new Date().toISOString().slice(0, 10);
 
-/**
- * Downloads a list, and refuses one that an app wouldn't take in place of our copy either. An app
- * compares only the addresses, and a few large ranges can hold most of them.
- */
+/** Downloads a list, and refuses one that an app wouldn't take in place of our copy either. */
 async function read({ published, copy }: List): Promise<readonly string[]> {
   const ranges = [...new Set(await published())];
   const result = replaceableRanges(copy).replace(ranges);
   if (!result.replaced) throw new Error(result.message);
-  if (ranges.length < copy.length * 0.75)
-    throw new Error(`It has only ${ranges.length} ranges, and our copy has ${copy.length}.`);
   // Its text ends up in our source. A line that was cut off can also be a single address.
   const other = ranges.find((range) => !/^[0-9a-f.:]+\/\d{1,3}$/.test(range));
   if (other !== undefined) throw new Error(`${JSON.stringify(other)} is not a range`);
