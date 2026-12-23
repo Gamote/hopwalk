@@ -20,23 +20,23 @@ console.log(result.visitor?.ip); // 203.0.113.7
 
 Most apps need only `visitor`. The rest helps you to log a request, or to find out what went wrong with it:
 
-| Part                                                | What it gives you                                               |
-| --------------------------------------------------- | --------------------------------------------------------------- |
-| [`visitor`](#visitor)                               | The visitor, if every check passed                              |
-| [`clientWith(options)`](#clientwith)                | The same, for a strength that you choose on the spot            |
-| [`protocol`](#protocol)                             | Whether they used `http` or `https`                             |
-| [`host`](#host)                                     | Which of your app's names they asked for                        |
-| [`headersForNextService()`](#headersfornextservice) | The visitor's address and protocol for another service of yours |
-| [`rateLimitKey()`](#ratelimitkey)                   | The key to count this request by in a rate limit                |
-| [`client`](#client)                                 | The last address hopwalk reached, even after a failed check     |
-| [`fullyTrusted`](#fullytrusted)                     | Whether every check passed                                      |
-| [`stoppedAt`](#stoppedat)                           | Where and why hopwalk stopped early                             |
-| [`anomalies`](#anomalies)                           | What was wrong or unusual about the request                     |
-| [`proxies`](#proxies)                               | What happened at each proxy                                     |
-| [`at(name)`](#atname)                               | What happened at one proxy, with its extra data                 |
-| [`connection`](#connection)                         | How the request reached your app                                |
-| [`logFields()`](#logfields)                         | The result as plain values for a logger                         |
-| [`explain()`](#explain)                             | The result as text for people                                   |
+| Part                                                | What it gives you                                           |
+| --------------------------------------------------- | ----------------------------------------------------------- |
+| [`visitor`](#visitor)                               | The visitor, if every check passed                          |
+| [`clientWith(options)`](#clientwith)                | The same, for a strength that you choose on the spot        |
+| [`protocol`](#protocol)                             | Whether they used `http` or `https`                         |
+| [`host`](#host)                                     | Which of your app's names they asked for                    |
+| [`headersForNextService()`](#headersfornextservice) | What another service of yours should know about the visitor |
+| [`rateLimitKey()`](#ratelimitkey)                   | The key to count this request by in a rate limit            |
+| [`client`](#client)                                 | The last address hopwalk reached, even after a failed check |
+| [`fullyTrusted`](#fullytrusted)                     | Whether every check passed                                  |
+| [`stoppedAt`](#stoppedat)                           | Where and why hopwalk stopped early                         |
+| [`anomalies`](#anomalies)                           | What was wrong or unusual about the request                 |
+| [`proxies`](#proxies)                               | What happened at each proxy                                 |
+| [`at(name)`](#atname)                               | What happened at one proxy, with its extra data             |
+| [`connection`](#connection)                         | How the request reached your app                            |
+| [`logFields()`](#logfields)                         | The result as plain values for a logger                     |
+| [`explain()`](#explain)                             | The result as text for people                               |
 
 To write down the type of a result, see [The type of a result](#the-type-of-a-result).
 
@@ -85,7 +85,7 @@ To pass a whole request on, call it with the headers of that request, as an obje
 - the headers in which other proxies, CDNs and hosts name a visitor, such as `X-Real-IP` and `CF-Connecting-IP`
 - the headers that your settings read
 
-They go even when your own proxy wrote them, because the headers above take their place. A header with a secret for [`secretHeader`](settings.md#secretheader) goes as well, because whoever knows the secret can make up addresses in your app. So does `Connection`, because a proxy on the way drops every header that it names, and a visitor could name these. All others stay, and two of them may be ones that you don't want to pass on. One is a secret that a [`credential`](settings.md#credential) of your own checks, since hopwalk can't see which header your code reads. The other is a header with a name of your own, such as `X-Visitor-Ip`, unless your settings read it. Remove them yourself if the other service shouldn't get them.
+They go even when your own proxy wrote them, because the headers above take their place. A header with a secret for [`secretHeader`](settings.md#secretheader) goes as well, because whoever knows the secret can make up addresses in your app. So does `Connection`, because a proxy on the way drops every header that it names, and a visitor could name these. All others stay, and three of them may be ones that you don't want to pass on. One is `Host`, which anyone can write. `fetch` replaces it with the name of the other service, but `http.request` in Node sends it as it is. Another is a secret that a [`credential`](settings.md#credential) of your own checks, since hopwalk can't see which header your code reads. The third is a header with a name of your own, such as `X-Visitor-Ip`, unless your settings read it. Remove them yourself if the other service shouldn't get them.
 
 [A frontend server that calls your API](../guides/call-another-service.md#a-frontend-server-that-calls-your-api) has examples for both.
 

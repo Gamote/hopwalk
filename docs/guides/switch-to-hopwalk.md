@@ -165,4 +165,4 @@ app.get("/", (request) => {
 Two things are different from now on:
 
 - There can be no address. Somebody who goes around your proxy has no `visitor`, so decide in each place [what happens then](README.md#how-strong-the-address-has-to-be), and never fall back to `request.ip`. You have none on your own computer either, unless you [leave the proxies out there](../setups/README.md#different-settings-for-each-environment).
-- `request.hostname` no longer comes from `X-Forwarded-Host`, which a visitor can often write. If you use it, let your proxy pass on `Host`, or ask hopwalk for [`host`](host-name.md), which is one of the names that you list, also behind a proxy that changes `Host`.
+- `request.hostname` no longer comes from `X-Forwarded-Host`, which a visitor can often write. If you use it, let your proxy pass on `Host`, or ask hopwalk for [`host`](host-name.md), which is one of the names that you list. For a proxy that changes `Host`, the settings [say where it writes the visitor's](host-name.md#when-your-proxy-changes-host).

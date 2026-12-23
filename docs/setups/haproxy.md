@@ -36,7 +36,7 @@ If your visitors use `https`, let HAProxy [pass that on](../guides/http-or-https
 
 ## The standard `Forwarded` header
 
-HAProxy can also write the address and `http` or `https` into [one standard header](../reference/settings.md#the-standard-forwarded-header). [This line](https://docs.haproxy.org/3.2/configuration.html#4-option%20forwarded) does both, and goes in the place of `option forwardfor`:
+HAProxy can also write the address and `http` or `https` into [one standard header](../reference/settings.md#the-standard-forwarded-header). [This line](https://docs.haproxy.org/3.2/configuration.html#4-option%20forwarded) does both, and goes in the place of `option forwardfor`. HAProxy knows it since version 2.8:
 
 ```haproxy
 option forwarded
