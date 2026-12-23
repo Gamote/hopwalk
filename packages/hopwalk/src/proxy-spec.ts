@@ -90,6 +90,8 @@ interface ProxySpecBase<
     readonly appendsForwarded?: false | undefined;
     /** The header in which this proxy writes `http` or `https` on every request, whatever the visitor sent. */
     readonly protocol?: string | undefined;
+    /** The header in which this proxy writes the name that it was asked for, for a proxy that changes `Host`. */
+    readonly host?: string | undefined;
   };
   readonly anomalies?: (C & NoCoreCodes<C>) | undefined;
   readonly reasons?: (readonly R[] & NoCoreReasons<R>) | undefined;

@@ -29,13 +29,14 @@ interface Sent {
   readonly from?: string;
   readonly headers?: Record<string, string>;
   readonly minimumAssurance?: Assurance;
+  readonly hosts?: readonly string[];
 }
 /** What the app hands on for one request, which came through nginx unless it says otherwise. */
 function handedOn(
-  { proxies = [nginx], from = FROM_NGINX, headers = {}, minimumAssurance }: Sent,
+  { proxies = [nginx], from = FROM_NGINX, headers = {}, minimumAssurance, hosts }: Sent,
   given?: unknown,
 ) {
-  return new Hopwalk({ proxies, minimumAssurance, onWarning: () => {} })
+  return new Hopwalk({ proxies, minimumAssurance, hosts, onWarning: () => {} })
     .resolve({
       connection: tcp(from),
       headers: headersOf({ "x-forwarded-for": VISITOR, "x-forwarded-proto": "https", ...headers }),
@@ -76,15 +77,28 @@ describe("the headers for the next service", () => {
       { "x-forwarded-proto": "https" },
     ],
     [
+      "the host that the settings name",
+      { hosts: ["*.shops.example", "*"], headers: { host: "Anna.shops.example" } },
+      { ...found, "x-forwarded-host": "anna.shops.example" },
+    ],
+    [
+      "no host that only * let through",
+      { hosts: ["shop.example", "*"], headers: { host: "evil.example" } },
+      found,
+    ],
+    [
       "no protocol that nobody can say",
       { headers: { "x-forwarded-proto": "ftp" } },
       { "x-forwarded-for": VISITOR },
     ],
   ])("hold %s", (_, sent, expected) => {
     expect(handedOn(sent)).toEqual(expected);
-    expect(handedOn(sent, { "x-forwarded-for": MADE_UP, "x-forwarded-proto": "wss" })).toEqual(
-      expected,
-    );
+    const given = {
+      "x-forwarded-for": MADE_UP,
+      "x-forwarded-proto": "wss",
+      "x-forwarded-host": "evil.example",
+    };
+    expect(handedOn(sent, given)).toEqual(expected);
   });
 
   it("give the next service, whose only proxy is this app, the same visitor and nothing made up", () => {
@@ -163,13 +177,19 @@ describe("the headers for the next service", () => {
     const own = defineProxy({
       name: "own",
       trust: only,
-      reads: { headers: ["x-visitor"], values: ["x-visitor-kind"], protocol: "x-visitor_scheme" },
+      reads: {
+        headers: ["x-visitor"],
+        values: ["x-visitor-kind"],
+        protocol: "x-visitor_scheme",
+        host: "x-asked-for",
+      },
       read: (at) => at.header("x-visitor"),
     });
     const given = {
       "X-Visitor": "1",
       x_visitor_kind: "2",
       "X-Visitor-Scheme": "3",
+      "X-Asked-For": "evil.example",
       "x-other": "4",
     };
     expect(

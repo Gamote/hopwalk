@@ -91,6 +91,7 @@ export function azureFrontDoor<
       values: ["x-azure-fdid"],
       forwardedFor: 1,
       protocol: "x-forwarded-proto",
+      host: "x-forwarded-host",
     },
     reasons: ["OTHER_PROFILE"],
     trust,

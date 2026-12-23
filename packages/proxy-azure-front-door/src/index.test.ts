@@ -23,6 +23,9 @@ const HEADERS = {
   "x-azure-fdid": PROFILE,
   "x-forwarded-for": `1.1.1.1, ${VISITOR}`,
   "x-forwarded-proto": "https",
+  // The app behind it is called by the name of the origin.
+  host: "app.azurewebsites.net",
+  "x-forwarded-host": "shop.example",
 };
 const HEALTH_CHECK = {
   "user-agent": "Edge Health Probe",
@@ -35,7 +38,7 @@ function through(
   headers: Record<string, string> | Headers,
   address = EDGE,
 ) {
-  const result = new Hopwalk({ proxies: [proxies].flat() }).resolve({
+  const result = new Hopwalk({ proxies: [proxies].flat(), hosts: ["*"] }).resolve({
     connection: { kind: ConnectionKind.TCP, address },
     headers: new Headers(headers),
   });
@@ -44,6 +47,7 @@ function through(
     stoppedAt: result.stoppedAt,
     fullyTrusted: result.fullyTrusted,
     protocol: result.protocol,
+    host: result.host,
     codes: result.anomalies.map((anomaly): string => anomaly.code),
   };
 }
@@ -53,7 +57,7 @@ const configError = (code: string) => expect.objectContaining({ name: "HopwalkCo
 describe("azureFrontDoor", () => {
   const frontDoor = azureFrontDoor({ trust: azureFrontDoorRanges, profileId: PROFILE });
 
-  it("reads the address that Front Door added, never the one in X-Azure-ClientIP, and the protocol", () => {
+  it("reads the address that Front Door added, never the one in X-Azure-ClientIP, the protocol and the host", () => {
     expect(through(frontDoor, HEADERS)).toEqual({
       client: {
         ip: VISITOR,
@@ -65,6 +69,7 @@ describe("azureFrontDoor", () => {
       stoppedAt: undefined,
       fullyTrusted: true,
       protocol: "https",
+      host: "shop.example",
       codes: [],
     });
   });

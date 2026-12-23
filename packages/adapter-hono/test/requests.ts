@@ -22,7 +22,12 @@ export async function ask(
 
 const forwardedFor = (...values: readonly string[]) =>
   values.flatMap((value) => ["X-Forwarded-For", value]);
-const visitor = { ip: "203.0.113.7", assurance: "STRONG", key: "203.0.113.7" };
+const visitor = {
+  ip: "203.0.113.7",
+  assurance: "STRONG",
+  key: "203.0.113.7",
+  host: "app.test",
+};
 
 /**
  * The requests that every runtime has to answer in the same way. `ownProtocol` is what the runtime itself
@@ -37,7 +42,7 @@ export const requests = (
   answer: Answer,
 ])[] => [
   [
-    "the visitor behind the proxy, and the protocol",
+    "the visitor behind the proxy, the protocol and the host",
     "/who",
     [...forwardedFor("203.0.113.7"), "X-Forwarded-Proto", "https"],
     [200, { ...visitor, protocol: "https" }],

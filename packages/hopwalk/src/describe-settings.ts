@@ -22,6 +22,7 @@ function describeReads(proxy: ProxyDef): string {
   if (proxy.protocol !== undefined) parts.push("the protocol by its own function");
   else if (proxy.reads.protocol !== undefined)
     parts.push(`the protocol in ${proxy.reads.protocol}`);
+  if (proxy.reads.host !== undefined) parts.push(`the host in ${proxy.reads.host}`);
   return parts.length === 0 ? "nothing" : parts.join("; ");
 }
 
@@ -120,6 +121,12 @@ export function describeSettings(settings: Settings, reachability: Reachability)
   if (silent.length > 0)
     lines.push(
       `protocol is undefined for a client via: ${silent.join(", ")}, because reads.protocol is left out`,
+    );
+  if (settings.hosts !== undefined)
+    lines.push(
+      settings.hosts.takesAny
+        ? "host may be any name, because hosts has *, so your app has to check it"
+        : `host is one of: ${[...settings.hosts.entries].join(", ")}`,
     );
   lines.push(
     settings.minimumAssurance === Assurance.WEAK

@@ -93,6 +93,7 @@ A warning tells you about a mistake in your code or your settings. You get each 
 | `UNEXPECTED_ERROR` <a name="unexpected_error"></a>                           | A function you gave hopwalk failed, and the warning has its error. |
 | `PROXY_NOT_IN_SETTINGS` <a name="proxy_not_in_settings"></a>                 | A proxy seems to be missing from your settings.                    |
 | `PROTOCOL_MISSING` <a name="protocol_missing"></a>                           | A proxy doesn't say whether a visitor used `http` or `https`.      |
+| `HOSTS_MISSING` <a name="hosts_missing"></a>                                 | Your app asks for `host`, but your settings have no `hosts`.       |
 | `SECRET_MISSING` <a name="secret_missing"></a>                               | Your app has no secret to compare a header with.                   |
 | `SECRET_TOO_SHORT` <a name="secret_too_short"></a>                           | A secret has fewer than 12 characters, so others can guess it.     |
 | `RATE_LIMIT_SIZE_INVALID` <a name="rate_limit_size_invalid"></a>             | You gave `rateLimitKey` a size that no network has.                |

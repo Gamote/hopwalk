@@ -36,7 +36,7 @@ If a CDN connects straight to your app, keep its address list [up to date](keep-
 
 Leave the route of your health check out of the redirect. A load balancer often calls it over `http`, and one on AWS [counts only the status 200 as healthy](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/target-group-health-checks.html), unless you change that.
 
-Write the address of your app in its code, as in this example, and don't take it from the request. The visitor writes the host, so a link for a new password that is built from it [can lead somewhere else](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html).
+Write the address of your app in its code, as in this example, and don't take it from the request. The visitor writes the host, so a link for a new password that is built from it [can lead somewhere else](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html). If your app has several names, let hopwalk [check which one it is](host-name.md).
 
 ## Pass on `https`
 

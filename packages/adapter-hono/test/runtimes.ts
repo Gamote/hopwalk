@@ -4,17 +4,25 @@ import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
+import http2 from "node:http2";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { json } from "node:stream/consumers";
 import { after, before, describe, it } from "node:test";
 import { ask, askAfterwards, requests } from "./requests.ts";
 
 const runtimes = [
-  { name: "Bun", command: "bun", args: ["run"], ownProtocol: "http" },
-  { name: "Deno", command: "deno", args: ["run", "--allow-all"], ownProtocol: undefined },
+  { name: "Bun", command: "bun", args: ["run"], ownProtocol: "http", takesHttp2: false },
+  {
+    name: "Deno",
+    command: "deno",
+    args: ["run", "--allow-all"],
+    ownProtocol: undefined,
+    takesHttp2: true,
+  },
 ] as const;
 
-for (const { name, command, args, ownProtocol } of runtimes)
+for (const { name, command, args, ownProtocol, takesHttp2 } of runtimes)
   describe(`honoAdapter on ${name}`, () => {
     const folder = mkdtempSync(path.join(tmpdir(), "hopwalk-hono-"));
     const socketPath = path.join(folder, "app.sock");
@@ -39,6 +47,16 @@ for (const { name, command, args, ownProtocol } of runtimes)
     for (const [title, route, lines, answer] of requests(ownProtocol))
       it(`gives ${title}`, async () => {
         assert.deepEqual(await ask({ port }, route, lines), answer);
+      });
+
+    if (takesHttp2)
+      it("knows the host over HTTP/2 without TLS", async () => {
+        const client = http2.connect(`http://127.0.0.1:${port}`);
+        const answer = await json(
+          client.request({ ":path": "/who", ":authority": "app.test", "x-forwarded-for": "::7" }),
+        );
+        client.close();
+        assert.equal((answer as { host?: string }).host, "app.test");
       });
 
     it("still gives the visitor after they left", async () => {

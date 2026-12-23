@@ -82,6 +82,11 @@ describe("defineProxy checks its declarations when it is called", () => {
       ConfigErrorCode.INVALID_NAME,
     ],
     [
+      "a host header that is not a token",
+      { reads: { headers: ["x-gateway-client"], host: "https://shop.example" } },
+      ConfigErrorCode.INVALID_NAME,
+    ],
+    [
       "a protocol that is not a function",
       { protocol: "x-forwarded-proto" },
       ConfigErrorCode.INVALID_OPTION,

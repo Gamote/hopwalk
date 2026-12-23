@@ -48,6 +48,7 @@ Create one when your app starts, and use it for every request.
 | ------------------ | -------------------------------- | -------------- | ------------------------------------------ |
 | `proxies`          | list of proxies                  | none           | Names the proxies in front of your app     |
 | `minimumAssurance` | [`Assurance`](#minimumassurance) | `STRONG`       | Says how strong the address must be        |
+| `hosts`            | [list of names](#hosts)          | none           | Names your app, for `host` of a result     |
 | `onWarning`        | function                         | `console.warn` | Receives hopwalk's warnings                |
 | `requestType`      | `requestType<T>()`               | none           | Names the type of your framework's request |
 
@@ -67,13 +68,37 @@ If you leave it out, `STRONG` applies. When your settings can't give a `STRONG` 
 
 The texts `"WEAK"` and `"STRONG"` work too, but prefer `Assurance`: your editor explains each value, and finds every place where you use it.
 
+### `hosts`
+
+Lists the names under which visitors reach your app. [`host`](result.md#host) of a result is then the one that a request asked for, or `undefined` if it isn't in the list:
+
+```ts
+import { Hopwalk } from "hopwalk";
+
+const hopwalk = new Hopwalk({ hosts: ["shop.example", "*.shops.example", "localhost:3000"] });
+```
+
+| Entry             | What it takes                                                                                                         |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `shop.example`    | This name                                                                                                             |
+| `*.shops.example` | One more part in front, as in `anna.shops.example`, but not `shops.example` and not `a.b.shops.example`               |
+| `localhost:3000`  | A name with a port                                                                                                    |
+| `[::1]:3000`      | An IPv6 address, which needs the brackets                                                                             |
+| `*`               | Every name, and then [your app has to check it](../guides/host-name.md#names-that-you-only-learn-while-your-app-runs) |
+
+Write a port only if your visitors see one in the address bar. An entry without one stands for the ports 80 and 443, which browsers leave out, so `shop.example:8443` needs an entry of its own. Capital letters and a dot at the end make no difference.
+
+Your app doesn't start with an entry that isn't a name, and the error says what to write in its place. That goes for a whole address such as `https://shop.example/`. It also goes for a name with other letters: browsers send `münchen.example` as `xn--mnchen-3ya.example`, so that is what belongs into the list.
+
+If you leave `hosts` out, there is never a `host`, and the first time you ask for it hopwalk warns with [`HOSTS_MISSING`](codes.md#warnings). [The host name](../guides/host-name.md) has examples.
+
 ### `resolve(input)`
 
 Returns the [result](result.md) for one request, and never throws. With an adapter you don't call it yourself: you call the adapter's own `resolve(request)`, as [Frameworks](../frameworks/README.md) shows. Without one, [Another framework](../frameworks/another-framework.md) shows how to make the input.
 
 ### `describeSettings()`
 
-Returns your settings in words: how hopwalk recognizes each proxy, what it reads, how strong an address can get, and how strong it has to be for `visitor`. Print it when you aren't sure what your settings mean.
+Returns your settings in words: how hopwalk recognizes each proxy, what it reads, how strong an address can get, how strong it has to be for `visitor`, and which names your app has. Print it when you aren't sure what your settings mean.
 
 ## Options of every proxy
 
@@ -135,19 +160,21 @@ Which one you need depends on what your proxy does:
 
 Each of them can have `protocol` as well, as in `{ forwardedFor: 1, protocol: "x-forwarded-proto" }`. It names the header in which the proxy writes whether it was called over `http` or `https`, and [http or https](../guides/http-or-https.md) shows what you gain. The proxy must write that header on every request, whatever the visitor sent. In front of a function URL or an API Gateway on AWS Lambda, let it write one with another name than `X-Forwarded-Proto`. hopwalk doesn't believe that one there, because AWS stands between your proxy and your app. hopwalk reads the header only from the outermost proxy that a request came through, and accepts `ws` and `wss` too, which some proxies write for a WebSocket.
 
+They can have `host` too, as in `{ forwardedFor: 1, host: "x-forwarded-host" }`. It is for a proxy that sends your app another `Host` than the visitor's, and names the header in which that proxy writes the visitor's. Here too, the proxy must write the header on every request. Without [`hosts`](#hosts), nobody reads it. [The host name](../guides/host-name.md#when-your-proxy-changes-host) says which proxies need it.
+
 Never write a higher number in `forwardedFor` or `forwarded` than your proxy adds, because hopwalk would then read an address that the visitor wrote. Say the proxy adds one and you wrote `2`. Most visitors send no `X-Forwarded-For`, and you get no address for them. But for a visitor who sends a made-up one, you get exactly that, and with `exclusive` it is even `STRONG`. The first honest visitor causes the warning [`FORWARDED_FOR_TOO_HIGH`](codes.md#warnings). To find the right number, send your app a request with `X-Forwarded-For: 192.0.2.1` and log the header. The addresses after this one were added by all your proxies together, and those of the proxy nearest to your app come last. Give each proxy only its own. Behind Cloudflare and nginx you see two, one from each, and nginx still gets `forwardedFor: 1`. If `192.0.2.1` is gone, one of the proxies replaced the header, and every address you see comes from them.
 
 When you use `header` and a proxy further out uses `forwardedFor`, or is `azureFrontDoor` or `cloudflare`, hopwalk has to know whether the proxy in between also adds to `X-Forwarded-For`. If it doesn't, write `{ header: "x-real-ip", appendsForwardedFor: false }`. If it does, use `forwardedFor` for it. In the same way, a proxy that you read from another header needs `appendsForwarded: false` when one further out uses `forwarded`, as in `{ forwardedFor: 1, appendsForwarded: false }`. `awsAlb` has that built in.
 
 ### The standard `Forwarded` header
 
-Some proxies write everything about a request into one header, which [has a standard](https://www.rfc-editor.org/rfc/rfc7239). HAProxy does it [with one line](../setups/haproxy.md#the-standard-forwarded-header), and [OpenShift's router](../setups/kubernetes.md#openshift) and [Clever Cloud](../setups/clever-cloud.md#http-or-https) do it without being asked. If yours writes `X-Forwarded-For` as well, both give you the same address. What you gain with `forwarded` is the [`protocol`](result.md#protocol), which hopwalk takes from `proto` in the same entry. If you also name a header as `protocol`, that one counts.
+Some proxies write everything about a request into one header, which [has a standard](https://www.rfc-editor.org/rfc/rfc7239). HAProxy does it [with one line](../setups/haproxy.md#the-standard-forwarded-header), and [OpenShift's router](../setups/kubernetes.md#openshift) and [Clever Cloud](../setups/clever-cloud.md#http-or-https) do it without being asked. If yours writes `X-Forwarded-For` as well, both give you the same address. What you gain with `forwarded` is the [`protocol`](result.md#protocol), which hopwalk takes from `proto` in the same entry. If the entry has a `host`, [`host`](result.md#host) of a result comes from there too. A header that you name as `protocol` or `host` counts before the entry.
 
 With `forwarded: 1`, hopwalk reads the last entry, and nothing that a visitor wrote before it can change what it finds there. A port after the address needs no `allowPort`. Some proxies hide the address and write `for=unknown` or a made-up name such as `for=_a1b2`. You get no address then, and [`explain()`](result.md#explain) says why.
 
 Use it only for a proxy that adds an entry of its own. Many proxies don't know this header and pass on what the visitor wrote, among them Caddy, Traefik, Apache and an nginx that you didn't tell anything else. Behind one of those, `forwarded: 1` lets visitors choose their address. To find out, send your app a request with `Forwarded: for=192.0.2.1`, and log the header. Another entry has to come after this one.
 
-A proxy may also copy the visitor's `Host` into its entry as it is, and OpenShift's router does. With a `Host` such as `a;for=192.0.2.1`, a visitor could then add an address to that entry. So for a request whose `Host` has a quote, a backslash, a comma or a semicolon, hopwalk gives no address from `Forwarded`. No real name has one of these. But hopwalk sees only the `Host` that arrives at your app. If your proxy copies the visitor's into `Forwarded` and sends your app another one, read its address from another header, or let it pass on the `Host` of the visitor.
+A proxy may also copy the visitor's `Host` into its entry as it is, and OpenShift's router does. With a `Host` such as `a;for=192.0.2.1`, a visitor could then add an address to that entry. So for a request whose `Host` has a quote, a backslash, a comma or a semicolon, hopwalk gives no address and no name from `Forwarded`. No real name has one of these. But hopwalk sees only the `Host` that arrives at your app. If your proxy copies the visitor's into `Forwarded` and sends your app another one, read the address from another header, or let it pass on the `Host` of the visitor.
 
 ### `allowPort`
 
@@ -219,7 +246,7 @@ export const frontDoor = azureFrontDoor({
 });
 ```
 
-It reads the last address of `X-Forwarded-For`, takes the visitor's [`protocol`](result.md#protocol) from `X-Forwarded-Proto`, and knows the `User-Agent` of Front Door's health checks. Besides the [options of every proxy](#options-of-every-proxy), it needs your `profileId`.
+It reads the last address of `X-Forwarded-For`, takes the visitor's [`protocol`](result.md#protocol) from `X-Forwarded-Proto` and the [`host`](result.md#host) from `X-Forwarded-Host`, and knows the `User-Agent` of Front Door's health checks. Besides the [options of every proxy](#options-of-every-proxy), it needs your `profileId`.
 
 That is the Front Door ID of your profile, which [the Azure portal shows](../setups/azure-front-door.md). A request with another ID or with none gives no address, and the stop reason is `OTHER_PROFILE`. `profileId` also takes a list, for [a move to another profile](../setups/azure-front-door.md): a request may then carry any one of the IDs. Take the old one out afterwards. If the list is empty, or if anything in `profileId` isn't such an ID, your app doesn't start.
 

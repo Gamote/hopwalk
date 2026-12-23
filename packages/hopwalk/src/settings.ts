@@ -13,6 +13,7 @@ import {
   type UniqueProxies,
 } from "./define-proxy.js";
 import { ENTRY_HEADER_KEYS, ENTRY_HEADERS } from "./headers.js";
+import { HostNames } from "./host-names.js";
 import { isWithin } from "./ip-ranges.js";
 import type { Problem } from "./literal-checks.js";
 import type { OneOfView } from "./one-of.js";
@@ -67,6 +68,12 @@ export interface HopwalkSettings<Proxies extends readonly AnyProxy[], Req> {
    * `STRONG`. Written out, `STRONG` stops the app at start when these settings can never give it.
    */
   readonly minimumAssurance?: Assurance | undefined;
+  /**
+   * The names of the app, for `host` of a result: `shop.example`, `*.shops.example` for one more part in
+   * front, or `localhost:3000` with a port other than those of `http` and `https`. `"*"` takes any name.
+   * Your app has to check it then, because nothing else does.
+   */
+  readonly hosts?: readonly string[] | undefined;
   readonly onWarning?: ((warning: HopwalkWarning) => void) | undefined;
   readonly requestType?: RequestType<Req> | undefined;
 }
@@ -78,6 +85,7 @@ export interface Settings {
   readonly passesRequest: boolean;
   /** What `visitor` asks for; undefined when the app left it out. */
   readonly minimumAssurance: Assurance | undefined;
+  readonly hosts: HostNames | undefined;
 }
 
 /** Every proxy, whichever way to the app it is on. */
@@ -238,6 +246,7 @@ export function checkSettings(raw: unknown): {
       positions,
       passesRequest: options["requestType"] !== undefined,
       minimumAssurance,
+      hosts: options["hosts"] === undefined ? undefined : new HostNames(options["hosts"]),
     },
     onWarning: onWarning as ((warning: HopwalkWarning) => void) | undefined,
   };

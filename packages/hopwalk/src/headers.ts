@@ -8,6 +8,7 @@ export const ENTRY_HEADERS = { forwardedFor: "X-Forwarded-For", forwarded: "Forw
 export type EntryHeader = keyof typeof ENTRY_HEADERS;
 export const ENTRY_HEADER_KEYS = Object.keys(ENTRY_HEADERS) as readonly EntryHeader[];
 export const FORWARDED_PROTO = "x-forwarded-proto";
+export const FORWARDED_HOST = "x-forwarded-host";
 
 /** The headers in which proxies, CDNs and hosts send the visitor's address, and that `reads` can take. */
 export const ADDRESS_HEADERS: readonly string[] = [

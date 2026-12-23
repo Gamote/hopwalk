@@ -9,6 +9,7 @@ const behind = (trust: Parameters<typeof proxy>[0]["trust"]) =>
       proxies: [
         proxy({ name: "nginx", trust, reads: { forwardedFor: 1, protocol: "x-forwarded-proto" } }),
       ],
+      hosts: ["app.test"],
       onWarning: () => {},
     }),
   );
@@ -28,9 +29,9 @@ export function trialApp(HonoClass: typeof Hono): Hono {
   app.get("/who", async (c) => {
     await setTimeout(1);
     const result = nginx.resolve(c);
-    const { visitor, protocol } = result;
+    const { visitor, protocol, host } = result;
     const { ip, assurance } = visitor ?? {};
-    return c.json({ ip, assurance, key: result.rateLimitKey(), protocol });
+    return c.json({ ip, assurance, key: result.rateLimitKey(), protocol, host });
   });
   app.get("/around/who", (c) => {
     const { visitor, stoppedAt, protocol } = elsewhere.resolve(c);

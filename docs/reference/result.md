@@ -25,6 +25,7 @@ Most apps need only `visitor`. The rest helps you to log a request, or to find o
 | [`visitor`](#visitor)                               | The visitor, if every check passed                              |
 | [`clientWith(options)`](#clientwith)                | The same, for a strength that you choose on the spot            |
 | [`protocol`](#protocol)                             | Whether they used `http` or `https`                             |
+| [`host`](#host)                                     | Which of your app's names they asked for                        |
 | [`headersForNextService()`](#headersfornextservice) | The visitor's address and protocol for another service of yours |
 | [`rateLimitKey()`](#ratelimitkey)                   | The key to count this request by in a rate limit                |
 | [`client`](#client)                                 | The last address hopwalk reached, even after a failed check     |
@@ -66,17 +67,25 @@ When the header is missing or was overwritten, hopwalk also warns with [`PROTOCO
 
 In a framework, `request.protocol` gives the same answer, and [falls back to the framework's own](../guides/http-or-https.md). Like `visitor`, `protocol` is missing in a copy of the result.
 
+## `host`
+
+Is the name that the request asked for, such as `shop.example`, if it is one of those in [`hosts`](settings.md#hosts). For any other name it is `undefined`, and also when your settings have no `hosts`. hopwalk then warns with [`HOSTS_MISSING`](codes.md#warnings). It is in small letters, and has a port only when that isn't 80 or 443, as in `localhost:3000`.
+
+The name comes from the outermost proxy that says it, and otherwise from the `Host` that reached your app. Anyone can ask for any of your names, so `host` proves nothing about who they are. With `"*"` in `hosts` it can be any name at all, and [your app has to check it](../guides/host-name.md#names-that-you-only-learn-while-your-app-runs).
+
+Like `visitor`, `host` is missing in a copy of the result.
+
 ## `headersForNextService`
 
-Returns headers for a request to another service of yours: `X-Forwarded-For` with the address of [`visitor`](#visitor), and `X-Forwarded-Proto` with [`protocol`](#protocol). Each is left out when there is none.
+Returns headers for a request to another service of yours: `X-Forwarded-For` with the address of [`visitor`](#visitor), `X-Forwarded-Proto` with [`protocol`](#protocol), and `X-Forwarded-Host` with [`host`](#host). Each is left out when there is none, and so is a host that isn't in your list and only passed because of `"*"`.
 
 To pass a whole request on, call it with the headers of that request, as an object or as a Web `Headers`. You get them back by their lower-case names, without these:
 
-- `Forwarded`, and everything that begins with `X-Forwarded`, such as `X-Forwarded-Host`
+- `Forwarded`, and everything that begins with `X-Forwarded`, such as `X-Forwarded-Port`
 - the headers in which other proxies, CDNs and hosts name a visitor, such as `X-Real-IP` and `CF-Connecting-IP`
 - the headers that your settings read
 
-They go even when your own proxy wrote them, because the two headers above take their place. A header with a secret for [`secretHeader`](settings.md#secretheader) goes as well, because whoever knows the secret can make up addresses in your app. So does `Connection`, because a proxy on the way drops every header that it names, and a visitor could name these two. All others stay, and two of them may be ones that you don't want to pass on. One is a secret that a [`credential`](settings.md#credential) of your own checks, since hopwalk can't see which header your code reads. The other is a header with a name of your own, such as `X-Visitor-Ip`, unless your settings read it. Remove them yourself if the other service shouldn't get them.
+They go even when your own proxy wrote them, because the headers above take their place. A header with a secret for [`secretHeader`](settings.md#secretheader) goes as well, because whoever knows the secret can make up addresses in your app. So does `Connection`, because a proxy on the way drops every header that it names, and a visitor could name these. All others stay, and two of them may be ones that you don't want to pass on. One is a secret that a [`credential`](settings.md#credential) of your own checks, since hopwalk can't see which header your code reads. The other is a header with a name of your own, such as `X-Visitor-Ip`, unless your settings read it. Remove them yourself if the other service shouldn't get them.
 
 [A frontend server that calls your API](../guides/call-another-service.md#a-frontend-server-that-calls-your-api) has examples for both.
 
@@ -167,7 +176,7 @@ If you want to keep something after the request, keep these fields and not the r
 
 ## `explain()`
 
-Returns text that follows the request from proxy to proxy. [Troubleshooting](../guides/troubleshooting.md) shows how to read it. It contains addresses, but never the text of a header. Call it while you handle the request, because it looks at the request's headers again.
+Returns text that follows the request from proxy to proxy. [Troubleshooting](../guides/troubleshooting.md) shows how to read it. It contains addresses and host names, but never the text of a header as it came. Call it while you handle the request, because it looks at the request's headers again.
 
 ## The type of a result
 

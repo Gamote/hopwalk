@@ -1,4 +1,4 @@
-import { FORWARDED_FOR, FORWARDED_PROTO, VISITOR_HEADERS } from "./headers.js";
+import { FORWARDED_FOR, FORWARDED_HOST, FORWARDED_PROTO, VISITOR_HEADERS } from "./headers.js";
 import type { Protocol } from "./input.js";
 
 /** A request's headers: an object, as in Node, Fastify and Express, or pairs, as in Fetch's `Headers`. */
@@ -22,7 +22,11 @@ const REMOVED: ReadonlySet<string> = new Set([...VISITOR_HEADERS, "connection"])
 export function nextHeaders(
   incoming: unknown,
   alsoRemoved: ReadonlySet<string>,
-  { ip, protocol }: { readonly ip: string | undefined; readonly protocol: Protocol | undefined },
+  found: {
+    readonly ip: string | undefined;
+    readonly protocol: Protocol | undefined;
+    readonly host: string | undefined;
+  },
 ): Record<string, string> {
   const kept = [...headerTexts(incoming)].filter(([name]) => {
     const compared = comparableName(name);
@@ -30,11 +34,12 @@ export function nextHeaders(
       !compared.startsWith("x-forwarded") && !REMOVED.has(compared) && !alsoRemoved.has(compared)
     );
   });
-  return Object.fromEntries([
-    ...kept,
-    ...(ip === undefined ? [] : [[FORWARDED_FOR, ip]]),
-    ...(protocol === undefined ? [] : [[FORWARDED_PROTO, protocol]]),
-  ]);
+  const written = [
+    [FORWARDED_FOR, found.ip],
+    [FORWARDED_PROTO, found.protocol],
+    [FORWARDED_HOST, found.host],
+  ].filter(([, value]) => value !== undefined);
+  return Object.fromEntries([...kept, ...written]);
 }
 
 /** Each header as one text, by its lower-case name; none for something that isn't a set of headers. */

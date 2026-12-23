@@ -56,8 +56,9 @@ test("without proxies, the client is the connection's", () => {
   expectTypeOf<NonNullable<typeof who0.client>["assurance"]>().toEqualTypeOf<"STRONG" | "WEAK">();
 });
 
-test("the protocol is one of two texts or missing, and the next service's headers are plain texts", () => {
+test("the protocol is one of two texts or missing, the host any text or missing, and the next service's headers are plain texts", () => {
   expectTypeOf(who.protocol).toEqualTypeOf<"http" | "https" | undefined>();
+  expectTypeOf(who.host).toEqualTypeOf<string | undefined>();
   expectTypeOf(who.headersForNextService()).toEqualTypeOf<Record<string, string>>();
   who.headersForNextService(nodeRequest.headers);
   who.headersForNextService(new Headers());

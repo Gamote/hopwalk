@@ -10,6 +10,7 @@ import { ConfigErrorCode, HopwalkConfigError } from "./config-error.js";
 import type { Position } from "./define-proxy.js";
 import { describeSettings } from "./describe-settings.js";
 import { ADDRESS_HEADERS, ENTRY_HEADER_KEYS, ENTRY_HEADERS } from "./headers.js";
+import { NO_HOST, readHost } from "./host.js";
 import {
   CONNECTION,
   ConnectionKind,
@@ -61,6 +62,7 @@ function internalErrorClientAddress(hooks: ResultHooks): ClientAddress {
       anomaliesDropped: 0,
       reads: [],
       protocol: NO_PROTOCOL,
+      host: NO_HOST,
       headers: () => undefined,
     },
     hooks,
@@ -99,11 +101,12 @@ export class Engine {
       readHeaders: new Set(
         proxyDefs(settings.positions)
           .flatMap((proxy) => {
-            const { headers, values, protocol } = proxy.reads;
-            return [...headers, ...values, ...secretHeaderNames(proxy), protocol ?? []].flat();
+            const { headers, values, protocol = [], host = [] } = proxy.reads;
+            return [...headers, ...values, ...secretHeaderNames(proxy), protocol, host].flat();
           })
           .map(comparableName),
       ),
+      hasHosts: settings.hosts !== undefined,
     };
     if (settings.minimumAssurance === Assurance.STRONG)
       this.requireStrong(
@@ -162,6 +165,7 @@ export class Engine {
         anomaliesDropped: dropped,
         reads: state.reads,
         protocol: readProtocol(state, walked),
+        host: readHost(state, walked, this.settings.hosts),
         headers: onUnreadable ? state.headers.weakly() : strongly(state.headers.view),
       },
       this.hooks,

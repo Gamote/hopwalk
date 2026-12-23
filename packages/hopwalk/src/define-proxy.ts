@@ -132,6 +132,7 @@ export interface ProxyDef {
     readonly proxyProtocol: boolean;
     readonly appendsNothing: Readonly<Record<EntryHeader, boolean>>;
     readonly protocol: string | undefined;
+    readonly host: string | undefined;
   };
   readonly anomalies: ReadonlyMap<string, AnomalyClass>;
   readonly reasons: ReadonlySet<string>;
@@ -237,11 +238,10 @@ export function defineProxy(spec: CheckedProxySpec | TrustedProxySpec): unknown 
   ];
   const headers = lowerTokens("headers");
   const values = lowerTokens("values");
-  const [protocolHeader] = tokenList(
-    reads.protocol === undefined ? undefined : [reads.protocol],
-    "reads.protocol",
-    name,
-  );
+  const headerNamed = (key: "protocol" | "host") => {
+    const list = reads[key] === undefined ? undefined : [reads[key]];
+    return tokenList(list, `reads.${key}`, name)[0]?.toLowerCase();
+  };
   const { forwardedFor = 0, forwarded = 0, proxyProtocol = false } = reads;
   if (typeof proxyProtocol !== "boolean")
     throw new HopwalkConfigError(
@@ -385,7 +385,8 @@ export function defineProxy(spec: CheckedProxySpec | TrustedProxySpec): unknown 
         forwardedFor: reads.appendsForwardedFor === false,
         forwarded: reads.appendsForwarded === false,
       },
-      protocol: protocolHeader?.toLowerCase(),
+      protocol: headerNamed("protocol"),
+      host: headerNamed("host"),
     }),
     anomalies,
     reasons: new Set(reasons),

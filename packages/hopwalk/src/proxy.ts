@@ -62,6 +62,11 @@ export type ProxyReads = (
    * `x-forwarded-proto`. Only for a proxy that writes it on every request, whatever the visitor sent.
    */
   readonly protocol?: string | undefined;
+  /**
+   * The header in which the proxy writes the name that it was asked for, such as `x-forwarded-host`. Only
+   * for a proxy that sends another `Host` to the app, and that writes this header on every request.
+   */
+  readonly host?: string | undefined;
 };
 
 export interface ProxyExtra<C, N extends string> {
@@ -176,6 +181,7 @@ export function proxy<
       appendsForwardedFor: reads.appendsForwardedFor,
       appendsForwarded: reads.appendsForwarded,
       protocol: reads.protocol,
+      host: reads.host,
     },
     read: (at) =>
       proxyProtocol

@@ -32,6 +32,7 @@ test("every option, every form of the trust grammar, and each form of reads comp
   proxy({ name: "h", trust: albSubnets, reads: { forwardedFor: 1, protocol } });
   proxy({ name: "i", trust: albSubnets, reads: { header: "x-real-ip", protocol } });
   proxy({ name: "j", trust: albSubnets, reads: { proxyProtocol: true, protocol } });
+  proxy({ name: "k", trust: albSubnets, reads: { forwarded: 1, host: "x-forwarded-host" } });
   const signedEdge = proxy({
     name: "signed-edge",
     trust: [ipRanges(["198.51.100.0/24"]), credential("edge-secret", token)],

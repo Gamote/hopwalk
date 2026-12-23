@@ -42,6 +42,7 @@ Below is everything by name, each with a link to the place that explains it. For
 | [`allowAllExcept()`](../guides/allow-or-block-addresses.md#keep-some-addresses-out) | Some addresses may not open your app                                     |
 | [`ipNetwork()`](../guides/log-addresses.md)                                         | Your log should hold only a part of each address                         |
 | [`protocol`](result.md#protocol)                                                    | Your app has to know whether a visitor used `http` or `https`            |
+| [`host`](result.md#host)                                                            | Your app has several names, and a visitor asked for one of them          |
 | [`headersForNextService()`](result.md#headersfornextservice)                        | Your app calls another service of yours, or passes requests on to it     |
 | [`defineProxy()`](../guides/write-a-proxy.md#read-the-address-with-your-own-code)   | Only your own code can read the address that a proxy sends               |
 | [`createAdapter()`](../frameworks/another-framework.md#write-an-adapter)            | You write an adapter for another framework                               |

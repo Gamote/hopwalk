@@ -127,6 +127,15 @@ describe("describeSettings()", () => {
       "values x-kind; X-Forwarded-For, 1 entry; the protocol by its own function",
     ],
     [
+      "the host in a header",
+      proxy({
+        name: "gateway",
+        trust: ["10.0.0.0/8"],
+        reads: { forwardedFor: 1, host: "X-Forwarded-Host" },
+      }),
+      "X-Forwarded-For, 1 entry; the host in x-forwarded-host",
+    ],
+    [
       "nothing",
       defineProxy({
         name: "gate",
@@ -140,6 +149,23 @@ describe("describeSettings()", () => {
     expect(lines(new Hopwalk({ proxies: [reader] }).describeSettings())).toContain(
       `reads: ${read}`,
     );
+  });
+
+  it.each<[string, readonly string[] | undefined, readonly string[]]>([
+    ["nothing without hosts", undefined, []],
+    [
+      "the names in the form in which they are compared",
+      ["Shop.example:443", "*.shops.example"],
+      ["host is one of: shop.example, *.shops.example"],
+    ],
+    [
+      "that * takes any name",
+      ["shop.example", "*"],
+      ["host may be any name, because hosts has *, so your app has to check it"],
+    ],
+  ])("says about the host: %s", (_, hosts, expected) => {
+    const said = lines(new Hopwalk({ hosts }).describeSettings());
+    expect(said.filter((line) => line.startsWith("host"))).toEqual(expected);
   });
 
   it("names the proxies that leave the protocol out, where a visitor can come through them last", () => {

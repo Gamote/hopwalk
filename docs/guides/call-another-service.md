@@ -24,7 +24,7 @@ const hopwalk = new Hopwalk({
 
 The address is `STRONG` because of `exclusive`, and `WEAK` with `trust: ["10.0.0.7"]`.
 
-The frontend server finds out who its visitor is with settings of its own. `headersForNextService()` then gives you the headers for the API, with the visitor's address and whether they used `http` or `https`:
+The frontend server finds out who its visitor is with settings of its own. `headersForNextService()` then gives you the headers for the API, with the visitor's address and whether they used `http` or `https`. If its settings have [`hosts`](host-name.md), the name that they asked for goes along in `X-Forwarded-Host`:
 
 ```ts
 import { fastifyAdapter } from "@hopwalk/adapter-fastify";

@@ -35,6 +35,7 @@ Copy the settings for what stands in front of your app:
 - [Log addresses](guides/log-addresses.md): what to log, and how to keep less of an address
 - [Give other tools the address](guides/give-other-tools-the-address.md): for Sentry, OpenTelemetry, a logger or a login package
 - [http or https](guides/http-or-https.md): find out what the visitor used
+- [The host name](guides/host-name.md): find out which of your app's names they asked for
 - [Share the address in your app](guides/share-the-address.md): use it in several files, or put it on the request
 - [Call another service](guides/call-another-service.md): tell an API of yours who the visitor is
 - [Keep a CDN's list up to date](guides/keep-a-list-up-to-date.md): with a new version of the package, or while your app runs
