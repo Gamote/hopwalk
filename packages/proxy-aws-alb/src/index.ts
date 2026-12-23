@@ -65,9 +65,9 @@ export function awsAlb<
     readonly repeats?: boolean | undefined;
     /**
      * The app's declaration that this proxy is `STRONG`, with the reason `describeSettings()` prints. For
-     * proof hopwalk cannot see, such as a client certificate checked before the request reaches the app.
-     * When nothing else can use the proxy's private ranges, declare it on them instead:
-     * `ipRanges(ranges, { exclusive: "reason" })`.
+     * proof hopwalk cannot see, such as a client certificate that only this proxy has, checked before the
+     * request reaches the app. When nothing else can use the proxy's private ranges, declare it on them
+     * instead: `ipRanges(ranges, { exclusive: "reason" })`.
      */
     readonly treatAsStrong?: NonEmptyReason<W> | undefined;
   },
