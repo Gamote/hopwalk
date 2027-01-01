@@ -3,7 +3,7 @@ packages:
 
 # The versions of what more than one package uses, referenced from them as "catalog:".
 catalog:
-  "@hono/node-server": ^2.1.13
+  "@hono/node-server": ^2.2.0
   "@types/express": ^5.0.6
   "@types/koa": ^3.0.6
   "@types/node": ^26.6.12
@@ -11,7 +11,7 @@ catalog:
   fastify: ^5.12.10
   hono: ^5.0.4
   koa: ^3.3.1
-  typescript: ^7.0.2
+  typescript: ^7.1.2
   vitest: ^5.1.2
 
 # A release must be a day old before pnpm installs it. Written here the rule is strict: at a
