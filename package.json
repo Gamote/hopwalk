@@ -25,7 +25,7 @@
     "prepare": "lefthook install"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.11",
+    "@biomejs/biome": "^2.6.12",
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "5.1.2",
     "lefthook": "^2.3.3",
